@@ -1,5 +1,6 @@
 import { type ThemedToken, tokenStyle } from "@pierre/diffs";
 
+import { htmlToolName } from "#src/agent/html-extension.ts";
 import { providerErrorPresentation } from "#src/agent/provider-error-message.ts";
 import { formatDuration, toolTitleParts } from "#src/agent/tool-presentation.ts";
 import { authDialogAction } from "#src/commands/actions.ts";
@@ -884,9 +885,20 @@ function toolMessageStatus(message: AppMessage): ToolMessageStatus {
 function renderNestedToolCalls(message: AppMessage) {
 	const nested = message.nestedCalls;
 	if (!nested?.calls.length) return "";
+	const visibleCalls = nested.calls.filter(
+		(call) => !(call.name === htmlToolName && call.status === "ok"),
+	);
+	const showIncomplete =
+		!nested.complete &&
+		(visibleCalls.length === nested.calls.length ||
+			visibleCalls.some(
+				(call) =>
+					call.status === "unfinished" || call.argumentsBytes !== undefined,
+			));
+	if (!visibleCalls.length && !showIncomplete) return "";
 	return (
 		<div class="nested-tool-calls" aria-label="Nested tool calls">
-			{nested.calls.map((call) => {
+			{visibleCalls.map((call) => {
 				const nestedId = `${message.id}-${call.id}`;
 				return renderToolMessage({
 					id: nestedId,
@@ -916,7 +928,7 @@ function renderNestedToolCalls(message: AppMessage) {
 								: undefined,
 				});
 			})}
-			{!nested.complete && (
+			{showIncomplete && (
 				<p class="fine-print">Nested call record is incomplete.</p>
 			)}
 		</div>

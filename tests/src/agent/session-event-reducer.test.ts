@@ -735,3 +735,31 @@ test("failed compaction appends the error", () => {
 		options: {},
 	});
 });
+
+test("entry_appended for a nested html page appends a page message", () => {
+	const { state, context } = fixture();
+	reduceSessionEvent(
+		event({
+			type: "entry_appended",
+			entry: {
+				type: "custom",
+				id: "entry-1",
+				parentId: null,
+				timestamp: new Date().toISOString(),
+				customType: "pi-ui-html-page",
+				data: { title: "Demo", html: "<p>hi</p>" },
+			},
+		}),
+		context,
+	);
+	assertEquals(state.appended[0], {
+		id: "message-1",
+		role: "tool",
+		text: "",
+		options: {
+			title: "html Demo",
+			state: "success",
+			page: { title: "Demo", html: "<p>hi</p>" },
+		},
+	});
+});

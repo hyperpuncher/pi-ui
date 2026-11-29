@@ -1680,7 +1680,12 @@ export class RuntimeController {
 					titleParts: toolTitleParts(toolEvent.toolName, args),
 					format: view.format,
 					attachments: attachments.length ? attachments : undefined,
-					page: toolPage(toolEvent.toolName, args, toolEvent.isError),
+					page: toolPage(
+						toolEvent.toolName,
+						args,
+						toolEvent.isError,
+						toolEvent.result,
+					),
 				};
 				if (nestedCalls) options.nestedCalls = nestedCalls;
 				return { text: view.text, options };

@@ -8,6 +8,7 @@ import {
 import { bashTruncationNote } from "#pi/core/messages.js";
 import { collectCacheMisses, formatCacheMissNotice } from "#src/agent/cache-miss.ts";
 import { contentToText, textContent } from "#src/agent/content-text.ts";
+import { htmlPageEntryType, parseHtmlPageEntry } from "#src/agent/html-extension.ts";
 import {
 	formatProviderErrorMessage,
 	isAbortErrorMessage,
@@ -84,6 +85,21 @@ export class TranscriptProjector {
 				messages.push({ role: "notice", ...cacheMissNotice, timestamp });
 			}
 			return messages;
+		}
+		if (entry.type === "custom" && entry.customType === htmlPageEntryType) {
+			const page = parseHtmlPageEntry(entry.data);
+			return page
+				? [
+						{
+							role: "tool",
+							text: "",
+							timestamp,
+							title: `html ${page.title}`,
+							state: "success",
+							page,
+						},
+					]
+				: [];
 		}
 		if (entry.type === "custom_message" && entry.display) {
 			return [{ role: "system", text: contentToText(entry.content), timestamp }];
@@ -305,7 +321,8 @@ function toolResultToAppMessage(
 		state: message.isError ? "error" : "success",
 		format: view.format,
 		attachments: attachments.length ? attachments : undefined,
-		page: toolCall && toolPage(toolCall.name, toolCall.args, message.isError),
+		page:
+			toolCall && toolPage(toolCall.name, toolCall.args, message.isError, message),
 		nestedCalls: message.nestedCalls ?? toolNestedCalls(message),
 		meta: toolEndMeta(message.durationMs, message),
 	};

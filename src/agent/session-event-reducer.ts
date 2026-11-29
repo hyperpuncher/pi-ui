@@ -2,6 +2,7 @@ import type { AgentSessionEvent } from "@earendil-works/pi-coding-agent";
 
 import type { formatCacheMissNotice } from "#src/agent/cache-miss.ts";
 import { contentToText } from "#src/agent/content-text.ts";
+import { htmlPageEntryType, parseHtmlPageEntry } from "#src/agent/html-extension.ts";
 import {
 	formatProviderErrorMessage,
 	isAbortErrorMessage,
@@ -348,6 +349,19 @@ export function reduceSessionEvent(
 		}
 		case "entry_appended":
 			if (event.entry.type === "usage") context.syncUsage?.();
+			else if (
+				event.entry.type === "custom" &&
+				event.entry.customType === htmlPageEntryType
+			) {
+				const page = parseHtmlPageEntry(event.entry.data);
+				if (page) {
+					state.appendMessage("tool", "", {
+						title: `html ${page.title}`,
+						state: "success",
+						page,
+					});
+				}
+			}
 			break;
 		case "queue_update":
 			state.setQueuedMessages(event.steering, event.followUp);

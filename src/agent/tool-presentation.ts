@@ -1,5 +1,5 @@
 import { contentToText, summarizeValue } from "#src/agent/content-text.ts";
-import { htmlToolName } from "#src/agent/html-extension.ts";
+import { htmlToolName, parseHtmlPageEntry } from "#src/agent/html-extension.ts";
 import type {
 	TranscriptMessage,
 	TranscriptMessageAttachment,
@@ -242,15 +242,14 @@ export function formatToolResult<Result>(
 }
 
 /** The page a successful render_html call shows. */
-export function toolPage(
+export function toolPage<Result>(
 	toolName: string,
 	args: JsonValue | undefined,
 	isError: boolean,
+	result?: Result,
 ): TranscriptMessage["page"] {
 	if (toolName !== htmlToolName || isError) return undefined;
-	const record = asRecord(args);
-	const html = stringValue(record?.html);
-	return html ? { title: stringValue(record?.title) || "HTML", html } : undefined;
+	return parseHtmlPageEntry(asRecord(result)?.details) ?? parseHtmlPageEntry(args);
 }
 
 function isCodeTool(toolName: string): boolean {
