@@ -51,6 +51,7 @@ export type SessionCatalogLifecycle = {
 	sessionDir: string;
 	backgroundStatuses?: () => ReadonlyMap<string, BackgroundSessionStatus>;
 	watch?: SessionCatalogWatch;
+	fileRefreshDebounceMs?: number;
 };
 
 export class SessionCatalog {
@@ -308,7 +309,7 @@ export class SessionCatalog {
 				// Trailing edge only: fs write bursts settle in milliseconds, and
 				// direct event paths (message counts, touches, statuses) stay
 				// instant, so sidebar freshness never waits on this timer.
-				fileRefreshDebounceMs,
+				this.lifecycle?.fileRefreshDebounceMs ?? fileRefreshDebounceMs,
 			),
 		);
 	}

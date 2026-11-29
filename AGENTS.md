@@ -30,5 +30,5 @@ Read relevant docs in full before implementing against them:
 Run targeted checks during development. Before committing code changes, run:
 
 ```sh
-bun run assets:build && bun run fmt && bun run lint && bun run check && bun test
+bun run assets:build && bun run fmt && bun run --parallel lint check test
 ```

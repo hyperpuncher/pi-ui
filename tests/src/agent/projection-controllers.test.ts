@@ -642,6 +642,7 @@ test("immediate session refresh cancels a queued file refresh for a provisional 
 	let changed = (_path: string) => {};
 	const catalog = new SessionCatalog(state, {
 		sessionDir: root,
+		fileRefreshDebounceMs: 20,
 		watch: (_sessionDir, onChange) => {
 			changed = onChange;
 			return () => {};
@@ -652,14 +653,14 @@ test("immediate session refresh cancels a queued file refresh for a provisional 
 	try {
 		changed(path);
 		await catalog.refreshPath(path, { preserveMissing: true });
-		await Bun.sleep(450);
+		await Bun.sleep(60);
 		assertEquals(
 			state.sessions.map((session) => session.path),
 			[path],
 		);
 		// A later file notification must still be able to remove the missing row.
 		changed(path);
-		await Bun.sleep(450);
+		await Bun.sleep(60);
 		assertEquals(state.sessions, []);
 	} finally {
 		catalog.dispose();
@@ -674,6 +675,7 @@ test("removing a session folder removes its sessions", async () => {
 	let changed = (_path: string) => {};
 	const catalog = new SessionCatalog(state, {
 		sessionDir: root,
+		fileRefreshDebounceMs: 20,
 		watch: (_sessionDir, onChange) => {
 			changed = onChange;
 			return () => {};
@@ -690,7 +692,7 @@ test("removing a session folder removes its sessions", async () => {
 	catalog.activate();
 	try {
 		changed(folder);
-		await Bun.sleep(450);
+		await Bun.sleep(60);
 		assertEquals(
 			state.sessions.map((session) => session.path),
 			[`${root}/--other--/c.jsonl`],

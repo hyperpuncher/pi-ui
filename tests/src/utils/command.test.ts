@@ -15,7 +15,7 @@ test("outputCommand reports successful commands", async () => {
 test("outputCommand kills and reports a command that exceeds its timeout", async () => {
 	const result = await outputCommand(process.execPath, {
 		args: ["--eval", "setTimeout(() => {}, 5_000)"],
-		timeout: 500,
+		timeout: 50,
 	});
 
 	expect(result.success).toBe(false);

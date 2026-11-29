@@ -8,12 +8,14 @@ import { outputCommand } from "#src/utils/command.ts";
 import { assertEquals } from "#testing/assertions";
 import { makeTempDir } from "#testing/temp";
 
+const testControllerOptions = { debounceMs: 25, watchDelayMs: 0 };
+
 test.concurrent(
 	"workspace review controller publishes Git changes to AppStore",
 	async () => {
 		const workspace = await makeTempDir();
 		const store = new AppStore();
-		const controller = new WorkspaceReviewController(store);
+		const controller = new WorkspaceReviewController(store, testControllerOptions);
 		try {
 			await initGit(workspace);
 			await Bun.write(`${workspace}/example.txt`, "first\n");
@@ -31,9 +33,9 @@ test.concurrent(
 
 			assertEquals(store.workspaceReview.changes[0]?.path, "example.txt");
 			assertEquals(store.workspaceTreeRevision, treeRevision);
-			await Bun.sleep(300);
+			await Bun.sleep(80);
 			const settledFilesRevision = store.workspaceFilesRevision;
-			await Bun.sleep(300);
+			await Bun.sleep(80);
 			assertEquals(store.workspaceFilesRevision, settledFilesRevision);
 		} finally {
 			controller.dispose();
@@ -56,7 +58,7 @@ test.concurrent(
 			}
 		}
 		const store = new MeasuredStore();
-		const controller = new WorkspaceReviewController(store);
+		const controller = new WorkspaceReviewController(store, testControllerOptions);
 		try {
 			await initGit(workspace);
 			await Bun.write(`${workspace}/.gitignore`, "*.log\n");
@@ -71,7 +73,7 @@ test.concurrent(
 			const filesRevision = store.workspaceFilesRevision;
 			await Bun.write(`${workspace}/ignored.log`, "ignored edit\n");
 			await waitFor(() => store.workspaceFilesRevision > filesRevision);
-			await Bun.sleep(300);
+			await Bun.sleep(80);
 			assertEquals(store.refreshes, refreshes);
 			await Bun.write(`${workspace}/ignored.log`, "mixed edit\n");
 			await Bun.write(`${workspace}/tracked.log`, "tracked edit\n");
@@ -96,7 +98,10 @@ for (const linkedWorktree of [false, true]) {
 			const repository = await makeTempDir();
 			const workspace = linkedWorktree ? await makeTempDir() : repository;
 			const store = new AppStore();
-			const controller = new WorkspaceReviewController(store);
+			const controller = new WorkspaceReviewController(
+				store,
+				testControllerOptions,
+			);
 			try {
 				await initGit(repository);
 				await git(repository, "commit", "--allow-empty", "-m", "initial");
@@ -109,7 +114,7 @@ for (const linkedWorktree of [false, true]) {
 				await Bun.write(`${repository}/.git/objects/pack/noise.tmp`, "noise");
 				await Bun.write(`${repository}/.git/logs/noise`, "noise");
 				await Bun.write(`${repository}/.git/index.lock`, "noise");
-				await Bun.sleep(500);
+				await Bun.sleep(100);
 				assertEquals(store.workspaceFilesRevision, filesRevision);
 				await rm(`${repository}/.git/index.lock`);
 
@@ -142,7 +147,7 @@ test.concurrent(
 	async () => {
 		const workspace = await makeTempDir();
 		const store = new AppStore();
-		const controller = new WorkspaceReviewController(store);
+		const controller = new WorkspaceReviewController(store, testControllerOptions);
 		try {
 			await Bun.write(`${workspace}/existing.txt`, "initial");
 			await controller.open(workspace);
@@ -179,7 +184,7 @@ test.concurrent(
 	async () => {
 		const workspace = await makeTempDir();
 		const store = new AppStore();
-		const controller = new WorkspaceReviewController(store);
+		const controller = new WorkspaceReviewController(store, testControllerOptions);
 		const activePath = store.workspacePath;
 		try {
 			await initGit(workspace);
@@ -225,7 +230,7 @@ test.concurrent(
 		const externalFile = `${externalDir}/notes.md`;
 		await Bun.write(externalFile, "initial\n");
 		const store = new AppStore();
-		const controller = new WorkspaceReviewController(store);
+		const controller = new WorkspaceReviewController(store, testControllerOptions);
 		try {
 			await controller.open(workspace);
 			const initialRevision = store.workspaceFilesRevision;
@@ -264,6 +269,6 @@ async function waitFor(predicate: () => boolean): Promise<void> {
 	const deadline = Date.now() + 5_000;
 	while (!predicate()) {
 		if (Date.now() >= deadline) throw new Error("Timed out waiting for Git state");
-		await Bun.sleep(20);
+		await Bun.sleep(10);
 	}
 }

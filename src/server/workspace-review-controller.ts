@@ -15,10 +15,15 @@ import type { AppStore } from "#src/state/app-store.ts";
 import { errorMessage } from "#src/utils/errors.ts";
 import type { WorkspaceReviewSnapshot } from "#src/workspace-review-types.ts";
 
-const debounceMs = 200;
+const defaultDebounceMs = 200;
 // Recursive watches block the event loop for up to a few hundred ms on large trees.
 // Starting them after the switch's frame keeps quick session jumps fast.
-const watchDelayMs = 500;
+const defaultWatchDelayMs = 500;
+
+export type WorkspaceReviewControllerOptions = {
+	debounceMs?: number;
+	watchDelayMs?: number;
+};
 
 /** Watches the active workspace and publishes file and Git changes through AppStore. */
 export class WorkspaceReviewController {
@@ -27,8 +32,15 @@ export class WorkspaceReviewController {
 	private watchers: FSWatcher[] = [];
 	private openFilePath: string | undefined;
 	private openFileWatcher: FSWatcher | undefined;
+	private readonly debounceMs: number;
+	private readonly watchDelayMs: number;
 
-	constructor(private readonly store: AppStore) {
+	constructor(
+		private readonly store: AppStore,
+		options?: WorkspaceReviewControllerOptions,
+	) {
+		this.debounceMs = options?.debounceMs ?? defaultDebounceMs;
+		this.watchDelayMs = options?.watchDelayMs ?? defaultWatchDelayMs;
 		store.prepareWorkspace = (path) => this.prepare(path);
 		store.listenForWorkspacePath((path) => this.open(path));
 	}
@@ -138,7 +150,7 @@ export class WorkspaceReviewController {
 			}),
 		]);
 		if (!active()) return;
-		await Bun.sleep(watchDelayMs);
+		if (this.watchDelayMs > 0) await Bun.sleep(this.watchDelayMs);
 		if (!active()) return;
 		const gitPaths = await findGitWatchPaths(path);
 		if (!active()) return;
@@ -200,7 +212,7 @@ export class WorkspaceReviewController {
 			this.timer = setTimeout(() => {
 				this.timer = undefined;
 				void flush();
-			}, debounceMs);
+			}, this.debounceMs);
 		};
 		this.watchers = (gitPaths ?? [path]).map((watchPath) =>
 			watchFileSystem(
