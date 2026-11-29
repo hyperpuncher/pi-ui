@@ -1,7 +1,7 @@
 const liveEdgeThresholdPx = 8;
 const scrollControlThresholdPx = 48;
-// Space left above a user message after a jump to it.
-const userRowOffsetPx = 16;
+// Space left above a user message after a jump to it (matches --message-gap).
+const userRowOffsetPx = 32;
 const trimmedMessageLimit = 50;
 const followTimeConstantMs = 60;
 // Count at most one 30 fps frame per step so a main-thread stall slows follow
