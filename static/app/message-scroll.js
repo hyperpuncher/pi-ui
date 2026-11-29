@@ -1,3 +1,5 @@
+import { restorePageHeights } from "#static/app/html-pages.js";
+
 const liveEdgeThresholdPx = 8;
 const scrollControlThresholdPx = 48;
 // Space left above a user message after a jump to it (matches --message-gap).
@@ -25,7 +27,8 @@ let followFrame;
 let followTarget = 0;
 let sessionSettling = false;
 let sessionSettleFrame;
-let scrollControlFrame;
+let scrollSyncFrame;
+let olderFetchFailed = false;
 let reducedMotion;
 const sessionPositions = new Map();
 
@@ -60,6 +63,11 @@ function snapBottom(messages) {
 	cancelFollow();
 	messages.scrollTop = bottomOffset(messages);
 	state.scrollTop = messages.scrollTop;
+}
+
+export function snapIfPinned() {
+	const messages = messagesEl();
+	if (messages && state.pinnedToBottom) snapBottom(messages);
 }
 
 // The target is measured by the resize observer, not each frame: reading
@@ -115,6 +123,7 @@ export function restorePosition() {
 		heldRow = undefined;
 		const messages = messagesEl();
 		if (!messages) return;
+		restorePageHeights(messages);
 		if (state.pinnedToBottom) {
 			snapBottom(messages);
 		} else if (saved && messages.contains(saved.row)) {
@@ -122,11 +131,26 @@ export function restorePosition() {
 			state.scrollTop = messages.scrollTop;
 		}
 		setFollowMode(messages, state.pinnedToBottom);
+		updateScrollControl(messages);
 		if (previousUserPending) {
 			previousUserPending = false;
 			scrollPreviousUser();
 		}
+		checkOlderMessages(messages);
 	});
+}
+
+function checkOlderMessages(messages) {
+	if (heldRow || followFrame !== undefined || sessionSettling) return;
+	if (state.pinnedToBottom && messages.scrollHeight > messages.clientHeight) return;
+	const trigger = document.getElementById("older-messages-trigger");
+	if (
+		!trigger?.hasAttribute("data-active") ||
+		messages.clientHeight <= 0 ||
+		messages.scrollTop > 2 * messages.clientHeight
+	)
+		return;
+	trigger.dispatchEvent(new CustomEvent("pi-ui-older"));
 }
 
 function trimOldMessages() {
@@ -177,7 +201,7 @@ export function bindMessageScroll() {
 				messages.scrollTop = messages.scrollHeight;
 			}
 			state.scrollTop = messages.scrollTop;
-			scheduleScrollControlUpdate();
+			scheduleScrollSync();
 		},
 		{ capture: true, passive: true },
 	);
@@ -188,6 +212,22 @@ export function bindMessageScroll() {
 		},
 		{ capture: true, passive: true },
 	);
+	document.addEventListener("datastar-fetch", ({ detail }) => {
+		const el = detail?.el;
+		if (!(el instanceof Element)) return;
+		if (el.id === "older-messages-trigger") {
+			if (detail.type === "started") olderFetchFailed = false;
+			else if (detail.type === "error" || detail.type === "retries-failed")
+				olderFetchFailed = true;
+			else if (detail.type === "finished" && !olderFetchFailed)
+				scheduleScrollSync();
+		} else if (
+			detail.type === "finished" &&
+			el.hasAttribute("data-indicator:_session-switching")
+		) {
+			scheduleScrollSync();
+		}
+	});
 
 	// Release follow mode only from explicit reader gestures, never from layout changes.
 	document.addEventListener(
@@ -296,9 +336,11 @@ export function enterSession(key, restored) {
 	cancelFollow();
 	cancelSessionSettle();
 	heldRow = undefined;
+	olderFetchFailed = false;
 	previousUserPending = false;
 	state.middleScrolling = false;
 	state.pointerScrolling = false;
+	restorePageHeights(messages);
 	const row = restored && saved ? document.getElementById(saved.id) : null;
 	state.pinnedToBottom = !(row && messages.contains(row));
 	setFollowMode(messages, state.pinnedToBottom);
@@ -315,6 +357,7 @@ export function enterSession(key, restored) {
 				sessionSettleFrame = undefined;
 				sessionSettling = false;
 				trimOldMessages();
+				scheduleScrollSync();
 			});
 		});
 	} else {
@@ -323,8 +366,9 @@ export function enterSession(key, restored) {
 			messages.getBoundingClientRect().top -
 			saved.offset;
 		state.scrollTop = messages.scrollTop;
+		scheduleScrollSync();
 	}
-	updateScrollControl();
+	updateScrollControl(messages);
 }
 
 export function hasPointerDragIntent(startX, startY, currentX, currentY) {
@@ -387,7 +431,7 @@ export function bindMessageResize() {
 			if (sessionSettling) snapBottom(current);
 			else followBottom(current, bottomOffset(current));
 		}
-		scheduleScrollControlUpdate();
+		scheduleScrollSync();
 	});
 	resizeObserver.disconnect();
 	observedStack = stack;
@@ -406,16 +450,18 @@ function syncPromptHeight() {
 		spacer.style.setProperty("--prompt-height", value);
 }
 
-function scheduleScrollControlUpdate() {
-	if (scrollControlFrame !== undefined) return;
-	scrollControlFrame = requestAnimationFrame(() => {
-		scrollControlFrame = undefined;
-		updateScrollControl();
+function scheduleScrollSync() {
+	if (scrollSyncFrame !== undefined) return;
+	scrollSyncFrame = requestAnimationFrame(() => {
+		scrollSyncFrame = undefined;
+		const messages = messagesEl();
+		if (!messages) return;
+		updateScrollControl(messages);
+		checkOlderMessages(messages);
 	});
 }
 
-function updateScrollControl() {
-	const messages = messagesEl();
+function updateScrollControl(messages = messagesEl()) {
 	if (!messages) return;
 	const latest =
 		!state.pinnedToBottom &&

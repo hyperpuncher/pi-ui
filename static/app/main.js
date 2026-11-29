@@ -20,6 +20,7 @@ import {
 	restorePosition,
 	scrollBottom,
 	scrollPreviousUser,
+	snapIfPinned,
 } from "#static/app/message-scroll.js";
 import { requestPermission, show } from "#static/app/notifications.js";
 import {
@@ -107,7 +108,7 @@ window.addEventListener("DOMContentLoaded", async () => {
 	bindMessageScroll();
 	bindCodeCopy();
 	bindCodeHighlights();
-	bindHtmlPages();
+	bindHtmlPages({ onAboveViewportResize: snapIfPinned });
 	bindImageLightbox();
 	bindTooltips();
 	bindVimScroll();

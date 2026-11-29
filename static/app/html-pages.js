@@ -71,8 +71,22 @@ async function copyFromFrame(frame, request) {
 	frame.contentWindow?.postMessage({ piUiCopyResult: { id, ok } }, "*");
 }
 
+function applyRememberedHeight(frame) {
+	const remembered = measuredHeights.get(frame.getAttribute("src"));
+	if (!remembered) return;
+	frame.style.transition = "none";
+	frame.setAttribute("data-sized", "");
+	if (frame.style.height !== remembered) frame.style.height = remembered;
+}
+
+/** Applies previously measured heights to freshly mounted frames before layout settles. */
+export function restorePageHeights(root = document) {
+	for (const frame of root.querySelectorAll("iframe.html-page"))
+		applyRememberedHeight(frame);
+}
+
 /** Sizes agent page frames, syncs the app's theme, and handles links and clipboard copy. */
-export function bindHtmlPages() {
+export function bindHtmlPages({ onAboveViewportResize } = {}) {
 	window.addEventListener("message", (event) => {
 		const frame = [...pageFrames()].find(
 			(item) => item.contentWindow === event.source,
@@ -81,10 +95,7 @@ export function bindHtmlPages() {
 		const src = frame.getAttribute("src");
 		if (event.data?.piUiPageReady) {
 			sendTheme([frame]);
-			// A page that reloaded gets its remembered height before it measures again.
-			const remembered = measuredHeights.get(src);
-			if (remembered && frame.style.height !== remembered)
-				frame.style.height = remembered;
+			applyRememberedHeight(frame);
 		}
 		if (event.data?.piUiOpenLink) openLink(frame, event.data.piUiOpenLink);
 		if (event.data?.piUiCopyText) void copyFromFrame(frame, event.data.piUiCopyText);
@@ -92,11 +103,18 @@ export function bindHtmlPages() {
 		if (Number.isFinite(height) && height > 0) {
 			const pixels = `${Math.min(maxPageHeight, Math.ceil(height))}px`;
 			rememberHeight(src, pixels);
-			// The first size eases in from the placeholder. A page that keeps resizing snaps, so the
-			// transition cannot restart forever and hold the transcript in continuous layout.
-			if (frame.hasAttribute("data-sized")) frame.style.transition = "none";
-			else frame.setAttribute("data-sized", "");
-			if (frame.style.height !== pixels) frame.style.height = pixels;
+			const messages = document.getElementById("messages");
+			const aboveTop =
+				messages instanceof HTMLElement &&
+				frame.getBoundingClientRect().top < messages.getBoundingClientRect().top;
+			// The first visible size eases in from the placeholder. Off-screen frames and later resizes snap.
+			if (frame.hasAttribute("data-sized") || aboveTop)
+				frame.style.transition = "none";
+			frame.setAttribute("data-sized", "");
+			if (frame.style.height !== pixels) {
+				frame.style.height = pixels;
+				if (aboveTop) onAboveViewportResize?.();
+			}
 		}
 	});
 	// Scheme, font and theme token changes all land on these two attributes.

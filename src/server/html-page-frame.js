@@ -61,8 +61,8 @@
 		parent.postMessage({ piUiPageHeight: height }, "*");
 	};
 	const observer = new ResizeObserver(reportHeight);
-	observer.observe(root, { box: "border-box" });
 	document.addEventListener("DOMContentLoaded", () => {
+		observer.observe(root, { box: "border-box" });
 		if (document.body) observer.observe(document.body, { box: "border-box" });
 		reportHeight();
 	});

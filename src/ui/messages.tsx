@@ -134,11 +134,10 @@ export function renderOlderMessagesTrigger(active: boolean): string {
 	return syncHtml(
 		<div
 			id="older-messages-trigger"
-			class="older-messages-trigger"
 			data-active={active && "1"}
 			data-indicator:_history-loading
-			data-on-intersect={active && loadOlder}
 			data-on:pi-ui-older={active && loadOlder}
+			hidden
 			aria-hidden="true"
 		/>,
 	);
