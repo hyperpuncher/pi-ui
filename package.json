@@ -53,10 +53,10 @@
 		"audit": "bunx fallow audit"
 	},
 	"devDependencies": {
-		"@earendil-works/pi-ai": "^1.6.1",
-		"@earendil-works/pi-coding-agent": "^1.6.1",
-		"@earendil-works/pi-schema": "^1.6.1",
-		"@earendil-works/pi-tui": "^1.6.1",
+		"@earendil-works/pi-ai": "^1.7.0",
+		"@earendil-works/pi-coding-agent": "^1.7.0",
+		"@earendil-works/pi-schema": "^1.7.0",
+		"@earendil-works/pi-tui": "^1.7.0",
 		"@iconify-json/lucide": "^1.2.160",
 		"@kitajs/html": "^5.0.0-next.4",
 		"@oxlint/plugins": "^1.95.0",
@@ -76,6 +76,6 @@
 	},
 	"packageManager": "bun@1.4.5",
 	"patchedDependencies": {
-		"@earendil-works/pi-coding-agent@1.6.1": "patches/pi-sdk-version.patch"
+		"@earendil-works/pi-coding-agent@1.7.0": "patches/pi-sdk-version.patch"
 	}
 }
