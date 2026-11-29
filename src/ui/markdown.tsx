@@ -40,7 +40,8 @@ const baseCodeOptions: HtmlOptions = {
 	components: {
 		a: transformLink,
 		img: transformImage,
-		table: (html) => `<div class="table-container">${html}</div>`,
+		table: (html) =>
+			`<div class="table-container" tabindex="0" role="region" aria-label="Table">${html}</div>`,
 	},
 };
 

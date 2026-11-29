@@ -80,7 +80,7 @@
 	/* Line heights in whole 2px steps keep text on whole device pixels at
 	   1x, 1.5x and 2x, so layout changes above it do not shift it by a fraction. */
 	.markdown-content,
-	.markdown-content :where(p, li, th, td, blockquote) {
+	.markdown-content :where(p, li, blockquote) {
 		line-height: round(1.7em, 2px);
 	}
 
@@ -222,11 +222,8 @@
 	}
 
 	.markdown-content .table-container {
-		--markdown-table-border: oklch(from var(--text) l c h / 10%);
-
 		overflow-x: auto;
-		border: 1px solid var(--markdown-table-border);
-		border-radius: var(--radius-md);
+		border-radius: var(--radius-sm);
 	}
 
 	.markdown-content .table-container table {
@@ -236,42 +233,45 @@
 		border-collapse: separate;
 		border-spacing: 0;
 		font-size: var(--text-base);
+		font-variant-numeric: tabular-nums;
 	}
 
 	.markdown-content .table-container :where(th, td) {
-		max-width: 24rem;
-		border-block-end: 1px solid var(--markdown-table-border);
-		border-inline-end: 1px solid var(--markdown-table-border);
-		padding: 0.5rem 0.75rem;
+		max-width: 26rem;
+		padding: 0.625rem 0.875rem;
+		line-height: round(1.45em, 2px);
 		vertical-align: top;
 		overflow-wrap: break-word;
 		white-space: normal;
 	}
 
-	.markdown-content .table-container :where(th, td):last-child {
-		border-inline-end: 0;
+	.markdown-content .table-container :where(th, td):first-child {
+		padding-inline-start: 0.25rem;
 	}
 
-	.markdown-content .table-container tbody tr:last-child td {
-		border-block-end: 0;
+	.markdown-content .table-container :where(th, td):last-child {
+		padding-inline-end: 0.25rem;
 	}
 
 	.markdown-content .table-container th {
-		background: var(--surface-control);
-		font-weight: 600;
-		white-space: nowrap;
+		padding-block: 0.5rem;
+		border-block-end: 1px solid oklch(from var(--text) l c h / 18%);
+		color: var(--text-muted);
+		font-size: var(--text-xs);
+		font-weight: 500;
+		text-wrap: balance;
 	}
 
 	.markdown-content .table-container th:not([align]) {
 		text-align: start;
 	}
 
-	.markdown-content .table-container tr:nth-child(even) td {
-		background: oklch(from var(--text) l c h / 3%);
+	.markdown-content .table-container tbody tr:not(:last-child) td {
+		border-block-end: 1px solid oklch(from var(--text) l c h / 8%);
 	}
 
 	.markdown-content .table-container tbody tr:is(:hover, :focus-within) td {
-		background: oklch(from var(--text) l c h / 7%);
+		background: oklch(from var(--text) l c h / 4%);
 	}
 
 	.markdown-content :where(ul, ol) {
