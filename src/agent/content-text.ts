@@ -51,8 +51,27 @@ export function summarizeValue<Value>(value: Value): string {
 		return value;
 	}
 	try {
+		// Bun/JSC indented JSON.stringify recurses deeply before throwing on cycles.
+		if (hasCycle(value)) return String(value);
 		return JSON.stringify(value, null, 2);
 	} catch {
 		return String(value);
 	}
+}
+
+function hasCycle<Value>(value: Value, active = new Set<object>()): boolean {
+	const node: object | undefined = Array.isArray(value)
+		? value
+		: isRecord(value)
+			? value
+			: undefined;
+	if (!node) return false;
+	if (active.has(node)) return true;
+	active.add(node);
+	const children = Array.isArray(node) ? node : Object.values(node);
+	for (const item of children) {
+		if (hasCycle(item, active)) return true;
+	}
+	active.delete(node);
+	return false;
 }
