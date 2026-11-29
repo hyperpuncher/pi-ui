@@ -205,7 +205,7 @@ test("shows OpenCode Go usage and retains it after an unavailable refresh", asyn
 	controller.dispose();
 });
 
-test("refreshes live quota across chats and clears it on failure", async () => {
+test("refreshes live quota across chats and keeps stale windows on failure", async () => {
 	let utilization: number | undefined = 0.24;
 	const makeRuntime = () => {
 		const runtime = agentSessionRuntimeStub({
@@ -252,8 +252,8 @@ test("refreshes live quota across chats and clears it on failure", async () => {
 	utilization = undefined;
 	controller.refresh(true);
 	await flush();
-	assertEquals(rendered?.limits?.status, "unavailable");
-	assertEquals(rendered?.limits?.windows, []);
+	assertEquals(rendered?.limits?.status, "stale (refresh unavailable)");
+	assertEquals(rendered?.limits?.windows[0]?.usedPercent, 37);
 });
 
 test("shows Claude limits from the session rate-limit diagnostic", () => {

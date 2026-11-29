@@ -174,7 +174,16 @@ export class UsageController {
 		const finish = (limits: AppUsageLimits | undefined) => {
 			if (!this.owns(request)) return;
 			this.requests.release(request, runtime, session, session.model);
-			this.extensionLimits = limits ?? unavailable;
+			if (limits) {
+				this.extensionLimits = limits;
+			} else if (this.extensionLimits?.windows.length) {
+				this.extensionLimits = {
+					...this.extensionLimits,
+					status: "stale (refresh unavailable)",
+				};
+			} else {
+				this.extensionLimits = unavailable;
+			}
 			this.sync();
 			this.schedule();
 		};
