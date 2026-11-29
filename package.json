@@ -49,7 +49,7 @@
 		"lint:css": "bunx stylelint \"src/**/*.css\"",
 		"lint:fix": "bunx oxlint --fix && bun run lint:css --fix",
 		"check": "bun run schema:check && bun check",
-		"test": "bun test --parallel=8 --no-isolate",
+		"test": "bun test --parallel --no-isolate",
 		"audit": "bunx fallow audit"
 	},
 	"devDependencies": {
