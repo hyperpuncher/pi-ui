@@ -1,6 +1,6 @@
 import { type FSWatcher, watch as watchFileSystem } from "node:fs";
 import os from "node:os";
-import * as path from "node:path";
+import { basename, dirname, isAbsolute, parse, relative, resolve } from "node:path";
 
 import { findGitProjectRoot } from "#src/server/git-worktrees.ts";
 import {
@@ -25,6 +25,8 @@ export class WorkspaceReviewController {
 	private generation = 0;
 	private timer: ReturnType<typeof setTimeout> | undefined;
 	private watchers: FSWatcher[] = [];
+	private openFilePath: string | undefined;
+	private openFileWatcher: FSWatcher | undefined;
 
 	constructor(private readonly store: AppStore) {
 		store.prepareWorkspace = (path) => this.prepare(path);
@@ -61,6 +63,7 @@ export class WorkspaceReviewController {
 
 	open(path: string): Promise<void> {
 		const generation = ++this.generation;
+		this.openFilePath = undefined;
 		this.stopWatcher();
 		return this.watch(path, generation).catch((error: ErrorOptions["cause"]) => {
 			if (generation === this.generation)
@@ -68,8 +71,38 @@ export class WorkspaceReviewController {
 		});
 	}
 
+	/** Watches an open file when it is outside the active workspace watcher. */
+	watchOpenFile(filePath: string): void {
+		const resolved = resolve(filePath);
+		if (resolved === this.openFilePath) return;
+		this.openFileWatcher?.close();
+		this.openFileWatcher = undefined;
+		this.openFilePath = resolved;
+		const rel = relative(resolve(this.store.workspacePath), resolved);
+		const insideWorkspace = rel !== "" && !rel.startsWith("..") && !isAbsolute(rel);
+		if (
+			insideWorkspace &&
+			(canWatchRecursively(this.store.workspacePath) || !rel.includes("/"))
+		) {
+			return;
+		}
+		const name = basename(resolved);
+		try {
+			this.openFileWatcher = watchFileSystem(
+				dirname(resolved),
+				(_event, filename) => {
+					if (filename && basename(filename) !== name) return;
+					this.store.workspaceFilesChanged(false);
+				},
+			);
+		} catch {
+			// Ignore unwatcheable external directories.
+		}
+	}
+
 	dispose(): void {
 		this.generation++;
+		this.openFilePath = undefined;
 		this.stopWatcher();
 	}
 
@@ -187,14 +220,13 @@ export class WorkspaceReviewController {
 		this.timer = undefined;
 		for (const watcher of this.watchers) watcher.close();
 		this.watchers = [];
+		this.openFileWatcher?.close();
+		this.openFileWatcher = undefined;
 	}
 }
 
 function canWatchRecursively(workspacePath: string): boolean {
-	const workspace = path.resolve(workspacePath);
+	const workspace = resolve(workspacePath);
 	const home = os.homedir();
-	return (
-		workspace !== path.parse(workspace).root &&
-		(!home || workspace !== path.resolve(home))
-	);
+	return workspace !== parse(workspace).root && (!home || workspace !== resolve(home));
 }

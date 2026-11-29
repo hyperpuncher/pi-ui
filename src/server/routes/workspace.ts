@@ -442,6 +442,7 @@ async function workspaceFileViewResponse(
 	const knownRevision = request.headers.get("if-none-match");
 	if (!file && knownRevision) {
 		const candidate = await readWorkspaceFile(context.store.workspacePath, filePath);
+		if ("resolvedPath" in candidate) context.watchOpenFile?.(candidate.resolvedPath);
 		if ("revision" in candidate && candidate.revision === knownRevision) {
 			return new Response(null, {
 				status: 304,
@@ -451,6 +452,7 @@ async function workspaceFileViewResponse(
 		file = candidate;
 	}
 	file ??= await readWorkspaceFile(context.store.workspacePath, filePath);
+	if ("resolvedPath" in file) context.watchOpenFile?.(file.resolvedPath);
 	if (!("preview" in file) || !file.preview) return workspaceFileResponse(file);
 	if (file.preview.kind === "markdown") {
 		if (!("contents" in file))

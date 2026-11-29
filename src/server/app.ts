@@ -125,6 +125,7 @@ export async function createApp() {
 		serveStatic: (request) => staticAssets.serve(request),
 		openWorkspace: (path) =>
 			openWorkspace(path, store, resources, transitions, autoTitle, onSessionDone),
+		watchOpenFile: (path) => workspaceReview.watchOpenFile(path),
 	};
 	let disposal: Promise<void> | undefined;
 	return {

@@ -24,6 +24,7 @@ export interface RouteContext {
 	resources: RouteResources;
 	transferredFiles: Pick<TransferredFileStore, "importFiles">;
 	openWorkspace(path: string): Promise<boolean>;
+	watchOpenFile?(path: string): void;
 	serveStatic(request: Request): Promise<Response>;
 }
 

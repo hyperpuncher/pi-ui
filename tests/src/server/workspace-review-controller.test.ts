@@ -217,6 +217,36 @@ test.concurrent(
 	},
 );
 
+test.concurrent(
+	"watchOpenFile notifies AppStore when an external file changes or is atomically replaced",
+	async () => {
+		const workspace = await makeTempDir();
+		const externalDir = await makeTempDir();
+		const externalFile = `${externalDir}/notes.md`;
+		await Bun.write(externalFile, "initial\n");
+		const store = new AppStore();
+		const controller = new WorkspaceReviewController(store);
+		try {
+			await controller.open(workspace);
+			const initialRevision = store.workspaceFilesRevision;
+			controller.watchOpenFile(externalFile);
+
+			await Bun.write(externalFile, "updated\n");
+			await waitFor(() => store.workspaceFilesRevision > initialRevision);
+
+			const afterEdit = store.workspaceFilesRevision;
+			const tempFile = `${externalDir}/notes.md.tmp`;
+			await Bun.write(tempFile, "atomic\n");
+			await rename(tempFile, externalFile);
+			await waitFor(() => store.workspaceFilesRevision > afterEdit);
+		} finally {
+			controller.dispose();
+			await rm(workspace, { recursive: true });
+			await rm(externalDir, { recursive: true });
+		}
+	},
+);
+
 async function initGit(cwd: string): Promise<void> {
 	await git(cwd, "init");
 	await git(cwd, "config", "user.email", "pi-ui@example.test");
