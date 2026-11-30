@@ -1,7 +1,7 @@
 import {
-	FONT_OPTIONS,
 	type FontKind,
 	fontLabel,
+	fontOptions,
 	fontStack,
 	getActiveFonts,
 } from "#src/fonts.ts";
@@ -79,7 +79,7 @@ export function renderFontDialog(): string {
 							aria-label={kind === "sans" ? "Interface font" : "Code font"}
 							data-show={`$_fontKind === ${JSON.stringify(kind)}`}
 						>
-							{FONT_OPTIONS[kind].map((font, index) =>
+							{fontOptions(kind).map((font, index) =>
 								renderFontCard(kind, font, active[kind], index),
 							)}
 						</div>

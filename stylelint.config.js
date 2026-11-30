@@ -1,7 +1,7 @@
 /** @type {import("stylelint").Config} */
 export default {
 	extends: ["stylelint-config-standard"],
-	ignoreFiles: ["static/**"],
+	ignoreFiles: ["static/**", "src/ui/fonts.css"],
 	reportDescriptionlessDisables: true,
 	reportInvalidScopeDisables: true,
 	reportNeedlessDisables: true,

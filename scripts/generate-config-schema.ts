@@ -3,7 +3,7 @@ import { arr, bool, num, obj, oneOf, opt, str } from "@earendil-works/pi-schema"
 import { defaultAutoTitleConfig } from "#src/agent/auto-title.ts";
 import { codeThemesFor, defaultCodeThemes } from "#src/code-themes.ts";
 import { appConfigSchemaUrl } from "#src/config-schema.ts";
-import { defaultFonts, FONT_OPTIONS } from "#src/fonts.ts";
+import { defaultFonts, fontOptions } from "#src/fonts.ts";
 import { keybindIds } from "#src/keybinds.ts";
 import {
 	sessionSidebarArchiveAfterDaysDefault,
@@ -94,10 +94,10 @@ const schema = obj(
 		fonts: opt(
 			obj(
 				{
-					mono: oneOf<readonly string[]>(FONT_OPTIONS.mono, {
+					mono: oneOf<readonly string[]>(fontOptions("mono"), {
 						default: fonts.mono,
 					}),
-					sans: oneOf<readonly string[]>(FONT_OPTIONS.sans, {
+					sans: oneOf<readonly string[]>(fontOptions("sans"), {
 						default: fonts.sans,
 					}),
 				},
