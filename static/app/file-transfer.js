@@ -178,7 +178,11 @@ export async function submit(endpoint, prompt, streamingBehavior) {
 	} catch (error) {
 		if (targetKey === activeSessionKey()) {
 			restoreSubmittedPrompt(prompt);
-			showTransferError(error?.message || "Could not send the prompt.", targetKey);
+			const message =
+				error instanceof TypeError
+					? "Could not reach the server."
+					: error?.message || "Could not send the prompt.";
+			showTransferError(message, targetKey);
 		} else {
 			window.piUi?.promptDrafts?.restore(targetKey, prompt);
 		}
@@ -357,7 +361,7 @@ function showTransferError(message, targetKey = activeSessionKey()) {
 		error.className = "file-transfer-error";
 		error.setAttribute("role", "alert");
 		error.setAttribute("aria-live", "polite");
-		input.before(error);
+		(input.closest(".prompt-surface") ?? input).before(error);
 	}
 	error.textContent = message;
 	error.hidden = !message;
