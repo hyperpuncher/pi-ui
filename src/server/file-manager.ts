@@ -1,3 +1,5 @@
+import { spawn } from "node:child_process";
+import { win32 } from "node:path";
 import { pathToFileURL } from "node:url";
 
 import { openBrowser } from "#pi/utils/open-browser.js";
@@ -38,9 +40,15 @@ export function canRevealFiles(
 export function revealFileCommand(
 	path: string,
 	platform: OperatingSystem = operatingSystem,
+	directory = false,
 ): [string, ...string[]] {
-	if (platform === "darwin") return ["open", "-R", path];
-	if (platform === "windows") return ["explorer.exe", `/select,${path}`];
+	if (platform === "darwin") return directory ? ["open", path] : ["open", "-R", path];
+	if (platform === "windows") {
+		const target = win32.normalize(path);
+		return directory
+			? ["explorer.exe", `"${target}"`]
+			: ["explorer.exe", `/select,"${target}"`];
+	}
 	return [
 		"gdbus",
 		"call",
@@ -57,6 +65,26 @@ export function revealFileCommand(
 }
 
 export async function revealFile(path: string, directory: boolean): Promise<void> {
+	if (operatingSystem === "windows") {
+		// explorer.exe requires /select,"<path>" verbatim (no space after comma,
+		// quotes only around the path), delegates to the running shell and exits
+		// with code 1 even on success, and needs windowsHide: false for its GUI.
+		const [command, ...args] = revealFileCommand(path, "windows", directory);
+		await new Promise<void>((resolve, reject) => {
+			const child = spawn(command, args, {
+				stdio: "ignore",
+				detached: true,
+				windowsHide: false,
+				windowsVerbatimArguments: true,
+			});
+			child.once("error", reject);
+			child.once("spawn", () => {
+				child.unref();
+				resolve();
+			});
+		});
+		return;
+	}
 	if (directory) {
 		openBrowser(path);
 		return;

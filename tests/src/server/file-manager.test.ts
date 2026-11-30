@@ -17,9 +17,13 @@ test("remote hosts, unknown clients and proxies cannot access the file manager",
 test("file reveal commands preserve paths with spaces and special characters", () => {
 	const path = "/tmp/a file's #name.txt";
 	assertEquals(revealFileCommand(path, "darwin"), ["open", "-R", path]);
-	assertEquals(revealFileCommand("C:\\my files\\a.txt", "windows"), [
+	assertEquals(revealFileCommand("C:/my files/a.txt", "windows"), [
 		"explorer.exe",
-		"/select,C:\\my files\\a.txt",
+		'/select,"C:\\my files\\a.txt"',
+	]);
+	assertEquals(revealFileCommand("C:/my files", "windows", true), [
+		"explorer.exe",
+		'"C:\\my files"',
 	]);
 	assertEquals(revealFileCommand(path, "linux").slice(-3), [
 		"org.freedesktop.FileManager1.ShowItems",
