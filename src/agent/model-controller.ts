@@ -78,7 +78,7 @@ export class ModelController {
 		const runtime = this.getRuntime();
 		const session = runtime.session;
 		const modelRuntime = runtime.services.modelRuntime;
-		const current = session.model
+		const current = hasSelectedModel(session.model)
 			? `${session.model.provider}/${session.model.id}`
 			: undefined;
 		const scoped = new Set(
@@ -159,6 +159,19 @@ export class ModelController {
 		}
 		return model;
 	}
+}
+
+export function hasSelectedModel<
+	T extends { provider: string; id: string; api?: string },
+>(model: T | undefined): model is T {
+	return Boolean(
+		model &&
+		!(
+			model.provider === "unknown" &&
+			model.id === "unknown" &&
+			model.api === "unknown"
+		),
+	);
 }
 
 export function compareModelPickerOrder(

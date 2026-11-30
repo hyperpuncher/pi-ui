@@ -32,7 +32,7 @@ import {
 import { htmlExtension } from "#src/agent/html-extension.ts";
 import { LlamaController } from "#src/agent/llama-controller.ts";
 import { llamaProviderExtension } from "#src/agent/llama-provider-extension.ts";
-import { ModelController } from "#src/agent/model-controller.ts";
+import { hasSelectedModel, ModelController } from "#src/agent/model-controller.ts";
 import { promptExtension } from "#src/agent/prompt-extension.ts";
 import "#src/agent/codemode-assets.ts";
 import {
@@ -399,7 +399,7 @@ export class RuntimeController {
 				scopedModels,
 				customTools: bunReadTool ? [bunReadTool] : undefined,
 			});
-			if (session.modelFallbackMessage && session.session.model) {
+			if (session.modelFallbackMessage && hasSelectedModel(session.session.model)) {
 				diagnostics.push({
 					type: "warning",
 					message: session.modelFallbackMessage,

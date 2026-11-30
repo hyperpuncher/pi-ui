@@ -1,6 +1,6 @@
 import { test } from "bun:test";
 
-import { ModelController } from "#src/agent/model-controller.ts";
+import { hasSelectedModel, ModelController } from "#src/agent/model-controller.ts";
 import { AppStore } from "#src/state/app-store.ts";
 import { assertEquals } from "#testing/assertions";
 import { agentSessionRuntimeStub } from "#tests/src/agent/test-fixtures.ts";
@@ -47,4 +47,40 @@ test("ModelController persists explicit and cycled model selections", async () =
 	assertEquals(await controller.cycle(), true);
 	assertEquals(persistence, [false, true]);
 	assertEquals(defaults, [{ provider: "opencode-go", id: "kimi-k2.6" }]);
+});
+
+test("ModelController ignores pi's unknown placeholder model", () => {
+	const placeholder = { provider: "unknown", id: "unknown", api: "unknown" };
+	assertEquals(hasSelectedModel(undefined), false);
+	assertEquals(hasSelectedModel(placeholder), false);
+	assertEquals(
+		hasSelectedModel({
+			provider: "anthropic",
+			id: "claude-sonnet-4-5",
+			api: "anthropic-messages",
+		}),
+		true,
+	);
+
+	const state = new AppStore();
+	const runtime = agentSessionRuntimeStub({
+		session: {
+			model: placeholder,
+			scopedModels: [],
+		},
+		services: {
+			modelRuntime: {
+				getModels: () => [],
+				hasConfiguredAuth: () => false,
+			},
+		},
+	});
+	const controller = new ModelController(
+		() => runtime,
+		state,
+		() => {},
+	);
+	controller.sync();
+	assertEquals(state.currentModel, undefined);
+	assertEquals(state.models, []);
 });
