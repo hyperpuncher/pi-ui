@@ -11,11 +11,9 @@
 
 @layer components {
 	#messages {
-		--messages-inline-padding: 1.5rem;
-
 		min-height: 0;
 		overflow-y: auto;
-		padding: 6rem var(--messages-inline-padding) 0;
+		padding: 6rem 1.5rem 0;
 		outline: 0;
 		isolation: isolate;
 	}
@@ -30,7 +28,7 @@
 		display: block;
 		block-size: var(--messages-fade-height);
 		margin-block-start: calc(-1 * var(--messages-fade-height));
-		margin-inline: calc(-1 * var(--messages-inline-padding));
+		margin-inline: -1.5rem;
 		background: linear-gradient(to bottom, transparent, var(--surface-pane));
 		pointer-events: none;
 		content: "";
@@ -748,10 +746,16 @@
 
 	@container chat (width < 40rem) {
 		#messages {
-			--messages-inline-padding: 0.75rem;
 			--text-base: var(--text-sm);
 
+			padding-inline: 0.75rem;
 			font-size: var(--text-lg);
+		}
+		#messages::after {
+			margin-inline: -0.75rem;
+		}
+		#messages .markdown-content :is(.table-container, .mermaid-diagram) {
+			--messages-inline-padding: 0.75rem;
 		}
 		.message-tool {
 			--text-base: var(--text-xs);
@@ -778,6 +782,12 @@
 
 	@container chat (width >= 80rem) {
 		#messages {
+			padding-inline: 2rem;
+		}
+		#messages::after {
+			margin-inline: -2rem;
+		}
+		#messages .markdown-content :is(.table-container, .mermaid-diagram) {
 			--messages-inline-padding: 2rem;
 		}
 	}
@@ -817,7 +827,12 @@
 		bottom: 0;
 	}
 
-	:is(#message-list, .nested-tool-calls) > .message-tool + .message-tool::before {
+	#message-list > .message-tool + .message-tool::before {
+		top: 0;
+		height: 0.5625rem;
+	}
+
+	.nested-tool-calls > .message-tool + .message-tool::before {
 		top: calc(-1 * var(--message-tool-gap));
 		height: calc(var(--message-tool-gap) + 0.5625rem);
 	}
@@ -841,6 +856,12 @@
 		contain: style;
 	}
 
+	/* Skip layout and paint for off-screen rows while keeping wide breakout tables and diagrams unclipped. */
+	#message-list > .message:not(:has(.table-container, .mermaid-diagram)) {
+		content-visibility: auto;
+		contain-intrinsic-block-size: auto 4rem;
+	}
+
 	/* Prepending must not change an existing row's margins: that suppresses
 	   native scroll anchoring. Put each gap on the preceding row. */
 	#message-list > .message:has(+ .message) {
@@ -851,8 +872,10 @@
 		margin-bottom: var(--message-user-gap);
 	}
 
+	/* Keep the timeline rail inside the row box so paint containment does not clip it. */
 	#message-list > .message-tool:has(+ .message-tool) {
-		margin-bottom: var(--message-tool-gap);
+		margin-bottom: 0;
+		padding-bottom: var(--message-tool-gap);
 	}
 
 	#message-list > .message-tool:has(+ .message-narrative),
