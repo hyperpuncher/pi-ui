@@ -80,6 +80,23 @@
 		flex-shrink: 0;
 		border-radius: 3px;
 	}
+	.session-sidebar-row .session-favicon {
+		filter: grayscale(1);
+		opacity: 0.7;
+		transition:
+			filter 130ms ease,
+			opacity 130ms ease;
+	}
+	.session-sidebar-row:is(:hover, :focus-within) .session-favicon,
+	.session-sidebar-row-button:is([data-active="true"], [aria-current="true"])
+		+ .session-sidebar-row-content
+		.session-favicon,
+	#session-sidebar:has(#session-context-menu:popover-open)
+		.session-sidebar-row[data-context-open]
+		.session-favicon {
+		filter: none;
+		opacity: 1;
+	}
 	.session-workspace {
 		overflow: hidden;
 		line-height: 1;
@@ -145,8 +162,8 @@
 	.session-row-actions > * {
 		grid-area: 1 / 1;
 	}
-	.session-row-shortcut {
-		transition: opacity 150ms ease;
+	.session-row-actions .row-action {
+		transition: none;
 	}
 	:where(.session-sidebar-row, [role="menuitem"]):is(:hover, :focus-within)
 		.session-row-shortcut {

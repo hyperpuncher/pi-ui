@@ -10,6 +10,7 @@ import type { AppStateSnapshot, AppThinkingLevel } from "#src/state/app-store.ts
 import { Icon } from "#src/ui/icon.tsx";
 import { ShortcutKbd, ShortcutTooltip } from "#src/ui/keyboard.tsx";
 import { syncHtml } from "#src/ui/sync-html.ts";
+import { splitMiddleTruncate } from "#src/utils/format.ts";
 import { workspaceDisplayName } from "#src/utils/workspace.ts";
 
 export function renderWorkspacePicker(state: AppStateSnapshot): string {
@@ -51,6 +52,7 @@ export function renderWorktreePicker(state: AppStateSnapshot): string {
 	if (!state.workspaceReview.isGitRepository) return "";
 	const branch = state.workspaceReview.branch;
 	const label = branch && !branch.startsWith("detached@") ? branch : "detached";
+	const split = splitMiddleTruncate(label);
 	return syncHtml(
 		<button
 			id="worktree-picker"
@@ -72,9 +74,20 @@ export function renderWorktreePicker(state: AppStateSnapshot): string {
 			data-tooltip-delay
 		>
 			<Icon name="git-branch" />
-			<span class="prompt-context-label" safe>
-				{label}
-			</span>
+			{split ? (
+				<span class="prompt-context-label middle-truncate">
+					<span class="middle-truncate-head" safe>
+						{split.head}
+					</span>
+					<span class="middle-truncate-tail" safe>
+						{split.tail}
+					</span>
+				</span>
+			) : (
+				<span class="prompt-context-label" safe>
+					{label}
+				</span>
+			)}
 		</button>,
 	);
 }

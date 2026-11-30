@@ -54,6 +54,22 @@
 		text-overflow: ellipsis;
 		white-space: nowrap;
 	}
+	.prompt-context-label.middle-truncate {
+		display: inline-flex;
+		max-width: 100%;
+		overflow: visible;
+		text-overflow: clip;
+	}
+	.middle-truncate-head {
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.middle-truncate-tail {
+		flex-shrink: 0;
+		white-space: nowrap;
+	}
 	.picker-option-title,
 	.picker-option-description {
 		line-height: 1.125rem;

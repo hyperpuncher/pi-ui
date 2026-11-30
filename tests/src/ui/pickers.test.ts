@@ -230,7 +230,8 @@ test("worktree picker shows the current branch only for Git workspaces", () => {
 			},
 		}),
 	);
-	assertStringIncludes(git, ">feature/plain-name</span>");
+	assertStringIncludes(git, 'class="middle-truncate-head">feature/</span>');
+	assertStringIncludes(git, 'class="middle-truncate-tail">plain-name</span>');
 	assertStringIncludes(git, 'aria-label="Branch: feature/plain-name"');
 
 	const nonGit = renderWorktreePicker(appRenderSnapshot({}));

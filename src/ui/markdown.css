@@ -145,6 +145,10 @@
 		line-height: round(1.2em, 2px);
 	}
 
+	.message-assistant > .markdown-content :where(h1, h2, h3, h4, h5, strong, b) {
+		color: light-dark(var(--text), var(--gray-0));
+	}
+
 	.markdown-content h1 {
 		font-size: var(--text-4xl);
 	}
