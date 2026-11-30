@@ -244,6 +244,14 @@ test.concurrent(
 			await Bun.write(tempFile, "atomic\n");
 			await rename(tempFile, externalFile);
 			await waitFor(() => store.workspaceFilesRevision > afterEdit);
+
+			// Nested files inside a non-Git workspace still receive updates via watchOpenFile.
+			const nestedFile = `${workspace}/nested/inside.md`;
+			await Bun.write(nestedFile, "v1\n");
+			const beforeNested = store.workspaceFilesRevision;
+			controller.watchOpenFile(nestedFile);
+			await Bun.write(nestedFile, "v2\n");
+			await waitFor(() => store.workspaceFilesRevision > beforeNested);
 		} finally {
 			controller.dispose();
 			await rm(workspace, { recursive: true });

@@ -13,6 +13,7 @@ import {
 } from "#src/server/workspace-review.ts";
 import type { AppStore } from "#src/state/app-store.ts";
 import { errorMessage } from "#src/utils/errors.ts";
+import { operatingSystem } from "#src/utils/platform.ts";
 import type { WorkspaceReviewSnapshot } from "#src/workspace-review-types.ts";
 
 const defaultDebounceMs = 200;
@@ -30,6 +31,7 @@ export class WorkspaceReviewController {
 	private generation = 0;
 	private timer: ReturnType<typeof setTimeout> | undefined;
 	private watchers: FSWatcher[] = [];
+	private watchingRecursively = false;
 	private openFilePath: string | undefined;
 	private openFileWatcher: FSWatcher | undefined;
 	private readonly debounceMs: number;
@@ -92,21 +94,17 @@ export class WorkspaceReviewController {
 		this.openFilePath = resolved;
 		const rel = relative(resolve(this.store.workspacePath), resolved);
 		const insideWorkspace = rel !== "" && !rel.startsWith("..") && !isAbsolute(rel);
-		if (
-			insideWorkspace &&
-			(canWatchRecursively(this.store.workspacePath) || !rel.includes("/"))
-		) {
+		if (insideWorkspace && (this.watchingRecursively || !rel.includes("/"))) {
 			return;
 		}
 		const name = basename(resolved);
 		try {
-			this.openFileWatcher = watchFileSystem(
-				dirname(resolved),
-				(_event, filename) => {
-					if (filename && basename(filename) !== name) return;
-					this.store.workspaceFilesChanged(false);
-				},
-			);
+			const watcher = watchFileSystem(dirname(resolved), (_event, filename) => {
+				if (filename && basename(filename) !== name) return;
+				this.store.workspaceFilesChanged(false);
+			});
+			watcher.on("error", () => watcher.close());
+			this.openFileWatcher = watcher;
 		} catch {
 			// Ignore unwatcheable external directories.
 		}
@@ -214,17 +212,58 @@ export class WorkspaceReviewController {
 				void flush();
 			}, this.debounceMs);
 		};
-		this.watchers = (gitPaths ?? [path]).map((watchPath) =>
-			watchFileSystem(
-				watchPath,
-				{
-					recursive: gitPaths !== undefined || canWatchRecursively(path),
-				},
-				(event, filename) => changed(watchPath, event, filename),
-			),
-		);
+		const recursive = canWatchRecursively(path, gitPaths !== undefined);
+		this.watchingRecursively = recursive;
+		this.watchers = (gitPaths ?? [path])
+			.map((watchPath) =>
+				this.startDirectoryWatcher(
+					watchPath,
+					recursive,
+					active,
+					(event, filename) => changed(watchPath, event, filename),
+				),
+			)
+			.filter((watcher): watcher is FSWatcher => watcher !== undefined);
 		// Catches Git changes made before the watchers started.
 		await refresh();
+	}
+
+	private startDirectoryWatcher(
+		watchPath: string,
+		recursive: boolean,
+		active: () => boolean,
+		onChange: (event: string, filename: string | null) => void,
+	): FSWatcher | undefined {
+		const attach = (useRecursive: boolean): FSWatcher | undefined => {
+			try {
+				const watcher = watchFileSystem(
+					watchPath,
+					{ recursive: useRecursive },
+					onChange,
+				);
+				watcher.on("error", (error) => {
+					watcher.close();
+					this.watchers = this.watchers.filter((item) => item !== watcher);
+					if (!active()) return;
+					if (useRecursive) {
+						this.watchingRecursively = false;
+						const fallback = attach(false);
+						if (fallback) this.watchers.push(fallback);
+						return;
+					}
+					console.warn("Workspace watch stopped:", errorMessage(error));
+				});
+				return watcher;
+			} catch (error) {
+				if (useRecursive) {
+					this.watchingRecursively = false;
+					return attach(false);
+				}
+				console.warn("Failed to watch workspace directory:", errorMessage(error));
+				return undefined;
+			}
+		};
+		return attach(recursive);
 	}
 
 	private stopWatcher(): void {
@@ -232,12 +271,14 @@ export class WorkspaceReviewController {
 		this.timer = undefined;
 		for (const watcher of this.watchers) watcher.close();
 		this.watchers = [];
+		this.watchingRecursively = false;
 		this.openFileWatcher?.close();
 		this.openFileWatcher = undefined;
 	}
 }
 
-function canWatchRecursively(workspacePath: string): boolean {
+function canWatchRecursively(workspacePath: string, isGitRepository: boolean): boolean {
+	if (operatingSystem === "linux" && !isGitRepository) return false;
 	const workspace = resolve(workspacePath);
 	const home = os.homedir();
 	return workspace !== parse(workspace).root && (!home || workspace !== resolve(home));
