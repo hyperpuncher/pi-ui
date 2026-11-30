@@ -126,6 +126,8 @@
 		display: block;
 		min-width: 0;
 		overflow: hidden;
+		content-visibility: auto;
+		contain-intrinsic-block-size: auto 8.75rem;
 		border: 1px solid var(--border);
 		border-radius: var(--radius-lg);
 		background: var(--surface-raised);

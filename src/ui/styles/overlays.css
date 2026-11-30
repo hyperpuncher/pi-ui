@@ -200,6 +200,13 @@
 		font-weight: 500;
 	}
 
+	.command
+		[role="listbox"]
+		:where([data-command-row], :not([data-command-row]) > [role="option"]) {
+		content-visibility: auto;
+		contain-intrinsic-block-size: auto 2.5rem;
+	}
+
 	.command :where([role="option"], [role="menuitem"], .command-choice),
 	.dropdown-menu :where([role^="menuitem"]) {
 		display: flex;
