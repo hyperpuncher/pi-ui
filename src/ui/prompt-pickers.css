@@ -25,6 +25,9 @@
 	.worktree-picker {
 		max-width: 10rem;
 	}
+	:is(.workspace-picker, .worktree-picker):disabled {
+		opacity: 1;
+	}
 	.thinking-picker-button {
 		max-width: min(10rem, 100%);
 	}
