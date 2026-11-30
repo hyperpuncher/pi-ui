@@ -60,9 +60,15 @@
 		z-index: 40;
 		overflow: visible;
 		border-radius: var(--radius-xl);
-		padding: var(--prompt-surface-padding);
+		padding: 0 var(--prompt-surface-padding);
 		font-size: var(--text-base);
 		transition: box-shadow 150ms var(--ease-out);
+	}
+	#extension-widgets-above:not(:empty) {
+		padding-block-start: var(--prompt-surface-padding);
+	}
+	#extension-widgets-below:not(:empty) {
+		padding-block-end: var(--prompt-surface-padding);
 	}
 
 	.prompt-shortcut-hint {
@@ -84,14 +90,29 @@
 	.prompt-input {
 		field-sizing: content;
 		width: 100%;
-		min-height: 2rem;
-		max-height: 11rem;
+		min-height: calc(2rem + 2 * var(--prompt-surface-padding));
+		max-height: calc(11rem + 2 * var(--prompt-surface-padding));
 		resize: none;
 		overflow-y: auto;
+		scroll-padding-block: calc(var(--prompt-surface-padding) + 0.25rem);
 		outline: 0;
 		background: transparent;
-		padding: 0.25rem;
+		padding: calc(var(--prompt-surface-padding) + 0.25rem) 0.25rem;
 		font-size: var(--text-lg);
+	}
+
+	@supports (animation-timeline: scroll(self y)) and (animation-range: 0% 200%) {
+		.prompt-input {
+			mask:
+				linear-gradient(oklch(0% 0 none), oklch(0% 0 none)) no-clip subtract,
+				linear-gradient(to bottom, oklch(0% 0 none), transparent) top / 100%
+					var(--overflow-fade-top) no-repeat no-clip,
+				linear-gradient(to top, oklch(0% 0 none), transparent) bottom / 100%
+					var(--overflow-fade-bottom) no-repeat no-clip;
+			animation: overflow-fade-y 1ms linear 2 alternate;
+			animation-timeline: scroll(self y);
+			animation-range: 0% 200%;
+		}
 	}
 
 	.prompt-editor-actions {
@@ -99,6 +120,7 @@
 		flex-shrink: 0;
 		align-items: flex-end;
 		gap: 0.25rem;
+		padding-block: var(--prompt-surface-padding);
 	}
 	.prompt-file-button {
 		color: var(--text-muted);
