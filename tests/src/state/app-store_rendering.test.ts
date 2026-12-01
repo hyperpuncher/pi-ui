@@ -563,6 +563,40 @@ test("slash search is shared across connections and survives reconnect", async (
 	assertNotIncludes(restored, 'id="slash-option-login"');
 });
 
+test("setSlashSearch resolves async argument completions and drops stale results", async () => {
+	const state = createState();
+	state.setSlashCommands([{ name: "docs", description: "Docs", source: "extension" }]);
+	const client = connection();
+	const reader = responseReader(state.renderer.createStream(client.signal));
+	await readUntil(reader, (text) => text.includes("event: datastar-patch-signals"));
+
+	let resolveStale!: (items: Array<{ value: string; label: string }>) => void;
+	const staleCall = state.renderer.setSlashSearch(
+		"docs o",
+		() =>
+			new Promise((resolve) => {
+				resolveStale = resolve;
+			}),
+	);
+	await state.renderer.setSlashSearch("docs cl", async (cmd, prefix) =>
+		cmd === "docs" && prefix === "cl" ? [{ value: "clay ", label: "clay" }] : [],
+	);
+	const fresh = await readUntil(reader, (text) =>
+		text.includes("event: datastar-patch-signals"),
+	);
+	assertIncludes(fresh, 'id="slash-option-clay%20"');
+
+	resolveStale([{ value: "Odin ", label: "Odin" }]);
+	await staleCall;
+	state.setThinking("high", ["off", "high"]);
+	const afterStale = await readUntil(reader, (text) =>
+		text.includes("event: datastar-patch-signals"),
+	);
+	assertIncludes(afterStale, 'id="slash-option-clay%20"');
+	assertNotIncludes(afterStale, 'id="slash-option-Odin%20"');
+	client.abort();
+});
+
 test("initial page signals match live state after activity and session transitions", async () => {
 	const state = createState();
 	const cases = [

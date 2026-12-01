@@ -97,6 +97,26 @@ test("slash picker filters and ranks pi fuzzy matches on command names", () => {
 	);
 });
 
+test("slash picker renders argument completions after a command space", () => {
+	const state = appRenderSnapshot({
+		slashCommands: [{ name: "docs", description: "Docs", source: "extension" }],
+	});
+	const html = renderSlashPicker(state, "docs od", [
+		{ value: "Odin ", label: "Odin", description: "Odin docs" },
+		{ value: "odin-cairo ", label: "odin-cairo" },
+	]);
+	assertStringIncludes(html, 'aria-label="Command arguments"');
+	assertStringIncludes(html, 'data-show="$_slashPickerOpen && true"');
+	assertStringIncludes(html, 'id="slash-option-Odin%20"');
+	assertStringIncludes(html, "window.piUi.pickers.completeText(&#34;/docs Odin &#34;)");
+	assertStringIncludes(html, "Odin docs");
+	assertFalse(html.includes('id="slash-option-docs"'));
+
+	const emptyHtml = renderSlashPicker(state, "docs none", []);
+	assertStringIncludes(emptyHtml, 'data-show="$_slashPickerOpen && false"');
+	assertFalse(emptyHtml.includes('role="option"'));
+});
+
 test("session rows expose stable ids for resilient active descendants", () => {
 	const path = `/sessions/a session.jsonl`;
 	const html = renderSessionPicker(

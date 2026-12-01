@@ -31,31 +31,83 @@ import { formatHomePath, workspaceDisplayName } from "#src/utils/workspace.ts";
 
 const bottomAnchoredPickerClass = "picker-list picker-list-bottom";
 
-export function renderSlashPicker(state: AppStateSnapshot, query = ""): string {
-	const commands = fuzzyFilter([...state.slashCommands], query, slashCommandName);
+export function renderSlashPicker(
+	state: AppStateSnapshot,
+	query = "",
+	argumentCompletions: readonly AutocompleteItem[] = [],
+): string {
+	const spaceIndex = query.indexOf(" ");
+	const isArgumentMode = spaceIndex !== -1;
+	const commandName = isArgumentMode ? query.slice(0, spaceIndex) : "";
+	const commands = isArgumentMode
+		? []
+		: fuzzyFilter([...state.slashCommands], query, slashCommandName);
+	const count = isArgumentMode ? argumentCompletions.length : commands.length;
+	const hashInput = isArgumentMode
+		? argumentCompletions.map((item) => item.value)
+		: commands.map(slashCommandName);
 	return syncHtml(
 		<div
 			id="prompt-slash-popover"
 			class="prompt-picker-popover"
 			style="display: none;"
-			data-show={`$_slashPickerOpen && ${commands.length > 0}`}
+			data-show={`$_slashPickerOpen && ${count > 0}`}
 		>
 			<div
 				id="slash-picker"
 				data-effect={`
-					${Bun.hash(JSON.stringify(commands.map(slashCommandName)))}n;
+					${Bun.hash(JSON.stringify(hashInput))}n;
 					window.piUi.pickers.sync(true);
 				`}
 			>
 				<PickerList
 					id="slash-picker-list"
-					label="Commands"
+					label={isArgumentMode ? "Command arguments" : "Commands"}
 					class={bottomAnchoredPickerClass}
 				>
-					{commands.map((item, index) => renderSlashRow(item, index))}
+					{isArgumentMode
+						? argumentCompletions.map((item, index) =>
+								renderSlashArgumentRow(commandName, item, index),
+							)
+						: commands.map((item, index) => renderSlashRow(item, index))}
 				</PickerList>
 			</div>
 		</div>,
+	);
+}
+
+function renderSlashArgumentRow(
+	commandName: string,
+	item: AutocompleteItem,
+	index: number,
+): string {
+	const completion = `/${commandName} ${item.value}`;
+	return syncHtml(
+		<li
+			id={`slash-option-${encodeURIComponent(item.value)}`}
+			role="option"
+			class="picker-row"
+			aria-selected={index === 0 ? "true" : "false"}
+			data-preserve-attr="aria-selected"
+			data-slash-row
+			data-picker-kind="slash"
+			data-on:click={`window.piUi.pickers.completeText(${JSON.stringify(completion)});`}
+		>
+			<div class="picker-row-button">
+				<span class="picker-row-content">
+					<span class="slash-command-title">
+						<span class="slash-command-name" safe>
+							{item.label}
+						</span>
+					</span>
+					{item.description && (
+						<span class="picker-row-description" safe>
+							{item.description}
+						</span>
+					)}
+				</span>
+			</div>
+		</li>,
 	);
 }
 

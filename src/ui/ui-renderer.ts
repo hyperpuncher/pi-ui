@@ -1,3 +1,5 @@
+import type { AutocompleteItem } from "@earendil-works/pi-tui";
+
 import { DatastarClientHub } from "#src/server/datastar-client-hub.ts";
 import {
 	searchWorkspaces,
@@ -44,9 +46,13 @@ import { renderWorkspaceReviewData } from "#src/ui/workspace-review.tsx";
 import type { JsonObject } from "#src/utils/type-guards.ts";
 
 type WorkspaceSearchView = { query: string; results: readonly WorkspaceSuggestion[] };
+type SlashSearchView = {
+	query: string;
+	argumentCompletions: readonly AutocompleteItem[];
+};
 type ClientView = {
 	sessionQuery: string;
-	slashQuery: string;
+	slashSearch: SlashSearchView;
 	workspaceSearch: WorkspaceSearchView;
 };
 
@@ -55,7 +61,7 @@ export class UiRenderer implements AppStorePresentation {
 	readonly messages: MessageRenderService;
 	private readonly view: ClientView = {
 		sessionQuery: "",
-		slashQuery: "",
+		slashSearch: { query: "", argumentCompletions: [] },
 		workspaceSearch: { query: "", results: [] },
 	};
 	private readonly frames = new FrameScheduler(() => this.flush());
@@ -105,7 +111,7 @@ export class UiRenderer implements AppStorePresentation {
 		this.frames.flush();
 		const view = this.view;
 		view.sessionQuery = query;
-		view.slashQuery = slashQuery;
+		view.slashSearch = { query: slashQuery, argumentCompletions: [] };
 		view.workspaceSearch = { query: workspaceQuery, results: [] };
 		const disconnect = () => {
 			if (this.hub.clientCount === 0) this.messages.reset();
@@ -141,9 +147,32 @@ export class UiRenderer implements AppStorePresentation {
 		this.requestCommit();
 	}
 
-	setSlashSearch(query: string): void {
-		if (this.view.slashQuery === query) return;
-		this.view.slashQuery = query;
+	async setSlashSearch(
+		query: string,
+		resolveArguments?: (
+			commandName: string,
+			argumentPrefix: string,
+		) => Promise<readonly AutocompleteItem[]>,
+	): Promise<void> {
+		const spaceIndex = query.indexOf(" ");
+		if (spaceIndex === -1 || !resolveArguments) {
+			if (
+				this.view.slashSearch.query === query &&
+				this.view.slashSearch.argumentCompletions.length === 0
+			)
+				return;
+			this.view.slashSearch = { query, argumentCompletions: [] };
+			this.requestCommit();
+			return;
+		}
+		const search: SlashSearchView = { query, argumentCompletions: [] };
+		this.view.slashSearch = search;
+		const completions = await resolveArguments(
+			query.slice(0, spaceIndex),
+			query.slice(spaceIndex + 1),
+		);
+		if (this.view.slashSearch !== search) return;
+		search.argumentCompletions = completions;
 		this.requestCommit();
 	}
 
@@ -313,7 +342,11 @@ export class UiRenderer implements AppStorePresentation {
 			renderLlamaDialog(snapshot.llamaDialog) +
 			renderModelPicker(snapshot) +
 			renderThinkingPicker(snapshot) +
-			renderSlashPicker(snapshot, view?.slashQuery)
+			renderSlashPicker(
+				snapshot,
+				view?.slashSearch.query,
+				view?.slashSearch.argumentCompletions,
+			)
 		);
 	}
 	renderSignals(snapshot: AppStateSnapshot, overrides: JsonObject = {}): string {

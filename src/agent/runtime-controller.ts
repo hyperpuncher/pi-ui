@@ -20,6 +20,7 @@ import {
 	SessionManager,
 	type SessionStartEvent,
 } from "@earendil-works/pi-coding-agent";
+import type { AutocompleteItem } from "@earendil-works/pi-tui";
 
 import { AuthController } from "#src/agent/auth-controller.ts";
 import { type AutoTitleConfig, generateAutoTitle } from "#src/agent/auto-title.ts";
@@ -1730,6 +1731,26 @@ export class RuntimeController {
 				format: view.format,
 			},
 		};
+	}
+
+	async slashArgumentCompletions(
+		commandName: string,
+		argumentPrefix: string,
+	): Promise<AutocompleteItem[]> {
+		const command = this.runtime.session.extensionRunner
+			.getRegisteredCommands()
+			.find(
+				(item) =>
+					!systemSlashCommandNames.has(item.name) &&
+					item.invocationName === commandName,
+			);
+		if (!command?.getArgumentCompletions) return [];
+		try {
+			const items = await command.getArgumentCompletions(argumentPrefix);
+			return Array.isArray(items) ? items : [];
+		} catch {
+			return [];
+		}
 	}
 
 	private syncSlashCommands(): void {

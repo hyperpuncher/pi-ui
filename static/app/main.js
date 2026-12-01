@@ -27,6 +27,8 @@ import {
 	bindPickers,
 	closePickers,
 	completeSlashCommand,
+	completeSlashText,
+	currentSlashQuery,
 	isFileOpen,
 	isOpen as isPickerOpen,
 	syncPickerSelection,
@@ -69,6 +71,8 @@ window.piUi = {
 	pickers: {
 		close: closePickers,
 		complete: completeSlashCommand,
+		completeText: completeSlashText,
+		slashQuery: currentSlashQuery,
 		isFileOpen,
 		isOpen: isPickerOpen,
 		sync: syncPickerSelection,

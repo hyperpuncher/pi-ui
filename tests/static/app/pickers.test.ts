@@ -5,6 +5,7 @@ import { CombinedAutocompleteProvider } from "@earendil-works/pi-tui";
 import {
 	completeFileValue,
 	extractFilePrefix,
+	extractSlashPrefix,
 	nextPickerIndex,
 } from "#static/app/pickers.js";
 import { assertEquals } from "#testing/assertions";
@@ -80,4 +81,15 @@ test("file completion preserves surrounding prompt text and directory flow", () 
 		text: "see @src/",
 		cursor: 9,
 	});
+});
+
+test("extractSlashPrefix matches the current line and yields to @file", () => {
+	const prompt = "/skill:native \n/docs pi\nkeep this line";
+	assertEquals(extractSlashPrefix(prompt, "/skill:native \n/docs pi".length), {
+		start: 15,
+		end: 23,
+		query: "docs pi",
+	});
+	assertEquals(extractSlashPrefix(prompt, prompt.length), undefined);
+	assertEquals(extractSlashPrefix("/docs @src/ui", 13), undefined);
 });

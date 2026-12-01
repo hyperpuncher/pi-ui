@@ -23,7 +23,14 @@ export const promptRoutes = {
 	[endpoints.slashSearch]: {
 		POST: async (request, context) => {
 			const signals = await readActionSignals(request);
-			context.renderer.setSlashSearch(stringField(signals, "slashSearch"));
+			const host = context.resources.host;
+			await context.renderer.setSlashSearch(
+				stringField(signals, "slashSearch"),
+				host
+					? (commandName, argumentPrefix) =>
+							host.slashArgumentCompletions(commandName, argumentPrefix)
+					: undefined,
+			);
 			return datastarResponse();
 		},
 	},

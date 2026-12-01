@@ -3,6 +3,22 @@ import { focusPromptEnd, promptInput, setPromptValue } from "#static/app/prompt.
 let activeFilePrefix;
 let filePickerSuppressUntilInput = false;
 
+export function extractSlashPrefix(value, cursor) {
+	if (extractFilePrefix(value, cursor)) return undefined;
+	const lineStart = value.lastIndexOf("\n", cursor - 1) + 1;
+	const before = value.slice(lineStart, cursor);
+	const trimmed = before.trimStart();
+	if (!trimmed.startsWith("/")) return undefined;
+	const start = lineStart + (before.length - trimmed.length);
+	return { start, end: cursor, query: trimmed.slice(1) };
+}
+
+export function currentSlashQuery() {
+	const input = promptInput();
+	if (!input) return null;
+	return extractSlashPrefix(input.value, input.selectionStart)?.query ?? null;
+}
+
 export function extractFilePrefix(value, cursor) {
 	const before = value.slice(0, cursor);
 	const token = /(?:^|[\s"'=])(@(?:"[^"]*|[^\s"'=]*))$/.exec(before)?.[1];
@@ -133,10 +149,23 @@ function applyFileCompletion(value) {
 	else closeFilePicker();
 }
 
-export function completeSlashCommand(name) {
-	setPromptValue(`/${name} `);
-	focusPromptEnd();
+export function completeSlashText(replacement) {
+	const input = promptInput();
+	if (!input) return;
+	const match = extractSlashPrefix(input.value, input.selectionStart);
+	if (match) {
+		input.setRangeText(replacement, match.start, match.end, "end");
+		input.dispatchEvent(new Event("input", { bubbles: true }));
+		input.focus({ preventScroll: true });
+	} else {
+		setPromptValue(replacement);
+		focusPromptEnd();
+	}
 	closePickers();
+}
+
+export function completeSlashCommand(name) {
+	completeSlashText(`/${name} `);
 }
 
 function insertFilePrefix() {

@@ -32,7 +32,7 @@ export function renderPromptBox(state: AppStateSnapshot): string {
 				window.piUi.fileTransfer.syncSession($_promptSessionKey);
 				$_filePickerOpen;
 				$_slashPickerOpen;
-				$slashSearch = $prompt.startsWith('/') && !$prompt.includes(' ') ? $prompt.slice(1) : '';
+				$slashSearch = window.piUi.pickers.slashQuery() ?? '';
 				window.piUi.pickers.sync(true);
 			"
 			data-on:pi-ui-prompt-submit-finished="$_promptSubmitting = false"
@@ -106,7 +106,7 @@ export function renderPromptBox(state: AppStateSnapshot): string {
 						}}
 						data-on:input="
 							window.piUi.promptHistory.handleInput();
-							$_slashPickerOpen = $prompt.startsWith('/') && !$prompt.includes(' ');
+							$_slashPickerOpen = window.piUi.pickers.slashQuery() !== null;
 						"
 						data-on:pi-ui-picker-close="$_slashPickerOpen = false"
 						data-on:pi-ui-file-close={`
