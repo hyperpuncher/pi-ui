@@ -871,8 +871,8 @@
 		margin-bottom: var(--message-tool-narrative-gap);
 	}
 
-	#message-list > .message:has(+ .message-status-row),
-	#message-list > .message-status-row:has(+ .message) {
+	#message-list > .message:not(.message-user):has(+ .message-status-row),
+	#message-list > .message-status-row:has(+ .message:not(.message-user)) {
 		margin-bottom: var(--message-tool-narrative-gap);
 	}
 }
