@@ -69,6 +69,7 @@ export function htmlExtension(pi: ExtensionAPI) {
 	pi.registerTool({
 		name: htmlToolName,
 		label: "Render HTML",
+		promptSnippet: "Render an interactive HTML page inline in the transcript",
 		description: [
 			"Show an interactive HTML page inline in the transcript (~760px desktop width, narrower on phones).",
 			"Sit directly on the chat background: no outer card, border, or filled section boxes; use spacing and hairlines instead.",
