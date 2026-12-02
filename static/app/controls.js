@@ -47,7 +47,7 @@ function commandItems(menu) {
 function visibleCommandItems(command) {
 	const { menu } = commandParts(command);
 	if (!(menu instanceof HTMLElement)) return [];
-	return commandItems(menu).filter((item) => !item.hidden);
+	return commandItems(menu).filter((item) => !item.hidden && item.checkVisibility());
 }
 
 function refreshCommand(command, { resetScroll = true } = {}) {
@@ -123,7 +123,7 @@ function handleKeydown(event) {
 	const command = event.target.closest(commandSelector);
 	if (command instanceof HTMLElement && event.target.matches("search input")) {
 		if (event.isComposing) return;
-		if (event.key === "Enter") {
+		if (event.key === "Enter" && !event.ctrlKey && !event.metaKey && !event.altKey) {
 			const active = visibleCommandItems(command).find((item) =>
 				item.classList.contains("active"),
 			);
@@ -131,6 +131,16 @@ function handleKeydown(event) {
 				event.preventDefault();
 				active.click();
 			}
+			return;
+		}
+		if (
+			event.key === "Escape" &&
+			event.target instanceof HTMLInputElement &&
+			event.target.value
+		) {
+			event.preventDefault();
+			event.target.value = "";
+			event.target.dispatchEvent(new Event("input", { bubbles: true }));
 			return;
 		}
 		if (movementKeys.has(event.key)) {

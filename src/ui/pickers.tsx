@@ -1,9 +1,12 @@
+import { dirname } from "node:path";
+
 import { type AutocompleteItem, fuzzyFilter } from "@earendil-works/pi-tui";
 
 import { endpoints } from "#src/server/routes/endpoints.ts";
-import type {
-	WorkspaceDirectoryListing,
-	WorkspaceSuggestion,
+import {
+	WORKSPACE_DRIVES_PATH,
+	type WorkspaceDirectoryListing,
+	type WorkspaceSuggestion,
 } from "#src/server/workspace-search.ts";
 import {
 	type AppSessionSummary,
@@ -12,6 +15,7 @@ import {
 	type BackgroundSessionStatus,
 	sessionStatus,
 } from "#src/state/app-store.ts";
+import { resetCommandDialogOnOpen } from "#src/ui/command-menu.tsx";
 import { DateTime } from "#src/ui/date-time.tsx";
 import { Icon } from "#src/ui/icon.tsx";
 import { PickerList, PickerMetadata, PickerRow } from "#src/ui/picker-components.tsx";
@@ -157,8 +161,87 @@ function renderSlashRow(item: AppSlashCommand, index: number): string {
 	);
 }
 
+export function renderWorkspaceDialog(state: AppStateSnapshot): string {
+	const dialogClickAction = `
+		const browse = evt.target.closest('[data-browse-path]');
+		if (browse) {
+			@get('${endpoints.workspaceBrowse}', {
+				payload: {
+					workspacePath: browse.dataset.browsePath,
+					showHidden: browse.dataset.browseHidden === 'true',
+				},
+				requestCancellation: 'cleanup',
+			});
+			requestAnimationFrame(() => $_wsInput?.focus());
+			return;
+		}
+		const open = evt.target.closest('[data-open-workspace]');
+		if (open) {
+			${openWorkspaceAction("open.dataset.openWorkspace", "open.hasAttribute('data-close-workspace-dialog')")}
+		}
+	`;
+
+	return syncHtml(
+		<dialog
+			id="workspace-dialog"
+			class="command-dialog command-medium workspace-dialog"
+			aria-label="Change workspace"
+			data-on:click={dialogClickAction}
+			data-on:toggle={`if (evt.newState === 'closed' && el.querySelector('[data-workspace-mode="browse"]')) {
+				@get('${endpoints.workspaceBrowse}', { payload: { mode: 'recent' }, requestCancellation: 'cleanup' });
+			}
+			${resetCommandDialogOnOpen}`}
+			data-attr:aria-label="$_workspaceAction === 'fork' ? 'Fork session to workspace' : 'Change workspace'"
+			data-preserve-attr="open"
+			data-signals__ifmissing="{
+				_workspaceAction: 'open',
+				_workspaceFolderCreating: false,
+				_workspaceFolderName: '',
+				_workspaceFolderError: '',
+			}"
+			closedby="any"
+		>
+			{renderWorkspacePickerRecent(state)}
+		</dialog>,
+	);
+}
+
+type WorkspaceRecentState = Pick<AppStateSnapshot, "projectRoot" | "recentWorkspaces">;
+
+export function renderWorkspacePickerRecent(state: WorkspaceRecentState): string {
+	return syncHtml(
+		<div
+			id="workspace-dialog-body"
+			class="command workspace-command"
+			data-workspace-mode="recent"
+			tabindex="-1"
+			autofocus
+		>
+			{renderWorkspacePickerHeader("recent")}
+			{renderWorkspaceSearchInput({
+				label: "Search workspaces",
+				placeholder: "Type a path or search workspaces…",
+				dynamicPlaceholder:
+					"$_workspaceAction === 'fork' ? 'Choose a destination workspace…' : 'Type a path or search workspaces…'",
+				keydown:
+					"if (!evt.isComposing && evt.key === 'Tab' && !evt.shiftKey && !evt.ctrlKey && !evt.metaKey && !evt.altKey) { evt.preventDefault(); $_wsBrowseTab?.click(); }",
+				onInput: `@post('${endpoints.workspaceSearch}', { payload: { workspaceDraft: $workspaceDraft }, requestCancellation: 'cleanup' })`,
+			})}
+			<div
+				role="listbox"
+				id="workspace-menu"
+				data-attr:aria-busy="$_sessionTransitionStatus === 'loading' ? 'true' : 'false'"
+				class="command-menu workspace-menu"
+				aria-orientation="vertical"
+			>
+				{renderWorkspaceDialogMenu(state)}
+			</div>
+		</div>,
+	);
+}
+
 export function renderWorkspaceDialogMenu(
-	state: AppStateSnapshot,
+	state: WorkspaceRecentState,
 	query = "",
 	results: readonly WorkspaceSuggestion[] = [],
 ): string {
@@ -170,17 +253,7 @@ export function renderWorkspaceDialogMenu(
 			.toLowerCase()
 			.includes(query.toLowerCase()),
 	);
-	return syncHtml(
-		<div
-			role="listbox"
-			id="workspace-menu"
-			data-attr:aria-busy="$_sessionTransitionStatus === 'loading' ? 'true' : 'false'"
-			class="command-menu"
-			aria-orientation="vertical"
-		>
-			{renderWorkspaceSearchResults(workspaces, results, state.projectRoot)}
-		</div>,
-	);
+	return renderWorkspaceSearchResults(workspaces, results, state.projectRoot);
 }
 
 export function renderFilePickerResults(items: readonly AutocompleteItem[]): string {
@@ -212,201 +285,457 @@ export function renderFilePickerResults(items: readonly AutocompleteItem[]): str
 
 export function renderWorkspaceBrowserContent(
 	listing: WorkspaceDirectoryListing,
+	query = "",
 ): string {
-	const createFolderAction = `if (!$_workspaceFolderSaving && document.getElementById('workspace-folder-name').reportValidity()) {
-		@post('${endpoints.workspaceCreateFolder}', {
-			payload: { workspacePath: ${JSON.stringify(listing.path)}, folderName: $_workspaceFolderName, showHidden: $_workspaceBrowserShowHidden },
-			retry: 'never',
-		});
-	}`;
-	return syncHtml(
-		<div
-			id="workspace-browser-content"
-			class="dialog-panel workspace-browser-panel"
-			data-signals__ifmissing="{
-				_workspaceFolderCreating: false,
-				_workspaceFolderName: '',
-				_workspaceFolderError: '',
-				_workspaceFolderSaving: false,
-			}"
-		>
-			<header>
-				<div class="workspace-browser-heading">
-					<h2 id="workspace-browser-title">
-						<span data-show="$_workspaceAction !== 'fork'">
-							Select folder
-						</span>
-						<span data-show="$_workspaceAction === 'fork'">
-							Fork session to folder
-						</span>
-					</h2>
-					<button
-						type="button"
-						class="btn"
-						data-variant={listing.showHidden ? "secondary" : "ghost"}
-						data-size="xs"
-						data-attr:data-variant="$_workspaceBrowserShowHidden ? 'secondary' : 'ghost'"
-						aria-label={
-							listing.showHidden
-								? "Hide hidden folders"
-								: "Show hidden folders"
-						}
-						aria-pressed={listing.showHidden ? "true" : "false"}
-						data-attr:aria-label="$_workspaceBrowserShowHidden ? 'Hide hidden folders' : 'Show hidden folders'"
-						data-attr:aria-pressed="$_workspaceBrowserShowHidden ? 'true' : 'false'"
-						data-on:click={`
-							$_workspaceBrowserShowHidden = !$_workspaceBrowserShowHidden;
-							${browseWorkspaceAction(JSON.stringify(listing.path))};
-						`}
-					>
-						<span data-show="!$_workspaceBrowserShowHidden">Show hidden</span>
-						<span data-show="$_workspaceBrowserShowHidden">Hide hidden</span>
-					</button>
+	const trimmed = query.trim();
+	const lower = trimmed.toLowerCase();
+	const activeDrive =
+		listing.drives.length > 0 && !listing.isDrivesRoot
+			? listing.path.slice(0, 3).toUpperCase()
+			: "";
+	const directories = listing.directories
+		.map((directory) => ({
+			directory,
+			label: listing.isDrivesRoot ? directory : workspaceDisplayName(directory),
+		}))
+		.filter(({ label }) => !lower || label.toLowerCase().includes(lower));
+	const canGoToPath = /^([a-zA-Z]:|[~/\\])/.test(trimmed);
+
+	return renderWorkspacePickerBrowseShell(
+		listing.path,
+		listing.showHidden,
+		!listing.isDrivesRoot,
+		<>
+			<div class="workspace-browser-bar">
+				<nav class="workspace-breadcrumbs" aria-label="Current path">
+					{listing.breadcrumbs.map((crumb, index) => (
+						<>
+							{index > 0 && (
+								<span class="workspace-breadcrumb-sep" aria-hidden="true">
+									/
+								</span>
+							)}
+							<button
+								type="button"
+								class={
+									index === listing.breadcrumbs.length - 1
+										? "workspace-breadcrumb current"
+										: "workspace-breadcrumb"
+								}
+								data-browse-path={crumb.path}
+								data-browse-hidden={String(listing.showHidden)}
+								safe
+							>
+								{crumb.label}
+							</button>
+						</>
+					))}
+				</nav>
+				<div class="workspace-quick-jumps">
+					{listing.drives.map((drive) =>
+						renderWorkspaceJumpPill(
+							drive.slice(0, 2),
+							drive,
+							activeDrive === drive.toUpperCase(),
+							listing.showHidden,
+						),
+					)}
+					{renderWorkspaceJumpPill(
+						"~ Home",
+						listing.homePath,
+						listing.path === listing.homePath,
+						listing.showHidden,
+					)}
+					{listing.drives.length === 0 &&
+						renderWorkspaceJumpPill(
+							"/ Root",
+							"/",
+							listing.path === "/",
+							listing.showHidden,
+						)}
 				</div>
-				<p class="workspace-browser-path" title={listing.path} safe>
-					{formatHomePath(listing.path)}
-				</p>
-			</header>
-			<div class="dialog-body workspace-browser-list">
-				{listing.parent && renderWorkspaceBrowserDirectory(listing.parent, "..")}
-				{listing.directories.map((directory) =>
-					renderWorkspaceBrowserDirectory(
-						directory,
-						workspaceDisplayName(directory),
-					),
-				)}
-				{listing.directories.length === 0 && (
-					<p class="workspace-browser-empty">No folders found.</p>
-				)}
 			</div>
 			<div
-				id="workspace-folder-create"
-				class="workspace-folder-create"
-				data-show="$_workspaceFolderCreating"
-				style="display: none"
+				role="listbox"
+				id="workspace-menu"
+				class="command-menu workspace-menu workspace-browser-list"
+				aria-orientation="vertical"
+				data-effect={`
+					${Bun.hash(JSON.stringify([listing.path, directories, trimmed, listing.showHidden]))}n;
+					queueMicrotask(() => window.piUi.controls.refresh(el.closest('.command')));
+				`}
 			>
-				<label for="workspace-folder-name">Folder name</label>
-				<div
-					class="workspace-folder-controls"
-					data-indicator:_workspace-folder-saving
+				{listing.parent &&
+					!trimmed &&
+					renderWorkspaceBrowserOption(
+						listing.parent,
+						listing.parent === WORKSPACE_DRIVES_PATH ? ".. (This PC)" : "..",
+						"parent",
+						"arrow-up",
+						listing.showHidden,
+					)}
+				{directories.map(({ directory, label }, index) =>
+					renderWorkspaceBrowserOption(
+						directory,
+						label,
+						`dir-${index}`,
+						"folder",
+						listing.showHidden,
+					),
+				)}
+				{canGoToPath && (
+					<div
+						id="workspace-browser-goto"
+						role="option"
+						class="workspace-browser-directory"
+						data-keep-command-open=""
+						data-preserve-attr="class"
+						data-browse-path={trimmed}
+						data-browse-hidden={String(listing.showHidden)}
+						tabindex="-1"
+					>
+						<Icon name="folder-open" />
+						<span class="workspace-browser-directory-name" safe>
+							Go to {trimmed}
+						</span>
+					</div>
+				)}
+				{directories.length === 0 && !canGoToPath && (
+					<p class="workspace-browser-empty">
+						{trimmed ? "No matching folders." : "No folders found."}
+					</p>
+				)}
+			</div>
+		</>,
+	);
+}
+
+export function renderWorkspaceBrowserError(path: string, fallbackHome = "~"): string {
+	const parent = dirname(path);
+	return renderWorkspacePickerBrowseShell(
+		path,
+		false,
+		false,
+		<>
+			<div class="workspace-browser-bar">
+				<div class="workspace-quick-jumps">
+					{parent &&
+						parent !== path &&
+						renderWorkspaceJumpPill("Go up", parent, false, false)}
+					{renderWorkspaceJumpPill("~ Home", fallbackHome, false, false)}
+					{process.platform === "win32" &&
+						renderWorkspaceJumpPill(
+							"This PC",
+							WORKSPACE_DRIVES_PATH,
+							false,
+							false,
+						)}
+				</div>
+			</div>
+			<div
+				role="listbox"
+				id="workspace-menu"
+				class="command-menu workspace-menu workspace-browser-list"
+				aria-orientation="vertical"
+			>
+				<p class="workspace-browser-error-message">
+					Could not read{" "}
+					<span class="workspace-browser-error-path" safe>
+						{formatHomePath(path)}
+					</span>
+					.
+				</p>
+			</div>
+		</>,
+	);
+}
+
+function renderWorkspacePickerHeader(
+	mode: "recent" | "browse",
+	currentPath = "",
+	showHidden = false,
+): string {
+	return syncHtml(
+		<div class="workspace-dialog-header">
+			<div
+				class="workspace-mode-tabs"
+				role="tablist"
+				aria-label="Workspace picker mode"
+			>
+				<button
+					type="button"
+					role="tab"
+					class="workspace-mode-tab"
+					data-ref:_ws-recent-tab
+					aria-selected={mode === "recent" ? "true" : "false"}
+					data-on:click={
+						mode === "browse"
+							? `@get('${endpoints.workspaceBrowse}', { payload: { mode: 'recent' }, requestCancellation: 'cleanup' }); requestAnimationFrame(() => $_wsInput?.focus());`
+							: "requestAnimationFrame(() => $_wsInput?.focus());"
+					}
 				>
-					<input
-						id="workspace-folder-name"
-						class="input"
-						type="text"
-						required
-						autocomplete="off"
-						spellcheck="false"
-						data-bind:_workspace-folder-name
-						aria-describedby="workspace-folder-error"
-						data-attr:aria-invalid="Boolean($_workspaceFolderError)"
-						data-attr:disabled="$_workspaceFolderSaving"
-						data-on:input="$_workspaceFolderError = ''"
-						data-on:keydown={`if (evt.key === 'Enter' && !evt.isComposing) { evt.preventDefault(); ${createFolderAction} }`}
+					Recent
+				</button>
+				<button
+					type="button"
+					role="tab"
+					class="workspace-mode-tab"
+					data-ref:_ws-browse-tab
+					aria-selected={mode === "browse" ? "true" : "false"}
+					data-on:click={
+						mode === "recent"
+							? `@get('${endpoints.workspaceBrowse}', { payload: { workspacePath: $workspaceDraft.trim(), showHidden: false }, requestCancellation: 'cleanup' }); requestAnimationFrame(() => $_wsInput?.focus());`
+							: "requestAnimationFrame(() => $_wsInput?.focus());"
+					}
+				>
+					Browse
+				</button>
+			</div>
+			{mode === "browse" && (
+				<button
+					id="workspace-browser-hidden"
+					type="button"
+					class="btn"
+					data-variant={showHidden ? "secondary" : "ghost"}
+					data-size="xs"
+					aria-label={
+						showHidden ? "Hide hidden folders" : "Show hidden folders"
+					}
+					aria-pressed={showHidden ? "true" : "false"}
+					data-browse-path={currentPath}
+					data-browse-hidden={String(!showHidden)}
+				>
+					{showHidden ? "Hide hidden" : "Show hidden"}
+				</button>
+			)}
+		</div>,
+	);
+}
+
+function renderWorkspacePickerBrowseShell(
+	currentPath: string,
+	showHidden: boolean,
+	canOpen: boolean,
+	body: JSX.Element,
+): string {
+	const browseKeydownAction = `
+		if (evt.isComposing) return;
+		if (evt.key === 'Tab' && !evt.shiftKey && !evt.ctrlKey && !evt.metaKey && !evt.altKey) {
+			evt.preventDefault();
+			$_wsRecentTab?.click();
+		} else if (evt.key === 'Enter' && (evt.ctrlKey || evt.metaKey)) {
+			evt.preventDefault();
+			evt.stopPropagation();
+			document.getElementById('workspace-browser-open')?.click();
+		} else if ((evt.key === 'Backspace' || evt.key === 'ArrowLeft') && !evt.repeat && !$workspaceDraft) {
+			evt.preventDefault();
+			document.getElementById('workspace-browser-parent')?.click();
+		} else if (evt.key === 'ArrowRight' && !$workspaceDraft) {
+			evt.preventDefault();
+			el.closest('.command')?.querySelector('[role="option"].active')?.click();
+		} else if (evt.altKey && evt.key === '.') {
+			evt.preventDefault();
+			document.getElementById('workspace-browser-hidden')?.click();
+		}
+	`;
+
+	return syncHtml(
+		<div
+			id="workspace-dialog-body"
+			class="command workspace-command"
+			data-workspace-mode="browse"
+			tabindex="-1"
+			autofocus
+		>
+			{renderWorkspacePickerHeader("browse", currentPath, showHidden)}
+			{renderWorkspaceSearchInput({
+				label: "Filter folders",
+				placeholder: "Filter folders or type a path…",
+				keydown: browseKeydownAction,
+				onInput: `@get('${endpoints.workspaceBrowse}', { payload: { workspacePath: ${JSON.stringify(currentPath)}, showHidden: ${showHidden}, query: $workspaceDraft }, requestCancellation: 'cleanup' })`,
+			})}
+			{body}
+			<div class="workspace-browser-footer-wrap">
+				<form
+					id="workspace-folder-create"
+					class="workspace-folder-create"
+					data-show="$_workspaceFolderCreating"
+					style="display: none"
+					data-indicator:_workspace-folder-saving
+					data-on:submit={`if (!$_workspaceFolderSaving) {
+						@post('${endpoints.workspaceCreateFolder}', {
+							payload: { workspacePath: ${JSON.stringify(currentPath)}, folderName: $_workspaceFolderName, showHidden: ${showHidden} },
+							retry: 'never',
+						});
+					}`}
+				>
+					<label for="workspace-folder-name">Folder name</label>
+					<div class="workspace-folder-controls">
+						<input
+							id="workspace-folder-name"
+							class="input"
+							type="text"
+							required
+							autocomplete="off"
+							spellcheck="false"
+							data-ref:_ws-folder-input
+							data-bind:_workspace-folder-name
+							aria-describedby="workspace-folder-error"
+							data-attr:aria-invalid="Boolean($_workspaceFolderError)"
+							data-attr:disabled="$_workspaceFolderSaving"
+							data-on:input="$_workspaceFolderError = ''"
+							data-on:keydown="
+								if (evt.key === 'Escape') {
+									evt.preventDefault();
+									evt.stopPropagation();
+									$_workspaceFolderCreating = false;
+									$_workspaceFolderError = '';
+									$_wsInput?.focus();
+								}
+							"
+						/>
+						<button
+							type="submit"
+							class="btn"
+							data-attr:disabled="$_workspaceFolderSaving"
+						>
+							Create
+						</button>
+					</div>
+					<p
+						id="workspace-folder-error"
+						class="workspace-folder-error"
+						role="alert"
+						data-text="$_workspaceFolderError"
 					/>
+				</form>
+				<footer class="workspace-browser-footer">
+					<button
+						type="button"
+						class="btn workspace-new-folder"
+						data-variant="ghost"
+						data-size="sm"
+						aria-controls="workspace-folder-create"
+						data-attr:aria-expanded="$_workspaceFolderCreating"
+						disabled={!canOpen || undefined}
+						data-attr:disabled={canOpen ? "$_workspaceFolderSaving" : "true"}
+						data-on:click="
+							$_workspaceFolderCreating = !$_workspaceFolderCreating;
+							$_workspaceFolderError = '';
+							requestAnimationFrame(() =>
+								($_workspaceFolderCreating ? $_wsFolderInput : $_wsInput)?.focus(),
+							);
+						"
+					>
+						New folder
+					</button>
 					<button
 						type="button"
 						class="btn"
-						data-attr:disabled="$_workspaceFolderSaving"
-						data-on:click={createFolderAction}
+						data-variant="outline"
+						data-size="sm"
+						commandfor="workspace-dialog"
+						command="close"
 					>
-						Create
+						Cancel
 					</button>
-				</div>
-				<p
-					id="workspace-folder-error"
-					class="workspace-folder-error"
-					role="alert"
-					data-text="$_workspaceFolderError"
-				/>
+					<button
+						id="workspace-browser-open"
+						type="button"
+						class="btn"
+						data-size="sm"
+						disabled={!canOpen || undefined}
+						data-attr:disabled={
+							canOpen ? "$_sessionTransitionStatus === 'loading'" : "true"
+						}
+						data-open-workspace={currentPath}
+						data-close-workspace-dialog=""
+					>
+						<span data-show="$_workspaceAction !== 'fork'">Open folder</span>
+						<span data-show="$_workspaceAction === 'fork'">Fork session</span>
+					</button>
+				</footer>
 			</div>
-			<footer>
-				<button
-					type="button"
-					class="btn workspace-new-folder"
-					data-variant="ghost"
-					aria-controls="workspace-folder-create"
-					data-attr:aria-expanded="$_workspaceFolderCreating"
-					data-attr:disabled="$_workspaceFolderSaving"
-					data-on:click="
-						$_workspaceFolderCreating = !$_workspaceFolderCreating;
-						$_workspaceFolderError = '';
-						if ($_workspaceFolderCreating)
-							requestAnimationFrame(() => document.getElementById('workspace-folder-name').focus());
-					"
-				>
-					New folder
-				</button>
-				<button
-					type="button"
-					class="btn"
-					data-variant="outline"
-					commandfor="workspace-browser-dialog"
-					command="close"
-				>
-					Cancel
-				</button>
-				<button
-					type="button"
-					class="btn"
-					data-attr:disabled="$_sessionTransitionStatus === 'loading'"
-					data-on:click={openWorkspaceAction(
-						JSON.stringify(listing.path),
-						true,
-					)}
-				>
-					<span data-show="$_workspaceAction !== 'fork'">Open folder</span>
-					<span data-show="$_workspaceAction === 'fork'">Fork session</span>
-				</button>
-			</footer>
 		</div>,
 	);
 }
 
-export function renderWorkspaceBrowserError(path: string): string {
+function renderWorkspaceSearchInput(options: {
+	label: string;
+	placeholder: string;
+	dynamicPlaceholder?: string;
+	keydown: string;
+	onInput: string;
+}): string {
 	return syncHtml(
-		<div
-			id="workspace-browser-content"
-			class="dialog-panel workspace-browser-panel workspace-browser-error"
-		>
-			<header>
-				<h2 id="workspace-browser-title">Select folder</h2>
-			</header>
-			<p class="dialog-body workspace-browser-error-message">
-				Could not read{" "}
-				<span class="workspace-browser-error-path" safe>
-					{formatHomePath(path)}
-				</span>
-				.
-			</p>
-			<footer>
-				<button
-					type="button"
-					class="btn"
-					commandfor="workspace-browser-dialog"
-					command="close"
-				>
-					Close
-				</button>
-			</footer>
-		</div>,
+		<search class="workspace-command-header" aria-label={options.label}>
+			<label class="sr-only" for="workspace-input" safe>
+				{options.label}
+			</label>
+			<input
+				id="workspace-input"
+				type="text"
+				placeholder={options.placeholder}
+				data-attr:placeholder={options.dynamicPlaceholder}
+				autocomplete="off"
+				autocorrect="off"
+				spellcheck="false"
+				aria-autocomplete="list"
+				role="combobox"
+				aria-expanded="true"
+				aria-controls="workspace-menu"
+				data-autofocus-desktop=""
+				data-ref:_ws-input
+				data-bind:workspace-draft
+				data-on:keydown={options.keydown}
+				attrs={{ "data-on:input__debounce.50ms": options.onInput }}
+			/>
+		</search>,
 	);
 }
 
-function renderWorkspaceBrowserDirectory(path: string, label: string): string {
+function renderWorkspaceJumpPill(
+	label: string,
+	targetPath: string,
+	active: boolean,
+	showHidden: boolean,
+): string {
 	return syncHtml(
 		<button
 			type="button"
-			class="workspace-browser-directory"
-			data-indicator:_workspace-browser-loading
-			data-attr:disabled="$_workspaceBrowserLoading"
-			data-on:click={browseWorkspaceAction(JSON.stringify(path))}
+			class={active ? "workspace-jump-pill active" : "workspace-jump-pill"}
+			data-browse-path={targetPath}
+			data-browse-hidden={String(showHidden)}
+			safe
 		>
-			<Icon name="folder" />
+			{label}
+		</button>,
+	);
+}
+
+function renderWorkspaceBrowserOption(
+	targetPath: string,
+	label: string,
+	idSuffix: string,
+	icon: "folder" | "arrow-up",
+	showHidden: boolean,
+): string {
+	return syncHtml(
+		<div
+			id={`workspace-browser-${idSuffix}`}
+			role="option"
+			class="workspace-browser-directory"
+			data-keep-command-open=""
+			data-preserve-attr="class"
+			data-browse-path={targetPath}
+			data-browse-hidden={String(showHidden)}
+			tabindex="-1"
+		>
+			<Icon name={icon} />
 			<span class="workspace-browser-directory-name" safe>
 				{label}
 			</span>
-		</button>,
+		</div>,
 	);
 }
 
@@ -465,9 +794,9 @@ function renderWorkspaceRow(workspacePath: string, current: boolean): string {
 			role="option"
 			class="workspace-row"
 			data-preserve-attr="class"
+			data-open-workspace={workspacePath}
 			tabindex="-1"
 			aria-selected={current ? "true" : "false"}
-			data-on:click={openWorkspaceAction(JSON.stringify(workspacePath))}
 		>
 			<span
 				class="workspace-favicon"
@@ -484,14 +813,11 @@ function renderWorkspaceRow(workspacePath: string, current: boolean): string {
 
 function openWorkspaceAction(
 	valueExpression: string,
-	closeBrowserDialog = false,
+	closeDialogExpression = "false",
 ): string {
 	return `if ($_sessionTransitionStatus !== 'loading') {
-		${
-			closeBrowserDialog
-				? "document.getElementById('workspace-browser-dialog')?.close();\n\t\t"
-				: ""
-		}if ($_workspaceAction === 'fork') {
+		if (${closeDialogExpression}) document.getElementById('workspace-dialog')?.close();
+		if ($_workspaceAction === 'fork') {
 			@post('${endpoints.sessionsForkToWorkspace}', {
 				payload: {
 					workspacePath: ${valueExpression},
@@ -507,19 +833,6 @@ function openWorkspaceAction(
 			});
 		}
 	}`;
-}
-
-function browseWorkspaceAction(
-	valueExpression: string,
-	showHiddenExpression = "$_workspaceBrowserShowHidden",
-): string {
-	return `@get('${endpoints.workspaceBrowse}', {
-		payload: {
-			workspacePath: ${valueExpression},
-			showHidden: ${showHiddenExpression},
-		},
-		requestCancellation: 'cleanup',
-	})`;
 }
 
 export function renderSessionPicker(state: AppStateSnapshot): string {

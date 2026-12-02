@@ -21,7 +21,7 @@ import { renderFontDialog } from "#src/ui/font-dialog.tsx";
 import { Icon, IconSprite } from "#src/ui/icon.tsx";
 import { ShortcutTooltip } from "#src/ui/keyboard.tsx";
 import { renderLlamaDialog } from "#src/ui/llama-dialog.tsx";
-import { renderSessionPicker, renderWorkspaceDialogMenu } from "#src/ui/pickers.tsx";
+import { renderSessionPicker, renderWorkspaceDialog } from "#src/ui/pickers.tsx";
 import { renderPromptBox } from "#src/ui/prompt-box.tsx";
 import { renderSessionSidebar } from "#src/ui/session-sidebar.tsx";
 import {
@@ -301,92 +301,7 @@ export function renderPage(
 					{renderWorktreeRemoveDialog()}
 					{renderBranchDeleteDialog()}
 
-					<dialog
-						id="workspace-dialog"
-						class="command-dialog command-medium"
-						aria-label="Change workspace"
-						data-on:toggle={resetCommandDialogOnOpen}
-						data-attr:aria-label="$_workspaceAction === 'fork' ? 'Fork session to workspace' : 'Change workspace'"
-						data-preserve-attr="open"
-						data-signals:_workspace-action__ifmissing="'open'"
-						closedby="any"
-					>
-						<div class="command" tabindex="-1" autofocus>
-							<search
-								class="workspace-command-header"
-								aria-label="Search workspaces"
-							>
-								<label class="sr-only" for="workspace-input">
-									Search workspaces
-								</label>
-								<input
-									id="workspace-input"
-									class="workspace-command-input"
-									type="text"
-									placeholder="Type a path or search workspaces…"
-									data-attr:placeholder="
-										$_workspaceAction === 'fork'
-											? 'Choose a destination workspace…'
-											: 'Type a path or search workspaces…'
-									"
-									autocomplete="off"
-									autocorrect="off"
-									spellcheck="false"
-									aria-autocomplete="list"
-									role="combobox"
-									aria-expanded="true"
-									aria-controls="workspace-menu"
-									data-autofocus-desktop=""
-									data-bind:workspace-draft
-									attrs={{
-										"data-on:input__debounce.50ms": `@post('${endpoints.workspaceSearch}', {
-										payload: { workspaceDraft: $workspaceDraft },
-										requestCancellation: 'cleanup',
-									})`,
-									}}
-								/>
-								<button
-									type="button"
-									class="btn workspace-browse-button"
-									data-variant="ghost"
-									data-size="icon-xs"
-									aria-label="Browse folders"
-									commandfor="workspace-browser-dialog"
-									command="show-modal"
-									data-on:click={`
-										$_workspaceBrowserShowHidden = false;
-										el.closest('dialog').close();
-										@get('${endpoints.workspaceBrowse}', {
-										payload: {
-											workspacePath: $workspaceDraft || ${JSON.stringify(state.workspacePath)},
-											showHidden: false,
-										},
-										requestCancellation: 'cleanup',
-									});
-									`}
-								>
-									<Icon name="folder-open" />
-								</button>
-							</search>
-							{renderWorkspaceDialogMenu(state)}
-						</div>
-					</dialog>
-
-					<dialog
-						id="workspace-browser-dialog"
-						class="dialog workspace-browser-dialog"
-						aria-labelledby="workspace-browser-title"
-						data-signals:_workspace-browser-show-hidden__ifmissing="false"
-						data-preserve-attr="open"
-						closedby="any"
-					>
-						<div
-							id="workspace-browser-content"
-							class="workspace-browser-loading"
-						>
-							Loading folders…
-						</div>
-					</dialog>
+					{renderWorkspaceDialog(state)}
 
 					<dialog
 						id="tree-dialog"

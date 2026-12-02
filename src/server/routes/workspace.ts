@@ -2,6 +2,7 @@ import { basename, dirname, extname, join } from "node:path";
 
 import {
 	booleanField,
+	optionalString,
 	readActionSignals,
 	requiredString,
 	stringField,
@@ -41,6 +42,7 @@ import { renderMarkdownFinal } from "#src/ui/markdown.tsx";
 import {
 	renderWorkspaceBrowserContent,
 	renderWorkspaceBrowserError,
+	renderWorkspacePickerRecent,
 } from "#src/ui/pickers.tsx";
 import {
 	renderWorktreeDialogContent,
@@ -61,29 +63,37 @@ export const workspaceRoutes = {
 	[endpoints.workspaceBrowse]: {
 		GET: async (request, context) => {
 			const signals = await readActionSignals(request);
+			if (optionalString(signals, "mode") === "recent") {
+				return datastarResponse([
+					{
+						type: "elements",
+						elements: renderWorkspacePickerRecent(context.store),
+					},
+					{
+						type: "signals",
+						signals: {
+							_workspaceFolderCreating: false,
+							_workspaceFolderName: "",
+							_workspaceFolderError: "",
+							workspaceDraft: "",
+						},
+					},
+				]);
+			}
 			const value = stringField(signals, "workspacePath");
 			const showHidden = booleanField(signals, "showHidden");
+			const query = optionalString(signals, "query");
 			const listing = await browseWorkspaceDirectories(
 				context.store.workspacePath,
 				value,
 				showHidden,
 			).catch(() => undefined);
-			return datastarResponse([
-				{
-					type: "signals",
-					signals: {
-						_workspaceFolderCreating: false,
-						_workspaceFolderName: "",
-						_workspaceFolderError: "",
-					},
-				},
-				{
-					type: "elements",
-					elements: listing
-						? renderWorkspaceBrowserContent(listing)
-						: renderWorkspaceBrowserError(value),
-				},
-			]);
+			return workspaceBrowserResponse(
+				listing,
+				value,
+				context.store.workspacePath,
+				query,
+			);
 		},
 	},
 	[endpoints.workspaceCreateFolder]: {
@@ -112,17 +122,11 @@ export const workspaceRoutes = {
 				join(parent, name),
 				showHidden,
 			);
-			return datastarResponse([
-				{
-					type: "signals",
-					signals: {
-						_workspaceFolderError: "",
-						_workspaceFolderCreating: false,
-						_workspaceFolderName: "",
-					},
-				},
-				{ type: "elements", elements: renderWorkspaceBrowserContent(listing) },
-			]);
+			return workspaceBrowserResponse(
+				listing,
+				join(parent, name),
+				context.store.workspacePath,
+			);
 		},
 	},
 	[endpoints.workspaceFiles]: {
@@ -405,6 +409,30 @@ async function worktreeDialogResponse(
 	return datastarResponse([
 		{ type: "signals", signals },
 		{ type: "elements", elements: renderWorktreeDialogContent(worktrees) },
+	]);
+}
+
+function workspaceBrowserResponse(
+	listing: Awaited<ReturnType<typeof browseWorkspaceDirectories>> | undefined,
+	requestedPath: string,
+	fallbackHome: string,
+	query?: string,
+): Response {
+	const baseSignals = {
+		_workspaceFolderCreating: false,
+		_workspaceFolderName: "",
+		_workspaceFolderError: "",
+	};
+	const signals =
+		query === undefined ? { ...baseSignals, workspaceDraft: "" } : baseSignals;
+	return datastarResponse([
+		{
+			type: "elements",
+			elements: listing
+				? renderWorkspaceBrowserContent(listing, query ?? "")
+				: renderWorkspaceBrowserError(requestedPath, fallbackHome),
+		},
+		{ type: "signals", signals },
 	]);
 }
 

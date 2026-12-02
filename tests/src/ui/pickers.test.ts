@@ -1,11 +1,13 @@
 import { test } from "bun:test";
 import os from "node:os";
 
+import { WORKSPACE_DRIVES_PATH } from "#src/server/workspace-search.ts";
 import {
 	renderFilePickerResults,
 	renderSessionPicker,
 	renderSlashPicker,
 	renderWorkspaceBrowserContent,
+	renderWorkspaceDialog,
 	renderWorkspaceDialogMenu,
 } from "#src/ui/pickers.tsx";
 import {
@@ -275,23 +277,45 @@ test("workspace rows show each collapsed path once", () => {
 	);
 });
 
-test("workspace browser navigates folders and opens the selected directory", () => {
-	const html = renderWorkspaceBrowserContent({
-		path: "/workspace",
-		parent: "/",
-		directories: ["/workspace/alpha"],
+test("workspace dialog unifies recent and folder browser controls", () => {
+	const dialogHtml = renderWorkspaceDialog(
+		appRenderSnapshot({
+			workspacePath: "/workspace",
+			recentWorkspaces: ["/workspace"],
+		}),
+	);
+
+	assertStringIncludes(dialogHtml, 'id="workspace-dialog"');
+	assertStringIncludes(dialogHtml, 'id="workspace-dialog-body"');
+	assertStringIncludes(dialogHtml, "Recent");
+	assertStringIncludes(dialogHtml, "Browse");
+	assertStringIncludes(dialogHtml, "/workspace/open");
+	assertStringIncludes(dialogHtml, "/sessions/fork-to-workspace");
+	assertStringIncludes(dialogHtml, "/workspace/browse");
+
+	const browseHtml = renderWorkspaceBrowserContent({
+		path: "C:\\",
+		parent: WORKSPACE_DRIVES_PATH,
+		directories: ["C:\\Projects"],
+		drives: ["C:\\", "D:\\"],
+		breadcrumbs: [
+			{ label: "This PC", path: WORKSPACE_DRIVES_PATH },
+			{ label: "C:", path: "C:\\" },
+		],
+		homePath: "C:\\Users\\igor",
 		showHidden: false,
 	});
 
-	assertStringIncludes(html, "Select folder");
-	assertStringIncludes(html, "Open folder");
-	assertStringIncludes(html, "Fork session");
-	assertStringIncludes(html, "workspacePath: &#34;/workspace&#34;");
-	assertStringIncludes(html, "/workspace/open");
-	assertStringIncludes(html, "/sessions/fork-to-workspace");
-	assertStringIncludes(html, "/workspace/browse");
-	assertStringIncludes(html, ">alpha</span>");
-	assertStringIncludes(html, "Show hidden");
+	assertStringIncludes(browseHtml, 'id="workspace-dialog-body"');
+	assertStringIncludes(browseHtml, "Show hidden");
+	assertStringIncludes(browseHtml, "Open folder");
+	assertStringIncludes(browseHtml, "Fork session");
+	assertStringIncludes(browseHtml, ">This PC</button>");
+	assertStringIncludes(browseHtml, ">D:</button>");
+	assertStringIncludes(browseHtml, ">.. (This PC)</span>");
+	assertStringIncludes(browseHtml, ">Projects</span>");
+	assertStringIncludes(browseHtml, 'role="option"');
+	assertStringIncludes(browseHtml, "data-keep-command-open");
 });
 
 test("workspace picker only opens existing workspace suggestions", () => {
