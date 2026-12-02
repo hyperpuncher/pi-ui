@@ -8,17 +8,24 @@ import {
 
 export const sessionSidebarWidthMin = 224;
 export const sessionSidebarWidthMax = 384;
-export const sessionSidebarWidthDefault = 288;
 export const sessionSidebarArchiveAfterDaysMin = 1;
 export const sessionSidebarArchiveAfterDaysMax = 365;
-export const sessionSidebarArchiveAfterDaysDefault = 2;
 
-export type SessionSidebarPreferences = Readonly<{
-	open?: boolean;
-	width?: number;
-	archive?: boolean;
-	archiveAfterDays?: number;
+export type SessionSidebarConfig = Readonly<{
+	archive: boolean;
+	archiveAfterDays: number;
+	open: boolean;
+	width: number;
 }>;
+
+export type SessionSidebarPreferences = Partial<SessionSidebarConfig>;
+
+export const defaultSessionSidebarConfig: SessionSidebarConfig = {
+	archive: true,
+	archiveAfterDays: 1,
+	open: true,
+	width: 288,
+};
 
 /** Keeps only valid, clamped preference values so partial updates can merge. */
 export function normalizeSessionSidebarPreferences<Value>(
@@ -35,6 +42,25 @@ export function normalizeSessionSidebarPreferences<Value>(
 			sessionSidebarArchiveAfterDaysMax,
 		),
 	};
+}
+
+export function mergeSessionSidebarConfig(
+	current: SessionSidebarConfig,
+	incoming: SessionSidebarPreferences,
+): SessionSidebarConfig {
+	return {
+		archive: incoming.archive ?? current.archive,
+		archiveAfterDays: incoming.archiveAfterDays ?? current.archiveAfterDays,
+		open: incoming.open ?? current.open,
+		width: incoming.width ?? current.width,
+	};
+}
+
+export function parseSessionSidebarConfig<Value>(value: Value): SessionSidebarConfig {
+	return mergeSessionSidebarConfig(
+		defaultSessionSidebarConfig,
+		normalizeSessionSidebarPreferences(value),
+	);
 }
 
 function clampedNumber(

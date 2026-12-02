@@ -1,32 +1,25 @@
 import { arr, bool, num, obj, oneOf, opt, str } from "@earendil-works/pi-schema";
 
-import { defaultAutoTitleConfig } from "#src/agent/auto-title.ts";
-import { codeThemesFor, defaultCodeThemes } from "#src/code-themes.ts";
-import { appConfigSchemaUrl } from "#src/config-schema.ts";
-import { defaultFonts, fontOptions } from "#src/fonts.ts";
+import { codeThemesFor } from "#src/code-themes.ts";
+import { appConfigSchemaUrl, defaultAppConfig } from "#src/config-schema.ts";
+import { fontOptions } from "#src/fonts.ts";
 import { keybindIds } from "#src/keybinds.ts";
 import {
-	sessionSidebarArchiveAfterDaysDefault,
 	sessionSidebarArchiveAfterDaysMax,
 	sessionSidebarArchiveAfterDaysMin,
-	sessionSidebarWidthDefault,
 	sessionSidebarWidthMax,
 	sessionSidebarWidthMin,
 } from "#src/session-sidebar-types.ts";
 import {
-	changesRatioDefault,
 	changesRatioMax,
 	changesRatioMin,
-	gitPaneRatioDefault,
 	gitPaneRatioMax,
 	gitPaneRatioMin,
-	reviewSidebarWidthDefault,
 	reviewSidebarWidthMax,
 	reviewSidebarWidthMin,
 } from "#src/workspace-review-types.ts";
 
-const codeThemes = defaultCodeThemes();
-const fonts = defaultFonts();
+const defaults = defaultAppConfig();
 
 const schema = obj(
 	{
@@ -41,7 +34,7 @@ const schema = obj(
 				{
 					enabled: opt(
 						bool({
-							default: defaultAutoTitleConfig.enabled,
+							default: defaults.autoTitle.enabled,
 							description: "Generate a title after the first user message.",
 						}),
 					),
@@ -53,14 +46,14 @@ const schema = obj(
 									"Model in provider/model:thinking-level format.",
 							}),
 							{
-								default: [...defaultAutoTitleConfig.models],
+								default: [...defaults.autoTitle.models],
 								description: "Models to try in order.",
 							},
 						),
 					),
 					prompt: opt(
 						str({
-							default: defaultAutoTitleConfig.prompt,
+							default: defaults.autoTitle.prompt,
 							description: "Additional title style instructions.",
 						}),
 					),
@@ -76,13 +69,13 @@ const schema = obj(
 					dark: oneOf(
 						codeThemesFor("dark").map((theme) => theme.name),
 						{
-							default: codeThemes.dark,
+							default: defaults.codeTheme.dark,
 						},
 					),
 					light: oneOf(
 						codeThemesFor("light").map((theme) => theme.name),
 						{
-							default: codeThemes.light,
+							default: defaults.codeTheme.light,
 						},
 					),
 				},
@@ -95,10 +88,10 @@ const schema = obj(
 			obj(
 				{
 					mono: oneOf<readonly string[]>(fontOptions("mono"), {
-						default: fonts.mono,
+						default: defaults.fonts.mono,
 					}),
 					sans: oneOf<readonly string[]>(fontOptions("sans"), {
-						default: fonts.sans,
+						default: defaults.fonts.sans,
 					}),
 				},
 				{
@@ -113,27 +106,31 @@ const schema = obj(
 						num({
 							minimum: changesRatioMin,
 							maximum: changesRatioMax,
-							default: changesRatioDefault,
+							default: defaults.gitView.changesRatio,
 						}),
 					),
 					gitPaneRatio: opt(
 						num({
 							minimum: gitPaneRatioMin,
 							maximum: gitPaneRatioMax,
-							default: gitPaneRatioDefault,
+							default: defaults.gitView.gitPaneRatio,
 						}),
 					),
-					layout: opt(oneOf(["split", "unified"])),
-					mode: opt(oneOf(["all", "selected"])),
+					layout: opt(
+						oneOf(["split", "unified"], { default: defaults.gitView.layout }),
+					),
+					mode: opt(
+						oneOf(["all", "selected"], { default: defaults.gitView.mode }),
+					),
 					reviewSidebarWidth: opt(
 						num({
 							minimum: reviewSidebarWidthMin,
 							maximum: reviewSidebarWidthMax,
-							default: reviewSidebarWidthDefault,
+							default: defaults.gitView.reviewSidebarWidth,
 						}),
 					),
-					tab: opt(oneOf(["files", "git"])),
-					wrap: opt(bool()),
+					tab: opt(oneOf(["files", "git"], { default: defaults.gitView.tab })),
+					wrap: opt(bool({ default: defaults.gitView.wrap })),
 				},
 				{
 					description: "Workspace panel preferences.",
@@ -142,7 +139,7 @@ const schema = obj(
 		),
 		keybindHints: opt(
 			bool({
-				default: true,
+				default: defaults.keybindHints,
 				description: "Show keyboard shortcut hints in the interface.",
 			}),
 		),
@@ -162,7 +159,7 @@ const schema = obj(
 		),
 		minimalMode: opt(
 			bool({
-				default: false,
+				default: defaults.minimalMode,
 				description: "Hide thinking details, keybind hints, and tool output.",
 			}),
 		),
@@ -171,7 +168,7 @@ const schema = obj(
 				{
 					open: opt(
 						bool({
-							default: true,
+							default: defaults.sessionSidebar.open,
 							description:
 								"Open the session sidebar on desktop (mobile always starts closed).",
 						}),
@@ -180,13 +177,13 @@ const schema = obj(
 						num({
 							minimum: sessionSidebarWidthMin,
 							maximum: sessionSidebarWidthMax,
-							default: sessionSidebarWidthDefault,
+							default: defaults.sessionSidebar.width,
 							description: "Session sidebar width in pixels on desktop.",
 						}),
 					),
 					archive: opt(
 						bool({
-							default: true,
+							default: defaults.sessionSidebar.archive,
 							description:
 								"Group sessions older than the archive threshold into a collapsed Archive section.",
 						}),
@@ -195,7 +192,7 @@ const schema = obj(
 						num({
 							minimum: sessionSidebarArchiveAfterDaysMin,
 							maximum: sessionSidebarArchiveAfterDaysMax,
-							default: sessionSidebarArchiveAfterDaysDefault,
+							default: defaults.sessionSidebar.archiveAfterDays,
 							description:
 								"Number of days of sessions to keep visible before archiving them.",
 						}),
@@ -208,26 +205,26 @@ const schema = obj(
 		),
 		theme: opt(
 			oneOf(["system", "light", "dark"], {
-				default: "system",
+				default: defaults.theme,
 				description:
 					"Interface appearance. System follows the operating system color scheme.",
 			}),
 		),
 		toolOutputHidden: opt(
 			bool({
-				default: false,
+				default: defaults.toolOutputHidden,
 				description: "Hide tool output and show compact one-line tool calls.",
 			}),
 		),
 		toolbarHidden: opt(
 			bool({
-				default: false,
+				default: defaults.toolbarHidden,
 				description: "Hide the toolbar.",
 			}),
 		),
 		updateCheck: opt(
 			bool({
-				default: true,
+				default: defaults.updateCheck,
 				description: "Check for a newer pi-ui release and show an update notice.",
 			}),
 		),
@@ -239,7 +236,7 @@ const schema = obj(
 	},
 );
 
-const output = `${JSON.stringify(
+const schemaOutput = `${JSON.stringify(
 	{
 		$schema: "https://json-schema.org/draft/2020-12/schema",
 		$id: appConfigSchemaUrl,
@@ -248,15 +245,35 @@ const output = `${JSON.stringify(
 	null,
 	"\t",
 )}\n`;
-const outputUrl = new URL("../config.schema.json", import.meta.url);
+const schemaUrl = new URL("../config.schema.json", import.meta.url);
+
+const readmeUrl = new URL("../README.md", import.meta.url);
+const readmeStart = "<!-- config-defaults:start -->";
+const readmeEnd = "<!-- config-defaults:end -->";
+const readmeCurrent = await Bun.file(readmeUrl).text();
+const startIndex = readmeCurrent.indexOf(readmeStart);
+const endIndex = readmeCurrent.indexOf(readmeEnd);
+if (startIndex === -1 || endIndex === -1 || endIndex < startIndex) {
+	throw new Error(`README.md is missing ${readmeStart} / ${readmeEnd} markers`);
+}
+const readmeBlock = `${readmeStart}\n\n\`\`\`json\n${JSON.stringify(defaults, null, "\t")}\n\`\`\`\n\n${readmeEnd}`;
+const readmeOutput =
+	readmeCurrent.slice(0, startIndex) +
+	readmeBlock +
+	readmeCurrent.slice(endIndex + readmeEnd.length);
 
 if (process.argv.includes("--check")) {
-	const current = await Bun.file(outputUrl)
+	const currentSchema = await Bun.file(schemaUrl)
 		.text()
 		.catch(() => "");
-	if (current !== output) {
-		throw new Error("config.schema.json is stale; run `bun run schema:build`");
+	if (currentSchema !== schemaOutput || readmeCurrent !== readmeOutput) {
+		throw new Error(
+			"config.schema.json or README.md config defaults are stale; run `bun run schema:build`",
+		);
 	}
 } else {
-	await Bun.write(outputUrl, output);
+	await Promise.all([
+		Bun.write(schemaUrl, schemaOutput),
+		Bun.write(readmeUrl, readmeOutput),
+	]);
 }

@@ -373,8 +373,8 @@ export class UiRenderer implements AppStorePresentation {
 			this.store.sessionsRevision,
 			snapshot.currentSessionPath ?? "",
 			Boolean(snapshot.activityText),
-			snapshot.sessionSidebarArchive,
-			snapshot.sessionSidebarArchiveAfterDays,
+			snapshot.sessionSidebar.archive,
+			snapshot.sessionSidebar.archiveAfterDays,
 			new Date().toDateString(),
 		].join("\0");
 	}

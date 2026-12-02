@@ -1,10 +1,8 @@
 import type { SessionTransitionState } from "#src/agent/session-transition-controller.ts";
 import { appCommandCatalog } from "#src/commands/catalog.ts";
+import { type AppTheme, defaultAppPreferences } from "#src/config-schema.ts";
 import { activeKeybind } from "#src/keybinds.ts";
-import {
-	sessionSidebarArchiveAfterDaysDefault,
-	sessionSidebarWidthDefault,
-} from "#src/session-sidebar-types.ts";
+import type { SessionSidebarConfig } from "#src/session-sidebar-types.ts";
 import {
 	type TranscriptMessage,
 	type TranscriptMessageInput,
@@ -190,13 +188,12 @@ export type AppStateSnapshot = Readonly<{
 	thinkingLevel: AppThinkingLevel;
 	thinkingLevels: readonly AppThinkingLevel[];
 	thinkingHidden: boolean;
-	theme: "system" | "light" | "dark";
+	theme: AppTheme;
 	keybindHints: boolean;
 	minimalMode: boolean;
 	toolOutputHidden: boolean;
 	toolbarHidden: boolean;
-	sessionSidebarArchive: boolean;
-	sessionSidebarArchiveAfterDays: number;
+	sessionSidebar: SessionSidebarConfig;
 	usage: Readonly<AppUsage>;
 	activityText: string | undefined;
 	queuedSteeringMessages: readonly string[];
@@ -281,15 +278,12 @@ export class AppStore {
 	thinkingLevel: AppThinkingLevel = "off";
 	thinkingLevels: AppThinkingLevel[] = ["off"];
 	thinkingHidden = false;
-	theme: AppStateSnapshot["theme"] = "system";
-	keybindHints = true;
-	minimalMode = false;
-	toolOutputHidden = false;
-	toolbarHidden = false;
-	sessionSidebarOpen = true;
-	sessionSidebarWidth = sessionSidebarWidthDefault;
-	sessionSidebarArchive = true;
-	sessionSidebarArchiveAfterDays = sessionSidebarArchiveAfterDaysDefault;
+	theme: AppTheme = defaultAppPreferences.theme;
+	keybindHints = defaultAppPreferences.keybindHints;
+	minimalMode = defaultAppPreferences.minimalMode;
+	toolOutputHidden = defaultAppPreferences.toolOutputHidden;
+	toolbarHidden = defaultAppPreferences.toolbarHidden;
+	sessionSidebar: SessionSidebarConfig = defaultAppPreferences.sessionSidebar;
 	usage: AppUsage = { text: "$0.000 • 0 tokens", costText: "$0.000" };
 	workspacePath = defaultWorkspacePath();
 	projectRoot = this.workspacePath;

@@ -10,7 +10,6 @@ import {
 	workspaceFilesBase,
 	workspaceReviewBase,
 } from "#src/server/routes/endpoints.ts";
-import { sessionSidebarWidthDefault } from "#src/session-sidebar-types.ts";
 import type { AppStateSnapshot } from "#src/state/app-store.ts";
 import { renderAuthDialog } from "#src/ui/auth-dialog.tsx";
 import { projectBackendSignals } from "#src/ui/backend-signals.ts";
@@ -42,22 +41,15 @@ import {
 } from "#src/ui/worktree-dialog.tsx";
 import { gitPaneRatioDefault } from "#src/workspace-review-types.ts";
 
-export type PageRenderOptions = {
+type PageRenderOptions = {
 	appVersion?: string;
-	sessionSidebarOpen?: boolean;
-	sessionSidebarWidth?: number;
 	themeLab?: boolean;
 };
 
 export function renderPage(
 	state: AppStateSnapshot,
 	transcript: string,
-	{
-		appVersion = "development",
-		sessionSidebarOpen = true,
-		sessionSidebarWidth = sessionSidebarWidthDefault,
-		themeLab = false,
-	}: PageRenderOptions = {},
+	{ appVersion = "development", themeLab = false }: PageRenderOptions = {},
 ): string {
 	const staticBase = `/static/${appVersion}`;
 	const codeThemes = activeCodeThemes;
@@ -243,14 +235,11 @@ export function renderPage(
 							requestCancellation: 'cleanup',
 						})`}
 					>
-						{renderSessionSidebar(state, {
-							open: sessionSidebarOpen,
-							width: sessionSidebarWidth,
-						})}
+						{renderSessionSidebar(state)}
 						<div
 							id="workspace-shell"
 							class="workspace-shell"
-							style={`--session-sidebar-preferred-width: ${sessionSidebarWidth}px;`}
+							style={`--session-sidebar-preferred-width: ${state.sessionSidebar.width}px;`}
 							data-style={`{
 								'--session-sidebar-preferred-width': $_sessionSidebarWidth + 'px',
 								'--review-pane-ratio': $workspaceReviewPreferences.gitPaneRatio || ${gitPaneRatioDefault},

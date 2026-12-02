@@ -111,6 +111,14 @@ export function keybindIds(): KeybindId[] {
 	return defaultDefinitions.keys().toArray();
 }
 
+export function defaultKeybinds(): Record<string, string> {
+	return Object.fromEntries(
+		defaultDefinitions
+			.entries()
+			.map(([id, definition]) => [id, definition.shortcut.toLowerCase()]),
+	);
+}
+
 export function setActiveKeybinds(overrides: KeybindOverrides): void {
 	activeDefinitions = withOverrides(overrides);
 }

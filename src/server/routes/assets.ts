@@ -12,8 +12,6 @@ export const assetRoutes = {
 					context.renderer.messages.renderTranscript(context.store),
 					{
 						appVersion: context.appVersion,
-						sessionSidebarOpen: context.store.sessionSidebarOpen,
-						sessionSidebarWidth: context.store.sessionSidebarWidth,
 						themeLab: context.themeLab,
 					},
 				),

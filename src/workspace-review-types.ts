@@ -62,6 +62,16 @@ export type WorkspaceReviewPreferences = Readonly<{
 	wrap?: boolean;
 }>;
 
+export const defaultWorkspaceReviewPreferences = {
+	changesRatio: changesRatioDefault,
+	gitPaneRatio: gitPaneRatioDefault,
+	layout: "split",
+	mode: "all",
+	reviewSidebarWidth: reviewSidebarWidthDefault,
+	tab: "git",
+	wrap: true,
+} as const satisfies Required<WorkspaceReviewPreferences>;
+
 export function normalizeWorkspaceReviewPreferences<Value>(
 	value: Value,
 ): WorkspaceReviewPreferences {

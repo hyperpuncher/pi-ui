@@ -4,32 +4,18 @@ import { datastarResponse } from "#src/server/datastar.ts";
 import type { RouteMap } from "#src/server/route.ts";
 import type { RouteContext } from "#src/server/routes/context.ts";
 import { endpoints } from "#src/server/routes/endpoints.ts";
-import { normalizeSessionSidebarPreferences } from "#src/session-sidebar-types.ts";
-
-type SessionSidebarConfig = {
-	archive: boolean;
-	archiveAfterDays: number;
-	open: boolean;
-	width: number;
-};
-
-function currentSessionSidebar(context: RouteContext): SessionSidebarConfig {
-	return {
-		archive: context.store.sessionSidebarArchive,
-		archiveAfterDays: context.store.sessionSidebarArchiveAfterDays,
-		open: context.store.sessionSidebarOpen,
-		width: context.store.sessionSidebarWidth,
-	};
-}
+import {
+	mergeSessionSidebarConfig,
+	normalizeSessionSidebarPreferences,
+	type SessionSidebarPreferences,
+} from "#src/session-sidebar-types.ts";
 
 async function persistSessionSidebar(
 	context: RouteContext,
-	config: SessionSidebarConfig,
+	incoming: SessionSidebarPreferences,
 ): Promise<void> {
-	context.store.sessionSidebarArchive = config.archive;
-	context.store.sessionSidebarArchiveAfterDays = config.archiveAfterDays;
-	context.store.sessionSidebarOpen = config.open;
-	context.store.sessionSidebarWidth = config.width;
+	const config = mergeSessionSidebarConfig(context.store.sessionSidebar, incoming);
+	context.store.sessionSidebar = config;
 	await updateAppConfig((appConfig) => {
 		appConfig.sessionSidebar = config;
 	});
@@ -41,21 +27,14 @@ export const sessionSidebarRoutes = {
 			const incoming = normalizeSessionSidebarPreferences(
 				(await readActionSignals(request)).sessionSidebar,
 			);
-			const current = currentSessionSidebar(context);
-			await persistSessionSidebar(context, {
-				archive: incoming.archive ?? current.archive,
-				archiveAfterDays: incoming.archiveAfterDays ?? current.archiveAfterDays,
-				open: incoming.open ?? current.open,
-				width: incoming.width ?? current.width,
-			});
+			await persistSessionSidebar(context, incoming);
 			return datastarResponse();
 		},
 	},
 	[endpoints.sessionSidebarArchive]: {
 		POST: async (_request, context) => {
 			await persistSessionSidebar(context, {
-				...currentSessionSidebar(context),
-				archive: !context.store.sessionSidebarArchive,
+				archive: !context.store.sessionSidebar.archive,
 			});
 			context.renderer.requestCommit();
 			return datastarResponse();

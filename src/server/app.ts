@@ -10,6 +10,7 @@ import {
 	type SessionDoneNotification,
 } from "#src/browser-notifications.ts";
 import { defaultCodeThemes, validCodeThemes } from "#src/code-themes.ts";
+import { parseAppPreferences } from "#src/config-schema.ts";
 import { defaultFonts, setActiveFonts, validFonts } from "#src/fonts.ts";
 import { parseKeybindOverrides, setActiveKeybinds } from "#src/keybinds.ts";
 import { setCodeThemes } from "#src/pierre-theme.ts";
@@ -22,11 +23,6 @@ import { createStaticAssetServer } from "#src/server/static-assets.ts";
 import { staticRoot } from "#src/server/static-path.ts";
 import { TransferredFileStore } from "#src/server/transferred-files.ts";
 import { WorkspaceReviewController } from "#src/server/workspace-review-controller.ts";
-import {
-	normalizeSessionSidebarPreferences,
-	sessionSidebarArchiveAfterDaysDefault,
-	sessionSidebarWidthDefault,
-} from "#src/session-sidebar-types.ts";
 import { AppStore } from "#src/state/app-store.ts";
 import { loadHighlighter } from "#src/ui/diffs.ts";
 import { UiRenderer } from "#src/ui/ui-renderer.ts";
@@ -50,26 +46,19 @@ export async function createApp() {
 	const workspaceReviewPreferences = normalizeWorkspaceReviewPreferences(
 		appConfig.gitView,
 	);
-	const sessionSidebar = normalizeSessionSidebarPreferences(appConfig.sessionSidebar);
+	const preferences = parseAppPreferences(appConfig);
 	setCodeThemes(codeTheme);
 	setActiveFonts(fonts);
 	const preloadToolHighlighterPromise = loadHighlighter();
 	const store = new AppStore();
-	store.theme =
-		appConfig.theme === "light" || appConfig.theme === "dark"
-			? appConfig.theme
-			: "system";
-	store.keybindHints = appConfig.keybindHints !== false;
-	store.minimalMode = appConfig.minimalMode === true;
-	store.toolOutputHidden = appConfig.toolOutputHidden === true;
-	store.toolbarHidden = appConfig.toolbarHidden === true;
-	store.sessionSidebarOpen = sessionSidebar.open !== false;
-	store.sessionSidebarWidth = sessionSidebar.width ?? sessionSidebarWidthDefault;
-	store.sessionSidebarArchive = sessionSidebar.archive !== false;
-	store.sessionSidebarArchiveAfterDays =
-		sessionSidebar.archiveAfterDays ?? sessionSidebarArchiveAfterDaysDefault;
+	store.theme = preferences.theme;
+	store.keybindHints = preferences.keybindHints;
+	store.minimalMode = preferences.minimalMode;
+	store.toolOutputHidden = preferences.toolOutputHidden;
+	store.toolbarHidden = preferences.toolbarHidden;
+	store.sessionSidebar = preferences.sessionSidebar;
 	let updateTimer: ReturnType<typeof setInterval> | undefined;
-	if (appConfig.updateCheck !== false && process.env.PI_UI_NO_UPDATE_CHECK !== "1") {
+	if (preferences.updateCheck && process.env.PI_UI_NO_UPDATE_CHECK !== "1") {
 		const checkUpdate = () =>
 			void checkForUpdate().then((update) => {
 				if (update) store.setUpdateAvailable(update);

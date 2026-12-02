@@ -130,6 +130,8 @@ pi-ui stores its configuration in:
 
 all options with their defaults:
 
+<!-- config-defaults:start -->
+
 ```json
 {
 	"$schema": "https://pi-ui.app/config.schema.json",
@@ -187,7 +189,7 @@ all options with their defaults:
 	"minimalMode": false,
 	"sessionSidebar": {
 		"archive": true,
-		"archiveAfterDays": 2,
+		"archiveAfterDays": 1,
 		"open": true,
 		"width": 288
 	},
@@ -198,7 +200,7 @@ all options with their defaults:
 }
 ```
 
-use **change theme** in the command palette to select `system`, `light`, or `dark`. the choice is saved as `theme` in config and applies to all connected browsers. `system` follows each device’s operating system appearance. code syntax themes remain separate under `codeTheme`.
+<!-- config-defaults:end -->
 
 restart pi-ui after you edit the config file directly.
 

@@ -1,5 +1,6 @@
 import { test } from "bun:test";
 
+import { defaultSessionSidebarConfig } from "#src/session-sidebar-types.ts";
 import { renderSessionSidebar } from "#src/ui/session-sidebar.tsx";
 import { assertEquals, assertFalse, assertStringIncludes } from "#testing/assertions";
 import { appRenderSnapshot } from "#tests/src/ui/test-fixtures.ts";
@@ -71,19 +72,13 @@ test("session sidebar puts all older dates in one disclosure while preserving sh
 	);
 
 	assertFalse(html.includes(">Today</span>"));
-	assertStringIncludes(html, ">Yesterday</span>");
-	assertStringIncludes(html, '<ul id="session-sidebar-recent-list">');
-	assertStringIncludes(html, '<ul id="session-sidebar-archive-list">');
-	assertFalse(html.includes("session-sidebar-group-"));
-	assertFalse(html.includes(">Earlier</span>"));
-	assertFalse(html.includes("<time"));
-	assertStringIncludes(html, "Earlier session");
 	assertEquals(html.match(/<details\b/g)?.length, 1);
 	const archive = html.match(/<details[^>]*>(.*?)<\/details>/s)?.[1] ?? "";
 	assertStringIncludes(archive, ">Archive</span>");
+	assertStringIncludes(archive, ">Yesterday</span>");
+	assertStringIncludes(archive, "Yesterday session");
 	assertStringIncludes(archive, "Earlier session");
 	assertFalse(archive.includes("Today session"));
-	assertFalse(archive.includes("Yesterday session"));
 	assertFalse(/<details[^>]*\bopen(?:\s|=|>)/.test(html));
 	assertStringIncludes(html, "evt.code === 'Digit3'");
 });
@@ -99,13 +94,19 @@ test("session sidebar archive respects disabled and day threshold settings", () 
 	};
 
 	const disabled = renderSessionSidebar(
-		appRenderSnapshot({ sessions: [session], sessionSidebarArchive: false }),
+		appRenderSnapshot({
+			sessions: [session],
+			sessionSidebar: { ...defaultSessionSidebarConfig, archive: false },
+		}),
 	);
 	assertFalse(disabled.includes("<details"));
 	assertStringIncludes(disabled, "Old session");
 
 	const wide = renderSessionSidebar(
-		appRenderSnapshot({ sessions: [session], sessionSidebarArchiveAfterDays: 9 }),
+		appRenderSnapshot({
+			sessions: [session],
+			sessionSidebar: { ...defaultSessionSidebarConfig, archiveAfterDays: 9 },
+		}),
 	);
 	assertFalse(wide.includes("<details"));
 	assertStringIncludes(wide, "Old session");

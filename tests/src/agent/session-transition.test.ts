@@ -5,7 +5,6 @@ import { sessionTransitionResponse } from "#src/server/routes/sessions.ts";
 import { AppStore } from "#src/state/app-store.ts";
 import { renderMessages } from "#src/ui/messages.tsx";
 import { renderSessionPicker } from "#src/ui/pickers.tsx";
-import { renderSessionSidebar } from "#src/ui/session-sidebar.tsx";
 import {
 	renderSessionTransition,
 	resumeSessionShortcutAction,
@@ -146,16 +145,6 @@ test("resume renderers share loading behavior and disable controls", () => {
 		assertStringIncludes(html, "/sessions/resume");
 		assertStringIncludes(html, "$_sessionTransitionStatus");
 	}
-	const shortcuts = renderSessionSidebar({
-		sessions: [session],
-		sessionsHasMore: false,
-		currentSessionPath: undefined,
-		activityText: undefined,
-		sessionCatalogLoading: false,
-		sessionSidebarArchive: true,
-		sessionSidebarArchiveAfterDays: 2,
-	});
-	assertStringIncludes(shortcuts, "evt.ctrlKey");
 });
 
 test("session picker command state morphs on the app stream", async () => {

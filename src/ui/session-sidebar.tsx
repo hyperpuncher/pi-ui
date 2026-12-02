@@ -1,7 +1,7 @@
 import { activeKeybind, keybindActions, keybindAria } from "#src/keybinds.ts";
 import { endpoints } from "#src/server/routes/endpoints.ts";
 import {
-	sessionSidebarWidthDefault,
+	defaultSessionSidebarConfig,
 	sessionSidebarWidthMax,
 	sessionSidebarWidthMin,
 } from "#src/session-sidebar-types.ts";
@@ -55,18 +55,14 @@ type SessionSidebarState = Pick<
 	| "activityText"
 	| "currentSessionPath"
 	| "sessionCatalogLoading"
-	| "sessionSidebarArchive"
-	| "sessionSidebarArchiveAfterDays"
+	| "sessionSidebar"
 	| "sessions"
 	| "sessionsHasMore"
 >;
 
-export function renderSessionSidebar(
-	state: SessionSidebarState,
-	options: { open?: boolean; width?: number } = {},
-): string {
-	const desktopOpen = options.open ?? true;
-	const width = options.width ?? sessionSidebarWidthDefault;
+export function renderSessionSidebar(state: SessionSidebarState): string {
+	const desktopOpen = state.sessionSidebar.open;
+	const width = state.sessionSidebar.width;
 	return syncHtml(
 		<>
 			<dialog
@@ -132,8 +128,8 @@ export function renderSessionSidebar(
 					data-on:pointerup={sidebarResizeFinish}
 					data-on:pointercancel={sidebarResizeFinish}
 					data-on:dblclick={`
-						$_sessionSidebarWidth = ${sessionSidebarWidthDefault};
-						@post('${endpoints.sessionSidebar}', { payload: { sessionSidebar: { width: ${sessionSidebarWidthDefault} } } });
+						$_sessionSidebarWidth = ${defaultSessionSidebarConfig.width};
+						@post('${endpoints.sessionSidebar}', { payload: { sessionSidebar: { width: ${defaultSessionSidebarConfig.width} } } });
 					`}
 				/>
 				<div
@@ -215,19 +211,19 @@ export function sessionSidebarContent(state: SessionSidebarState) {
 			groups.map((group) => [
 				group.key,
 				Boolean(group.label),
-				state.sessionSidebarArchive && group.archived,
+				state.sessionSidebar.archive && group.archived,
 				group.sessions.map(({ session }) => session.path),
 			]),
 		),
 	};
 }
 
-export function renderSessionSidebarContent(state: SessionSidebarState): string {
+function renderSessionSidebarContent(state: SessionSidebarState): string {
 	return renderGroups(state, groupSessionsByDate(state));
 }
 
 function renderGroups(state: SessionSidebarState, groups: SessionDateGroup[]): string {
-	const archiveGroups = state.sessionSidebarArchive
+	const archiveGroups = state.sessionSidebar.archive
 		? groups.filter((group) => group.archived)
 		: [];
 	const inlineGroups =
@@ -236,7 +232,7 @@ function renderGroups(state: SessionSidebarState, groups: SessionDateGroup[]): s
 		? renderSessionPageTrigger(`session-sidebar-page-${state.sessions.length}`)
 		: undefined;
 	const showArchive =
-		state.sessionSidebarArchive &&
+		state.sessionSidebar.archive &&
 		(archiveGroups.length > 0 || state.sessionsHasMore);
 	return syncHtml(
 		<div
@@ -319,7 +315,7 @@ function groupSessionsByDate(
 	state: SessionSidebarState,
 	now = new Date(),
 ): SessionDateGroup[] {
-	const archiveAfterDays = state.sessionSidebarArchiveAfterDays;
+	const archiveAfterDays = state.sessionSidebar.archiveAfterDays;
 	const groups = new Map<string, SessionDateGroup>();
 	for (const [index, session] of state.sessions.entries()) {
 		const status = sessionStatus(session, state);

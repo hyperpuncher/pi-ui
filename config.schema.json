@@ -201,13 +201,15 @@
 					"enum": [
 						"split",
 						"unified"
-					]
+					],
+					"default": "split"
 				},
 				"mode": {
 					"enum": [
 						"all",
 						"selected"
-					]
+					],
+					"default": "all"
 				},
 				"reviewSidebarWidth": {
 					"type": "number",
@@ -219,10 +221,12 @@
 					"enum": [
 						"files",
 						"git"
-					]
+					],
+					"default": "git"
 				},
 				"wrap": {
-					"type": "boolean"
+					"type": "boolean",
+					"default": true
 				}
 			},
 			"additionalProperties": false,
@@ -357,7 +361,7 @@
 					"type": "number",
 					"minimum": 1,
 					"maximum": 365,
-					"default": 2,
+					"default": 1,
 					"description": "Number of days of sessions to keep visible before archiving them."
 				}
 			},
