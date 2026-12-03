@@ -12,7 +12,10 @@ import {
 } from "#src/state/app-store.ts";
 import { Icon } from "#src/ui/icon.tsx";
 import { ShortcutKbd } from "#src/ui/keyboard.tsx";
-import { SessionRenameTitle } from "#src/ui/session-rename.tsx";
+import {
+	SessionSidebarRenameHost,
+	SessionSidebarRenameTitle,
+} from "#src/ui/session-rename.tsx";
 import { SessionRowAction } from "#src/ui/session-row-action.tsx";
 import { sessionStatusLabel } from "#src/ui/session-status.ts";
 import { SessionSubtitle } from "#src/ui/session-summary.tsx";
@@ -197,6 +200,7 @@ export function renderSessionSidebar(state: SessionSidebarState): string {
 					</nav>
 				</div>
 				{renderSessionContextMenu()}
+				<SessionSidebarRenameHost />
 			</dialog>
 			<script>{`{ const el = document.getElementById('session-sidebar'); ${restoreSessionSidebar(desktopOpen)} }`}</script>
 		</>,
@@ -518,7 +522,7 @@ function renderSessionSidebarRow(
 							/>
 						)}
 					</span>
-					<SessionRenameTitle session={session} current={current} />
+					<SessionSidebarRenameTitle session={session} current={current} />
 				</span>
 				<span class="session-row-meta">
 					<SessionSubtitle

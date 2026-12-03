@@ -73,9 +73,13 @@ export class UiRenderer implements AppStorePresentation {
 	private compactTools: boolean;
 	private thinkingHidden: boolean;
 	private minimalMode: boolean;
+	private readonly streamEpoch = crypto.randomUUID().slice(0, 8);
+	private revision = 0;
 	private sidebar = { html: "", layout: "" };
 	private sidebarKey = "";
 	private sessionPickerKey = "";
+	private slashPickerKey = "";
+	private workspaceDialogKey = "";
 	private workspaceReviewKey = "";
 
 	constructor(
@@ -102,17 +106,44 @@ export class UiRenderer implements AppStorePresentation {
 		store.attachPresentation(this);
 	}
 
+	prepareInitialPage() {
+		this.frames.flush();
+		const snapshot = this.store;
+		this.sidebarKey = this.currentSidebarKey(snapshot);
+		this.sidebar = sessionSidebarContent(snapshot);
+		this.sessionPickerKey = this.currentSessionPickerKey(snapshot, "");
+		this.slashPickerKey = this.currentSlashPickerKey(snapshot);
+		this.workspaceDialogKey = this.currentWorkspaceDialogKey(snapshot);
+		this.workspaceReviewKey = this.currentWorkspaceReviewKey(snapshot);
+		this.transcriptSessionKey = snapshot.promptSessionKey;
+		return {
+			transcript: this.messages.renderTranscript(snapshot),
+			revision: this.currentStreamRevision(),
+		};
+	}
+
+	private currentStreamRevision(): string {
+		return `${this.streamEpoch}-${this.revision}`;
+	}
+
 	createStream(
 		signal: AbortSignal,
 		query = "",
 		workspaceQuery = "",
 		slashQuery = "",
+		initialRevision?: string,
 	): Response {
 		this.frames.flush();
 		const view = this.view;
 		view.sessionQuery = query;
 		view.slashSearch = { query: slashQuery, argumentCompletions: [] };
 		view.workspaceSearch = { query: workspaceQuery, results: [] };
+		const canSkipInitialReplay =
+			initialRevision !== undefined &&
+			initialRevision === this.currentStreamRevision() &&
+			!query.trim() &&
+			!workspaceQuery.trim() &&
+			!slashQuery.trim();
 		const disconnect = () => {
 			if (this.hub.clientCount === 0) this.messages.reset();
 		};
@@ -120,6 +151,7 @@ export class UiRenderer implements AppStorePresentation {
 			return this.hub.createStream(
 				signal,
 				() => {
+					if (canSkipInitialReplay) return { elements: "", signals: "{}" };
 					const snapshot = this.store;
 					this.sidebarKey = this.currentSidebarKey(snapshot);
 					this.sidebar = sessionSidebarContent(snapshot);
@@ -186,12 +218,14 @@ export class UiRenderer implements AppStorePresentation {
 	}
 
 	requestCommit(effect?: UiCommitEffect): void {
+		this.revision += 1;
 		if (effect?.type === "render-transcript") this.transcriptPending = true;
 		else if (effect) this.pendingEffects.push(effect);
 		this.viewPending = true;
 		this.frames.schedule();
 	}
 	toggleMessageExpand(id: string): void {
+		this.revision += 1;
 		if (this.hub.clientCount === 0) return;
 		this.messages.toggleMessageExpand(id);
 	}
@@ -263,6 +297,7 @@ export class UiRenderer implements AppStorePresentation {
 		this.requestCommit({ type: "render-transcript" });
 	}
 	messagesRemoved(ids: readonly string[]): void {
+		this.revision += 1;
 		this.messages.dropMessages(ids);
 		this.hub.patchElement(
 			"",
@@ -275,6 +310,7 @@ export class UiRenderer implements AppStorePresentation {
 		);
 	}
 	messageUpdated(id: string): void {
+		this.revision += 1;
 		if (this.hub.clientCount === 0) return;
 		this.messages.messageUpdated(id);
 	}
@@ -283,6 +319,7 @@ export class UiRenderer implements AppStorePresentation {
 		this.requestCommit({ type: "render-transcript" });
 	}
 	streamingMessageChanged(id: string): void {
+		this.revision += 1;
 		if (this.hub.clientCount === 0) return;
 		this.messages.streamingMessageChanged(id);
 	}
@@ -292,16 +329,19 @@ export class UiRenderer implements AppStorePresentation {
 		this.frames.flush();
 	}
 	assistantFinished(ids: { assistantId?: string; thoughtId?: string }): void {
+		this.revision += 1;
 		if (this.hub.clientCount === 0) return;
 		this.messages.assistantFinished(ids);
 	}
 	transcriptReplaced(replace: () => void, restored: boolean): void {
+		this.revision += 1;
 		this.transcriptPending = true;
 		this.transcriptRestored = restored;
 		this.messages.reset();
 		replace();
 	}
 	patchOlderMessages(messages: readonly TranscriptMessage[]): void {
+		this.revision += 1;
 		if (this.hub.clientCount === 0) return;
 		if (messages.length > 0) {
 			this.hub.executeScript(clientScripts.holdTranscriptPosition);
@@ -335,18 +375,13 @@ export class UiRenderer implements AppStorePresentation {
 			renderDebugOverlay(snapshot)
 		);
 	}
-	private renderPickerElements(snapshot: AppStateSnapshot, view?: ClientView): string {
+	private renderPickerElements(snapshot: AppStateSnapshot): string {
 		return (
 			renderAuthDialog(snapshot.authDialog) +
 			renderExtensionDialog(snapshot.extensionDialog) +
 			renderLlamaDialog(snapshot.llamaDialog) +
 			renderModelPicker(snapshot) +
-			renderThinkingPicker(snapshot) +
-			renderSlashPicker(
-				snapshot,
-				view?.slashSearch.query,
-				view?.slashSearch.argumentCompletions,
-			)
+			renderThinkingPicker(snapshot)
 		);
 	}
 	renderSignals(snapshot: AppStateSnapshot, overrides: JsonObject = {}): string {
@@ -386,6 +421,33 @@ export class UiRenderer implements AppStorePresentation {
 			query,
 		].join("\0");
 	}
+	private currentSlashPickerKey(snapshot: AppStateSnapshot, view?: ClientView): string {
+		return JSON.stringify([
+			snapshot.slashCommands,
+			view?.slashSearch.query ?? "",
+			view?.slashSearch.argumentCompletions ?? [],
+		]);
+	}
+	private currentWorkspaceDialogKey(
+		snapshot: AppStateSnapshot,
+		view?: ClientView,
+	): string {
+		return JSON.stringify([
+			snapshot.workspacePath,
+			snapshot.recentWorkspaces,
+			view?.workspaceSearch.query ?? "",
+			view?.workspaceSearch.results ?? [],
+		]);
+	}
+	private currentWorkspaceReviewKey(snapshot: AppStateSnapshot): string {
+		return JSON.stringify([
+			snapshot.workspacePath,
+			snapshot.workspaceFilesRevision,
+			snapshot.workspaceTreeRevision,
+			snapshot.workspaceReview.revision,
+			snapshot.workspaceReviewPreferences,
+		]);
+	}
 	private renderView(
 		snapshot: AppStateSnapshot,
 		view?: ClientView,
@@ -395,23 +457,32 @@ export class UiRenderer implements AppStorePresentation {
 		const pickerKey = this.currentSessionPickerKey(snapshot, query);
 		const pickerChanged = initial || pickerKey !== this.sessionPickerKey;
 		this.sessionPickerKey = pickerKey;
-		const reviewKey = JSON.stringify([
-			snapshot.workspacePath,
-			snapshot.workspaceFilesRevision,
-			snapshot.workspaceTreeRevision,
-			snapshot.workspaceReview.revision,
-			snapshot.workspaceReviewPreferences,
-		]);
+		const reviewKey = this.currentWorkspaceReviewKey(snapshot);
 		const reviewChanged = initial || reviewKey !== this.workspaceReviewKey;
 		this.workspaceReviewKey = reviewKey;
+		const slashKey = this.currentSlashPickerKey(snapshot, view);
+		const slashChanged = initial || slashKey !== this.slashPickerKey;
+		this.slashPickerKey = slashKey;
+		const workspaceKey = this.currentWorkspaceDialogKey(snapshot, view);
+		const workspaceChanged = initial || workspaceKey !== this.workspaceDialogKey;
+		this.workspaceDialogKey = workspaceKey;
 		return (
 			this.renderAppElements(snapshot) +
-			this.renderPickerElements(snapshot, view) +
-			renderWorkspaceDialogMenu(
-				snapshot,
-				view?.workspaceSearch.query,
-				view?.workspaceSearch.results,
-			) +
+			this.renderPickerElements(snapshot) +
+			(slashChanged
+				? renderSlashPicker(
+						snapshot,
+						view?.slashSearch.query,
+						view?.slashSearch.argumentCompletions,
+					)
+				: "") +
+			(workspaceChanged
+				? renderWorkspaceDialogMenu(
+						snapshot,
+						view?.workspaceSearch.query,
+						view?.workspaceSearch.results,
+					)
+				: "") +
 			(pickerChanged
 				? renderSessionPickerContent(
 						query.trim()

@@ -7,8 +7,20 @@ import { activeCodeThemes } from "#src/pierre-theme.ts";
 import { endpoints } from "#src/server/routes/endpoints.ts";
 import { syncHtml } from "#src/ui/sync-html.ts";
 
-export function renderCodeThemeDialog(): string {
+export function renderCodeThemeGallery(): string {
 	const active = activeCodeThemes;
+	return syncHtml(
+		<div id="code-theme-gallery" class="dialog-body preference-grid">
+			{(["light", "dark"] as const).flatMap((appearance) =>
+				codeThemesFor(appearance).map((theme) =>
+					renderThemeCard(theme, active[appearance]),
+				),
+			)}
+		</div>,
+	);
+}
+
+export function renderCodeThemeDialog(): string {
 	const themeLabels = Object.fromEntries(
 		(["light", "dark"] as const).map((appearance) => [
 			appearance,
@@ -30,7 +42,8 @@ export function renderCodeThemeDialog(): string {
 				$_codeThemeSearch = '';
 				$_codeThemeStatus = '';
 				if (!el.open) el.showModal();
-				window.piUi.codeTheme.loadPreviews();
+				if (el.querySelector('.code-theme-card')) window.piUi.codeTheme.loadPreviews();
+				else @get('${endpoints.codeTheme}');
 			`}
 			data-on:pi-ui-code-theme-changed__window={`if ($_codeThemeStatus.startsWith('Applying ')) {
 				$_codeThemeStatus =
@@ -90,13 +103,7 @@ export function renderCodeThemeDialog(): string {
 						data-on:input="$_codeThemeStatus = ''"
 					/>
 				</header>
-				<div id="code-theme-gallery" class="dialog-body preference-grid">
-					{(["light", "dark"] as const).flatMap((appearance) =>
-						codeThemesFor(appearance).map((theme) =>
-							renderThemeCard(theme, active[appearance]),
-						),
-					)}
-				</div>
+				<div id="code-theme-gallery" class="dialog-body preference-grid" />
 				<footer class="preference-dialog-footer preference-dialog-footer-between">
 					<span
 						id="code-theme-status"

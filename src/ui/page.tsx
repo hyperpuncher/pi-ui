@@ -43,15 +43,24 @@ import { gitPaneRatioDefault } from "#src/workspace-review-types.ts";
 
 type PageRenderOptions = {
 	appVersion?: string;
+	streamRevision?: string;
 	themeLab?: boolean;
 };
 
 export function renderPage(
 	state: AppStateSnapshot,
 	transcript: string,
-	{ appVersion = "development", themeLab = false }: PageRenderOptions = {},
+	{
+		appVersion = "development",
+		streamRevision,
+		themeLab = false,
+	}: PageRenderOptions = {},
 ): string {
 	const staticBase = `/static/${appVersion}`;
+	const streamQuery =
+		streamRevision !== undefined
+			? `appVersion=${appVersion}&rev=${encodeURIComponent(streamRevision)}`
+			: `appVersion=${appVersion}`;
 	const codeThemes = activeCodeThemes;
 	const fonts = activeFontStacks();
 	const initialSignals = JSON.stringify(projectBackendSignals(state));
@@ -228,7 +237,7 @@ export function renderPage(
 						data-on:pi-ui-workspace-review-open={`$_workspaceReviewOpen = evt.detail.open`}
 						data-effect="window.piUi.workspaceReview.applyOpen($_workspaceReviewOpen)"
 						data-signals:_workspace-review-open__ifmissing="false"
-						data-init={`@get('${endpoints.stream}?appVersion=${appVersion}', {
+						data-init={`@get('${endpoints.stream}?${streamQuery}', {
 							filterSignals: { include: /^(sessionSearch|workspaceDraft|slashSearch)$/ },
 							retry: 'always',
 							retryMaxCount: Infinity,

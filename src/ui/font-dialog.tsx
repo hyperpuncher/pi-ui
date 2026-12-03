@@ -14,8 +14,27 @@ const names = users.map(
   ({ name }: User) => name,
 );`;
 
-export function renderFontDialog(): string {
+export function renderFontGallery(): string {
 	const active = getActiveFonts();
+	return syncHtml(
+		<div id="font-gallery" class="dialog-body">
+			{(["sans", "mono"] as const).map((kind) => (
+				<div
+					class="preference-grid"
+					role="radiogroup"
+					aria-label={kind === "sans" ? "Interface font" : "Code font"}
+					data-show={`$_fontKind === ${JSON.stringify(kind)}`}
+				>
+					{fontOptions(kind).map((font, index) =>
+						renderFontCard(kind, font, active[kind], index),
+					)}
+				</div>
+			))}
+		</div>,
+	);
+}
+
+export function renderFontDialog(): string {
 	return syncHtml(
 		<dialog
 			id="font-dialog"
@@ -29,7 +48,9 @@ export function renderFontDialog(): string {
 				$_fontKind = 'sans';
 				$_fontSearch = '';
 				if (!el.open) el.showModal();
-				window.piUi.codeTheme.loadFontPreviews($_codeThemeLight, $_codeThemeDark);
+				if (el.querySelector('.font-card'))
+					window.piUi.codeTheme.loadFontPreviews($_codeThemeLight, $_codeThemeDark);
+				else @get('${endpoints.fonts}');
 			`}
 			closedby="any"
 		>
@@ -71,20 +92,7 @@ export function renderFontDialog(): string {
 						data-bind:_font-search=""
 					/>
 				</header>
-				<div class="dialog-body">
-					{(["sans", "mono"] as const).map((kind) => (
-						<div
-							class="preference-grid"
-							role="radiogroup"
-							aria-label={kind === "sans" ? "Interface font" : "Code font"}
-							data-show={`$_fontKind === ${JSON.stringify(kind)}`}
-						>
-							{fontOptions(kind).map((font, index) =>
-								renderFontCard(kind, font, active[kind], index),
-							)}
-						</div>
-					))}
-				</div>
+				<div id="font-gallery" class="dialog-body" />
 				<footer class="preference-dialog-footer">
 					<button
 						type="button"

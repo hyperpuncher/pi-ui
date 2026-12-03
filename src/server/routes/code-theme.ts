@@ -12,9 +12,15 @@ import { datastarResponse } from "#src/server/datastar.ts";
 import { RouteError, type RouteMap } from "#src/server/route.ts";
 import type { RouteContext } from "#src/server/routes/context.ts";
 import { endpoints } from "#src/server/routes/endpoints.ts";
+import { renderCodeThemeGallery } from "#src/ui/code-theme-dialog.tsx";
 
 export const codeThemeRoutes = {
 	[endpoints.codeTheme]: {
+		GET: () =>
+			datastarResponse([
+				{ type: "elements", elements: renderCodeThemeGallery() },
+				{ type: "script", script: "window.piUi.codeTheme.loadPreviews();" },
+			]),
 		POST: async (request, context) => {
 			const signals = await readActionSignals(request);
 			const appearance = enumField(signals, "codeThemeAppearance", [

@@ -592,8 +592,8 @@ test("setSlashSearch resolves async argument completions and drops stale results
 	const afterStale = await readUntil(reader, (text) =>
 		text.includes("event: datastar-patch-signals"),
 	);
-	assertIncludes(afterStale, 'id="slash-option-clay%20"');
 	assertNotIncludes(afterStale, 'id="slash-option-Odin%20"');
+	assertNotIncludes(afterStale, 'id="slash-option-clay%20"');
 	client.abort();
 });
 
@@ -636,6 +636,35 @@ test("initial page signals match live state after activity and session transitio
 			}),
 		);
 	}
+});
+
+test("stream skips duplicate initial replay when revision matches and replays when stale", async () => {
+	const state = createState();
+	state.replaceMessages([{ role: "user", text: "Hello", timestamp: new Date(1) }]);
+	state.setThinking("high", ["off", "high"]);
+	const initial = state.renderer.prepareInitialPage();
+
+	const freshClient = connection();
+	const freshReader = responseReader(
+		state.renderer.createStream(freshClient.signal, "", "", "", initial.revision),
+	);
+	state.setThinking("off", ["off", "high"]);
+	const nextPatch = await readUntil(freshReader, (text) =>
+		text.includes("event: datastar-patch-signals"),
+	);
+	assertIncludes(nextPatch, "thinking off");
+	assertNotIncludes(nextPatch, 'id="messages"');
+	freshClient.abort();
+
+	const staleClient = connection();
+	const staleReader = responseReader(
+		state.renderer.createStream(staleClient.signal, "", "", "", initial.revision),
+	);
+	const replay = await readUntil(staleReader, (text) =>
+		text.includes("event: datastar-patch-signals"),
+	);
+	assertIncludes(replay, 'id="messages"');
+	staleClient.abort();
 });
 
 test("server-owned view signals are transport-private", () => {

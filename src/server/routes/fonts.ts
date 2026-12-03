@@ -1,4 +1,5 @@
 import { findFontOption, getActiveFonts, setActiveFonts } from "#src/fonts.ts";
+import { activeCodeThemes } from "#src/pierre-theme.ts";
 import {
 	enumField,
 	readActionSignals,
@@ -9,9 +10,18 @@ import { datastarResponse } from "#src/server/datastar.ts";
 import { RouteError, type RouteMap } from "#src/server/route.ts";
 import type { RouteContext } from "#src/server/routes/context.ts";
 import { endpoints } from "#src/server/routes/endpoints.ts";
+import { renderFontGallery } from "#src/ui/font-dialog.tsx";
 
 export const fontRoutes = {
 	[endpoints.fonts]: {
+		GET: () =>
+			datastarResponse([
+				{ type: "elements", elements: renderFontGallery() },
+				{
+					type: "script",
+					script: `window.piUi.codeTheme.loadFontPreviews(${JSON.stringify(activeCodeThemes.light)}, ${JSON.stringify(activeCodeThemes.dark)});`,
+				},
+			]),
 		POST: async (request, context) => {
 			const signals = await readActionSignals(request);
 			const kind = enumField(signals, "fontKind", ["sans", "mono"] as const);
