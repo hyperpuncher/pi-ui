@@ -29,6 +29,7 @@ export type DatastarEvent =
 	| { type: "script"; script: string };
 
 const encoder = new TextEncoder();
+const sseComment = encoder.encode(":\n\n");
 const sseHeaders = {
 	"cache-control": "no-cache",
 	"content-type": "text/event-stream",
@@ -62,8 +63,12 @@ function patchElementsEvent(
 
 function streamWriter(
 	controller: ReadableStreamDefaultController<Uint8Array>,
+	onWrite?: () => void,
 ): DatastarStream {
-	const write = (text: string) => controller.enqueue(encoder.encode(text));
+	const write = (text: string) => {
+		controller.enqueue(encoder.encode(text));
+		onWrite?.();
+	};
 	return {
 		patchElements: (elements, options) =>
 			write(patchElementsEvent(elements, options)),
@@ -99,7 +104,10 @@ export function datastarStream(
 ): Response {
 	const body = new ReadableStream<Uint8Array>({
 		async start(controller) {
-			const stream = streamWriter(controller);
+			let wrote = false;
+			const stream = streamWriter(controller, () => {
+				wrote = true;
+			});
 			try {
 				await onStart(stream);
 			} catch (error) {
@@ -107,7 +115,16 @@ export function datastarStream(
 				stream.close();
 				throw error;
 			}
-			if (!options.keepalive) stream.close();
+			if (!options.keepalive) {
+				stream.close();
+			} else if (!wrote) {
+				// Flush HTTP 200 SSE headers immediately even when initial output is empty.
+				try {
+					controller.enqueue(sseComment);
+				} catch {
+					// Already closed.
+				}
+			}
 		},
 		cancel: () => options.onAbort?.(),
 	});

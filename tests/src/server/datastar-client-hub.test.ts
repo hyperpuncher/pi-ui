@@ -1,5 +1,6 @@
 import { test } from "bun:test";
 
+import { notifySessionDone } from "#src/browser-notifications.ts";
 import { DatastarClientHub } from "#src/server/datastar-client-hub.ts";
 import type { DatastarStream } from "#src/server/datastar.ts";
 import {
@@ -59,18 +60,26 @@ test("hub broadcasts to multiple clients and disconnects them independently", as
 	assertStringIncludes(await second.text(), "second only");
 });
 
-test("hub delivers a notification to only one connected client", async () => {
+test("hub broadcasts session-done notifications with a unique id per completion", async () => {
 	const hub = new DatastarClientHub();
 	const firstController = new AbortController();
 	const secondController = new AbortController();
 	const initial = () => ({ elements: "", signals: "{}" });
 	const first = hub.createStream(firstController.signal, initial);
 	const second = hub.createStream(secondController.signal, initial);
-	hub.executeOnOneClient("window.piUi.notifications.show({})");
+	notifySessionDone(hub, { workspace: "pi-ui", sessionPath: "/sessions/a.jsonl" });
+	notifySessionDone(hub, { workspace: "pi-ui", sessionPath: "/sessions/a.jsonl" });
 	firstController.abort();
 	secondController.abort();
-	const bodies = [await first.text(), await second.text()];
-	assertEquals(bodies.filter((body) => body.includes("notifications.show")).length, 1);
+	const firstBody = await first.text();
+	const secondBody = await second.text();
+	const extractIds = (body: string) =>
+		Array.from(body.matchAll(/"id":"([^"]+)"/g), (match) => match[1]);
+	const firstIds = extractIds(firstBody);
+	const secondIds = extractIds(secondBody);
+	assertEquals(firstIds.length, 2);
+	assertEquals(firstIds[0] !== firstIds[1], true);
+	assertEquals(secondIds, firstIds);
 });
 
 test("hub runs disconnect lifecycle once across overlapping close signals", () => {

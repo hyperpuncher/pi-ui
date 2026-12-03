@@ -5,12 +5,15 @@ export type SessionDoneNotification = Readonly<{
 	sessionPath?: string;
 }>;
 
-/** Deliver a completion to one connected browser, never to the server's desktop. */
+/** Deliver a completion to connected browsers, never to the server's desktop. */
 export function notifySessionDone(
 	hub: DatastarClientHub,
 	details: SessionDoneNotification,
 ): void {
 	// Datastar inserts executeScript as HTML, so even quoted data must not close its script tag.
-	const payload = JSON.stringify(details).replaceAll("<", "\\u003c");
-	hub.executeOnOneClient(`window.piUi.notifications.show(${payload})`);
+	const payload = JSON.stringify({
+		...details,
+		id: crypto.randomUUID(),
+	}).replaceAll("<", "\\u003c");
+	hub.executeScript(`window.piUi.notifications.show(${payload})`);
 }

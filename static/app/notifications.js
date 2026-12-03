@@ -13,13 +13,13 @@ export function requestPermission() {
 	void Notification.requestPermission().catch(() => {});
 }
 
-export function show({ workspace, sessionPath }) {
+export function show({ workspace, sessionPath, id }) {
 	if (!("Notification" in window) || Notification.permission !== "granted") return;
 	if (document.hasFocus()) return;
 	try {
 		const notification = new Notification(`${workspace} finished`, {
 			icon: document.querySelector('link[rel="icon"]')?.href,
-			tag: sessionPath || workspace,
+			tag: id || sessionPath || workspace,
 		});
 		notification.onclick = () => {
 			window.focus();

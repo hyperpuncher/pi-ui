@@ -73,17 +73,6 @@ export class DatastarClientHub {
 		});
 	}
 
-	executeOnOneClient(script: string): void {
-		for (const { stream, disconnect } of this.clients.values()) {
-			try {
-				stream.executeScript(script);
-				return;
-			} catch {
-				disconnect();
-			}
-		}
-	}
-
 	private broadcast(send: (client: DatastarStream) => void): void {
 		for (const { stream, disconnect } of this.clients.values()) {
 			try {
