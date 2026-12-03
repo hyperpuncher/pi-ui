@@ -126,7 +126,7 @@ function ToolbarButton(props: {
 			commandfor={toolbarDialogTargets[props.action]?.id}
 			command={toolbarDialogTargets[props.action]?.command}
 			aria-haspopup={toolbarDialogTargets[props.action] && "dialog"}
-			aria-pressed={props.pressed ? "true" : undefined}
+			aria-pressed={props.pressed && "true"}
 			data-attr:aria-pressed={
 				props.action === "review"
 					? "$_workspaceReviewOpen ? 'true' : 'false'"

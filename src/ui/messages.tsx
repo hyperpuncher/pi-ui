@@ -74,7 +74,7 @@ export function renderMessages(
 		<main
 			id="messages"
 			class={messages.length === 0 ? "messages-empty" : undefined}
-			data-compact-tools={compactTools || undefined}
+			data-compact-tools={compactTools}
 			data-class:messages-loading="$_sessionSwitching || $_sessionTransitionStatus === 'loading'"
 			data-attr:aria-busy="$_sessionSwitching || $_sessionTransitionStatus === 'loading' ? 'true' : 'false'"
 			aria-live="polite"
@@ -1022,10 +1022,12 @@ function renderToolMessage(
 	const compactMetaText = [message.compactMeta, message.meta]
 		.filter(Boolean)
 		.join(" · ");
-	const meta = (
-		<span class="tool-meta" aria-hidden={message.meta ? undefined : "true"} safe>
-			{message.meta ?? ""}
+	const meta = message.meta ? (
+		<span class="tool-meta" safe>
+			{message.meta}
 		</span>
+	) : (
+		""
 	);
 	const isExpandable =
 		showCompact &&

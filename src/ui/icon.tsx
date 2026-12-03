@@ -30,7 +30,7 @@ export function Icon(props: IconProps) {
 				class={props.class ? `icon ${props.class}` : "icon"}
 				fill="none"
 				stroke-width="2"
-				aria-hidden={props.label ? undefined : "true"}
+				aria-hidden={!props.label && "true"}
 				aria-label={props.label}
 				role={props.label ? (props.role ?? "img") : undefined}
 			>
@@ -47,7 +47,7 @@ export function Icon(props: IconProps) {
 			stroke-linecap="round"
 			stroke-linejoin="round"
 			stroke-width="2"
-			aria-hidden={props.label ? undefined : "true"}
+			aria-hidden={!props.label && "true"}
 			aria-label={props.label}
 			role={props.label ? (props.role ?? "img") : undefined}
 		>

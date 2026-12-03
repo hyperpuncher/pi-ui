@@ -617,7 +617,7 @@ function renderWorkspacePickerBrowseShell(
 						data-size="sm"
 						aria-controls="workspace-folder-create"
 						data-attr:aria-expanded="$_workspaceFolderCreating"
-						disabled={!canOpen || undefined}
+						disabled={!canOpen}
 						data-attr:disabled={canOpen ? "$_workspaceFolderSaving" : "true"}
 						data-on:click="
 							$_workspaceFolderCreating = !$_workspaceFolderCreating;
@@ -644,7 +644,7 @@ function renderWorkspacePickerBrowseShell(
 						type="button"
 						class="btn"
 						data-size="sm"
-						disabled={!canOpen || undefined}
+						disabled={!canOpen}
 						data-attr:disabled={
 							canOpen ? "$_sessionTransitionStatus === 'loading'" : "true"
 						}
@@ -927,7 +927,7 @@ function renderSessionRow(
 						"session-status-transition",
 						!displayStatus && "session-status-empty",
 					]}
-					aria-hidden={displayStatus ? undefined : "true"}
+					aria-hidden={!displayStatus && "true"}
 				>
 					{displayStatus && (
 						<StatusIcon

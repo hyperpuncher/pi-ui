@@ -103,7 +103,7 @@ function SummaryOption(props: {
 			id={props.id}
 			role="menuitem"
 			tabindex="-1"
-			data-keep-command-open={props.keepOpen || undefined}
+			data-keep-command-open={props.keepOpen}
 			data-show="!$treeCustomSummary"
 			data-attr:aria-disabled="!$treeSelectedId ? 'true' : 'false'"
 			data-on:click={props.action}
@@ -139,7 +139,7 @@ function renderTreeRow(entry: AppTreeEntry): string {
 				entry.inPath ? "tree-row-path" : "tree-row-muted",
 				entry.active && "tree-row-active",
 			]}
-			aria-current={entry.active ? "true" : undefined}
+			aria-current={entry.active && "true"}
 			data-attr:hidden={`!${JSON.stringify(haystack)}.includes($_treeQuery.trim().toLowerCase())`}
 			data-keep-command-open
 			data-active-tree-row={entry.active}

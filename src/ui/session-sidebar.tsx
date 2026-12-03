@@ -513,7 +513,7 @@ function renderSessionSidebarRow(
 							"session-status-transition",
 							!status && "session-status-empty",
 						]}
-						aria-hidden={status ? undefined : "true"}
+						aria-hidden={!status && "true"}
 					>
 						{status && (
 							<StatusIcon

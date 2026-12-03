@@ -71,7 +71,7 @@ export function renderPage(
 			<html
 				lang="en"
 				style={`--font-sans: ${fonts.sans}; --font-mono: ${fonts.mono};`}
-				data-theme-lab={themeLab || undefined}
+				data-theme-lab={themeLab}
 			>
 				<head>
 					<meta charset="utf-8" />

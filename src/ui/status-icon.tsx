@@ -17,7 +17,7 @@ export function StatusIcon(props: {
 				viewBox="0 0 16 16"
 				role={props.label ? (props.role ?? "img") : undefined}
 				aria-label={props.label}
-				aria-hidden={props.label ? undefined : "true"}
+				aria-hidden={!props.label && "true"}
 			>
 				<circle class="status-icon-halo" cx="8" cy="8" r="6.5" />
 				<circle class="status-icon-track" cx="8" cy="8" r="6.5" />
