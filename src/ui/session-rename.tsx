@@ -50,7 +50,7 @@ export function SessionRenameTitle(props: {
 			</span>
 			<input
 				type="text"
-				class="input session-rename-input"
+				class="session-rename-input"
 				style="display: none"
 				aria-label={`Rename session ${props.session.title}`}
 				maxlength="96"

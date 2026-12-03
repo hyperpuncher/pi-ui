@@ -123,6 +123,7 @@
 		color: var(--text);
 		font-size: var(--text-sm);
 		font-weight: 400;
+		line-height: 1.5;
 		cursor: text;
 		pointer-events: auto;
 	}
@@ -144,13 +145,21 @@
 		white-space: nowrap;
 	}
 	.session-rename-input {
-		width: 100%;
+		display: block;
+		width: calc(100% + 0.5rem);
 		min-width: 0;
-		height: 1.5rem;
+		height: calc(1.5em + 0.25rem);
+		margin: -0.125rem -0.25rem;
+		border: 1px solid var(--border);
 		border-radius: var(--radius-sm);
-		padding: 0 0.25rem;
-		font-size: var(--text-sm);
+		background: light-dark(var(--surface-base), var(--surface-code));
+		padding: 0 calc(0.25rem - 1px);
 		pointer-events: auto;
+	}
+	.session-rename-input:focus-visible {
+		border-color: var(--focus-ring);
+		outline: 1px solid var(--focus-ring);
+		outline-offset: -1px;
 	}
 
 	.session-row-actions {
