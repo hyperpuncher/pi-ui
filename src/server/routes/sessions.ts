@@ -16,6 +16,7 @@ import { htmlPageDocument, htmlPageSecurityPolicy } from "#src/server/html-page-
 import { RouteError, type RouteMap } from "#src/server/route.ts";
 import { requireHost, type RouteContext } from "#src/server/routes/context.ts";
 import { endpoints } from "#src/server/routes/endpoints.ts";
+import { persistPinnedSessions } from "#src/server/routes/session-sidebar.ts";
 import { clientScripts } from "#src/ui/client-scripts.ts";
 import { BoundedCache } from "#src/ui/render-cache.ts";
 import { expandHomePath } from "#src/utils/workspace.ts";
@@ -139,6 +140,14 @@ export const sessionRoutes = {
 			);
 			if (!(await requireHost(context).deleteSession(path))) {
 				throw new RouteError(409, "Session could not be deleted.");
+			}
+			if (context.store.pinnedSessionPaths.includes(path)) {
+				await persistPinnedSessions(
+					context,
+					context.store.pinnedSessionPaths.filter(
+						(candidate) => candidate !== path,
+					),
+				);
 			}
 			return datastarResponse([
 				{

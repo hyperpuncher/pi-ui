@@ -21,6 +21,8 @@ const names = [
 	"moon",
 	"panel-right",
 	"paperclip",
+	"pin",
+	"pin-off",
 	"rotate-ccw",
 	"search",
 	"square",

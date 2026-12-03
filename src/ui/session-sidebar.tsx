@@ -54,6 +54,7 @@ type SessionSidebarState = Pick<
 	AppStateSnapshot,
 	| "activityText"
 	| "currentSessionPath"
+	| "pinnedSessionPaths"
 	| "sessionCatalogLoading"
 	| "sessionSidebar"
 	| "sessions"
@@ -237,6 +238,11 @@ function renderGroups(state: SessionSidebarState, groups: SessionDateGroup[]): s
 	return syncHtml(
 		<div
 			id="session-sidebar-content"
+			data-signals__ifmissing={JSON.stringify({
+				_pinnedDragPath: "",
+				_pinnedDropPath: "",
+				_pinnedDropPosition: "",
+			})}
 			data-on:click={sessionListClickAction()}
 			data-on:contextmenu={sessionContextMenuAction()}
 			data-indicator:_session-switching
@@ -278,8 +284,21 @@ function renderSessionDateGroup(group: SessionDateGroup, state: SessionSidebarSt
 					</h3>
 				</li>
 			)}
-			{group.sessions.map(({ session, index }) =>
-				renderSessionSidebarRow(session, index, state),
+			{group.sessions.map(({ session, index }, position) =>
+				renderSessionSidebarRow(
+					session,
+					index,
+					state,
+					group.key === "pinned",
+					group.key === "pinned" && group.sessions.length > 1
+						? {
+								prevPath:
+									group.sessions[position - 1]?.session.path ?? "",
+								nextPath:
+									group.sessions[position + 1]?.session.path ?? "",
+							}
+						: undefined,
+				),
 			)}
 		</>
 	);
@@ -316,8 +335,14 @@ function groupSessionsByDate(
 	now = new Date(),
 ): SessionDateGroup[] {
 	const archiveAfterDays = state.sessionSidebar.archiveAfterDays;
+	const pinnedPaths = new Set(state.pinnedSessionPaths);
+	const pinned: Array<{ session: AppSessionSummary; index: number }> = [];
 	const groups = new Map<string, SessionDateGroup>();
 	for (const [index, session] of state.sessions.entries()) {
+		if (pinnedPaths.has(session.path)) {
+			pinned.push({ session, index });
+			continue;
+		}
 		const status = sessionStatus(session, state);
 		const date = sessionDate(session.modifiedAt);
 		const key = status ?? (date ? localDateKey(date) : "unknown");
@@ -341,7 +366,21 @@ function groupSessionsByDate(
 		if (session.path === state.currentSessionPath) group.archived = false;
 		group.sessions.push({ session, index });
 	}
-	return groups.values().toArray();
+	const dateGroups = groups.values().toArray();
+	if (pinned.length === 0) return dateGroups;
+	const firstInline = dateGroups.find(
+		(group) => !(state.sessionSidebar.archive && group.archived),
+	);
+	if (firstInline && !firstInline.label) firstInline.label = "Recent";
+	return [
+		{
+			key: "pinned",
+			label: "Pinned",
+			archived: false,
+			sessions: pinned,
+		},
+		...dateGroups,
+	];
 }
 
 function sessionDate(dateTime: string | undefined): Date | undefined {
@@ -368,13 +407,85 @@ function renderSessionSidebarRow(
 	session: AppSessionSummary,
 	index: number,
 	state: SessionSidebarState,
+	pinned: boolean,
+	reorder?: { prevPath: string; nextPath: string },
 ): string {
 	const current = session.path === state.currentSessionPath;
 	const status = sessionStatus(session, state);
 	const shortcut = index < 9 ? `ctrl ${index + 1}` : undefined;
 	const deletable = status !== "running";
+	const path = JSON.stringify(session.path);
+	const prevPath = reorder ? JSON.stringify(reorder.prevPath) : "";
+	const nextPath = reorder ? JSON.stringify(reorder.nextPath) : "";
 	return syncHtml(
-		<li id={sessionSidebarRowId(session.path)} class="session-sidebar-row">
+		<li
+			id={sessionSidebarRowId(session.path)}
+			class="session-sidebar-row"
+			draggable={reorder ? "true" : undefined}
+			data-attr={
+				reorder &&
+				`{ 'data-dragging': $_pinnedDragPath === ${path}, 'data-drop-position': $_pinnedDropPath === ${path} && $_pinnedDropPosition }`
+			}
+			data-on:dragstart={
+				reorder &&
+				`if (evt.target.closest('input, textarea, .row-action')) { evt.preventDefault(); return; }
+				$_pinnedDragPath = ${path};
+				evt.dataTransfer.effectAllowed = 'move';
+				evt.dataTransfer.setData('text/plain', ${path});`
+			}
+			data-on:dragover={
+				reorder &&
+				`if (!$_pinnedDragPath || $_pinnedDragPath === ${path}) return;
+				const rect = el.getBoundingClientRect();
+				const placement = evt.clientY < rect.top + rect.height / 2 ? 'before' : 'after';
+				const noop = (placement === 'before' && $_pinnedDragPath === ${prevPath}) || (placement === 'after' && $_pinnedDragPath === ${nextPath});
+				if (noop) {
+					if ($_pinnedDropPath === ${path}) $_pinnedDropPath = '';
+					return;
+				}
+				evt.preventDefault();
+				evt.dataTransfer.dropEffect = 'move';
+				$_pinnedDropPath = ${path};
+				$_pinnedDropPosition = placement;`
+			}
+			data-on:dragleave={
+				reorder &&
+				`if ($_pinnedDropPath === ${path} && !el.contains(evt.relatedTarget)) $_pinnedDropPath = '';`
+			}
+			data-on:drop={
+				reorder &&
+				`if (!$_pinnedDragPath || $_pinnedDragPath === ${path}) return;
+				evt.preventDefault();
+				const source = $_pinnedDragPath;
+				const placement = $_pinnedDropPosition || 'before';
+				$_pinnedDragPath = $_pinnedDropPath = $_pinnedDropPosition = '';
+				@post('${endpoints.sessionSidebarPinReorder}', {
+					payload: { sessionPath: source, targetSessionPath: ${path}, placement },
+					retry: 'never',
+				});`
+			}
+			data-on:dragend={
+				reorder &&
+				"$_pinnedDragPath = $_pinnedDropPath = $_pinnedDropPosition = ''"
+			}
+			data-on:keydown={
+				reorder &&
+				`if (evt.altKey && !evt.ctrlKey && !evt.metaKey && !evt.shiftKey && (evt.code === 'ArrowUp' || evt.code === 'ArrowDown')) {
+					const target = evt.code === 'ArrowUp' ? ${prevPath} : ${nextPath};
+					if (target) {
+						evt.preventDefault();
+						@post('${endpoints.sessionSidebarPinReorder}', {
+							payload: {
+								sessionPath: ${path},
+								targetSessionPath: target,
+								placement: evt.code === 'ArrowUp' ? 'before' : 'after',
+							},
+							retry: 'never',
+						});
+					}
+				}`
+			}
+		>
 			<button
 				type="button"
 				class="session-sidebar-row-button"
@@ -383,6 +494,7 @@ function renderSessionSidebarRow(
 				aria-current={current && "true"}
 				aria-label={session.title}
 				data-session-path={session.path}
+				data-session-pinned={pinned}
 				data-session-running={status === "running"}
 				data-on:keydown__window={
 					shortcut
@@ -419,6 +531,7 @@ function renderSessionSidebarRow(
 						session={session}
 						shortcut={current ? undefined : shortcut}
 						deletable={deletable}
+						pinned={pinned}
 					/>
 				</span>
 			</span>
@@ -435,6 +548,7 @@ function sessionContextMenuAction(): string {
 	row.dataset.contextOpen = '';
 	$sessionContextPath = btn.dataset.sessionPath ?? '';
 	$_sessionContextTitle = btn.getAttribute('aria-label') ?? '';
+	$_sessionContextPinned = btn.hasAttribute('data-session-pinned');
 	$_sessionContextRunning = btn.hasAttribute('data-session-running');
 	$_sessionContextCurrent = btn.hasAttribute('aria-current');
 	if ($_sessionContextMenu.matches(':popover-open')) $_sessionContextMenu.hidePopover();
@@ -463,6 +577,7 @@ function renderSessionContextMenu(): string {
 				data-signals__ifmissing={JSON.stringify({
 					sessionContextPath: "",
 					_sessionContextTitle: "",
+					_sessionContextPinned: false,
 					_sessionContextRunning: false,
 					_sessionContextCurrent: false,
 				})}
@@ -472,6 +587,17 @@ function renderSessionContextMenu(): string {
 					type="button"
 					role="menuitem"
 					autofocus
+					data-text="$_sessionContextPinned ? 'Unpin' : 'Pin'"
+					data-on:click={`@post('${endpoints.sessionSidebarPin}', {
+						payload: { sessionPath: $sessionContextPath },
+						retry: 'never',
+					})`}
+				>
+					Pin
+				</button>
+				<button
+					type="button"
+					role="menuitem"
 					data-attr:disabled="$_sessionTransitionStatus === 'loading'"
 					data-on:click={`@post('${endpoints.sessionsFork}', {
 						payload: { sessionPath: $sessionContextPath },

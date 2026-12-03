@@ -19,7 +19,15 @@ export function resumeSessionAction(
 }
 
 export function sessionListClickAction(options: { closeDialog?: boolean } = {}): string {
-	return `const del = evt.target.closest('[data-delete-session-path]');
+	return `const pin = evt.target.closest('[data-pin-session-path]');
+	if (pin) {
+		@post('${endpoints.sessionSidebarPin}', {
+			payload: { sessionPath: pin.dataset.pinSessionPath },
+			retry: 'never',
+		});
+		return;
+	}
+	const del = evt.target.closest('[data-delete-session-path]');
 	if (del) {
 		$sessionDeletePath = del.dataset.deleteSessionPath;
 		$sessionDeleteTitle = del.dataset.deleteSessionTitle;

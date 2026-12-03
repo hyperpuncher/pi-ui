@@ -17,6 +17,7 @@ import { setCodeThemes } from "#src/pierre-theme.ts";
 import { ensureAppConfig } from "#src/server/app-config.ts";
 import { DatastarClientHub } from "#src/server/datastar-client-hub.ts";
 import { HtmlPageStore } from "#src/server/html-page-store.ts";
+import { readPinnedSessions } from "#src/server/pinned-sessions.ts";
 import type { RouteContext, RouteResources } from "#src/server/routes/context.ts";
 import { SessionImageStore } from "#src/server/session-image-store.ts";
 import { createStaticAssetServer } from "#src/server/static-assets.ts";
@@ -35,9 +36,10 @@ const updateCheckIntervalMs = 6 * 60 * 60 * 1000;
 export async function createApp() {
 	const fdReady = ensureTool("fd", ({ message }) => console.error(message));
 	const transferredFilesReady = TransferredFileStore.create();
-	const [staticAssets, appConfig] = await Promise.all([
+	const [staticAssets, appConfig, pinnedSessionPaths] = await Promise.all([
 		createStaticAssetServer(staticRoot),
 		ensureAppConfig(),
+		readPinnedSessions(),
 	]);
 	setActiveKeybinds(parseKeybindOverrides(appConfig.keybinds));
 	const codeTheme = validCodeThemes(appConfig.codeTheme) ?? defaultCodeThemes();
@@ -57,6 +59,7 @@ export async function createApp() {
 	store.toolOutputHidden = preferences.toolOutputHidden;
 	store.toolbarHidden = preferences.toolbarHidden;
 	store.sessionSidebar = preferences.sessionSidebar;
+	store.pinnedSessionPaths = pinnedSessionPaths;
 	let updateTimer: ReturnType<typeof setInterval> | undefined;
 	if (preferences.updateCheck && process.env.PI_UI_NO_UPDATE_CHECK !== "1") {
 		const checkUpdate = () =>

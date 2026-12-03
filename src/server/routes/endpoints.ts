@@ -23,6 +23,8 @@ export const endpoints = {
 	toolbar: "/toolbar",
 	sessionSidebar: "/session-sidebar",
 	sessionSidebarArchive: "/session-sidebar/archive",
+	sessionSidebarPin: "/session-sidebar/pin",
+	sessionSidebarPinReorder: "/session-sidebar/pin/reorder",
 	prompt: "/prompt",
 	slashSearch: "/prompt/slash/search",
 	promptFollowUp: "/prompt/follow-up",

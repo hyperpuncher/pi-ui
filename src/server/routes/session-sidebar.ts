@@ -1,6 +1,10 @@
-import { readActionSignals } from "#src/server/action-input.ts";
+import { readActionSignals, requiredString } from "#src/server/action-input.ts";
 import { updateAppConfig } from "#src/server/app-config.ts";
 import { datastarResponse } from "#src/server/datastar.ts";
+import {
+	reorderPinnedSessions,
+	writePinnedSessions,
+} from "#src/server/pinned-sessions.ts";
 import type { RouteMap } from "#src/server/route.ts";
 import type { RouteContext } from "#src/server/routes/context.ts";
 import { endpoints } from "#src/server/routes/endpoints.ts";
@@ -21,6 +25,15 @@ async function persistSessionSidebar(
 	});
 }
 
+export async function persistPinnedSessions(
+	context: RouteContext,
+	pinned: readonly string[],
+): Promise<void> {
+	const normalized = await writePinnedSessions(pinned);
+	context.store.pinnedSessionPaths = normalized;
+	context.store.sessionsRevision += 1;
+}
+
 export const sessionSidebarRoutes = {
 	[endpoints.sessionSidebar]: {
 		POST: async (request, context) => {
@@ -37,6 +50,36 @@ export const sessionSidebarRoutes = {
 				archive: !context.store.sessionSidebar.archive,
 			});
 			context.renderer.requestCommit();
+			return datastarResponse();
+		},
+	},
+	[endpoints.sessionSidebarPin]: {
+		POST: async (request, context) => {
+			const path = requiredString(
+				await readActionSignals(request),
+				"sessionPath",
+			).trim();
+			const current = context.store.pinnedSessionPaths;
+			const pinned = current.includes(path)
+				? current.filter((candidate) => candidate !== path)
+				: [path, ...current];
+			await persistPinnedSessions(context, pinned);
+			context.renderer.requestCommit();
+			return datastarResponse();
+		},
+	},
+	[endpoints.sessionSidebarPinReorder]: {
+		POST: async (request, context) => {
+			const signals = await readActionSignals(request);
+			const source = requiredString(signals, "sessionPath").trim();
+			const target = requiredString(signals, "targetSessionPath").trim();
+			const placement = signals.placement === "after" ? "after" : "before";
+			const current = context.store.pinnedSessionPaths;
+			const reordered = reorderPinnedSessions(current, source, target, placement);
+			if (!Bun.deepEquals(reordered, current)) {
+				await persistPinnedSessions(context, reordered);
+				context.renderer.requestCommit();
+			}
 			return datastarResponse();
 		},
 	},

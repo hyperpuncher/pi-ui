@@ -162,6 +162,11 @@
 	.session-row-actions > * {
 		grid-area: 1 / 1;
 	}
+	.session-row-buttons {
+		display: flex;
+		align-items: center;
+		gap: 0.125rem;
+	}
 	.session-row-actions .row-action {
 		transition: none;
 	}
@@ -328,6 +333,26 @@
 		position: relative;
 		list-style: none;
 		border-radius: var(--radius-md);
+	}
+	.session-sidebar-row[data-dragging] {
+		opacity: 0.45;
+	}
+	.session-sidebar-row[data-drop-position="before"]::before,
+	.session-sidebar-row[data-drop-position="after"]::after {
+		position: absolute;
+		inset-inline: 0.5rem;
+		z-index: 2;
+		height: 2px;
+		border-radius: 999px;
+		background: var(--action-primary);
+		pointer-events: none;
+		content: "";
+	}
+	.session-sidebar-row[data-drop-position="before"]::before {
+		top: -1px;
+	}
+	.session-sidebar-row[data-drop-position="after"]::after {
+		bottom: -1px;
 	}
 	.session-sidebar-row-button {
 		position: absolute;

@@ -157,3 +157,67 @@ test("session sidebar assigns shortcuts to only the first nine sessions", () => 
 	assertStringIncludes(html, ">9</kbd>");
 	assertFalse(html.includes("Digit10"));
 });
+
+test("session sidebar groups pinned sessions above recent and excludes them from archive", () => {
+	const now = new Date();
+	const today = new Date(now);
+	today.setHours(12, 0, 0, 0);
+	const earlier = new Date(now);
+	earlier.setDate(now.getDate() - 8);
+	earlier.setHours(12, 0, 0, 0);
+	const pinnedOld = {
+		path: "/sessions/pinned-old.jsonl",
+		cwd: "/workspace",
+		title: "Pinned old",
+		messageCount: 1,
+		modified: "Aug 1",
+		modifiedAt: earlier.toISOString(),
+	};
+	const archived = {
+		path: "/sessions/archived.jsonl",
+		cwd: "/workspace",
+		title: "Archived session",
+		messageCount: 1,
+		modified: "Aug 1",
+		modifiedAt: earlier.toISOString(),
+	};
+
+	const withRecent = renderSessionSidebar(
+		appRenderSnapshot({
+			sessions: [
+				pinnedOld,
+				{
+					path: "/sessions/today.jsonl",
+					cwd: "/workspace",
+					title: "Today session",
+					messageCount: 1,
+					modified: "12:00",
+					modifiedAt: today.toISOString(),
+				},
+				archived,
+			],
+			pinnedSessionPaths: [pinnedOld.path],
+			sessionCatalogLoading: false,
+		}),
+	);
+	assertStringIncludes(withRecent, ">Pinned</span>");
+	assertStringIncludes(withRecent, ">Recent</span>");
+	assertEquals(
+		withRecent.indexOf(">Pinned</span>") < withRecent.indexOf(">Recent</span>"),
+		true,
+	);
+	const archive = withRecent.match(/<details[^>]*>(.*?)<\/details>/s)?.[1] ?? "";
+	assertFalse(archive.includes("Pinned old"));
+	assertStringIncludes(archive, "Archived session");
+
+	const withoutRecent = renderSessionSidebar(
+		appRenderSnapshot({
+			sessions: [pinnedOld, archived],
+			pinnedSessionPaths: [pinnedOld.path],
+			sessionCatalogLoading: false,
+		}),
+	);
+	assertStringIncludes(withoutRecent, ">Pinned</span>");
+	assertStringIncludes(withoutRecent, ">Archive</span>");
+	assertFalse(withoutRecent.includes(">Recent</span>"));
+});

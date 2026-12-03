@@ -170,6 +170,7 @@ export type AppStateSnapshot = Readonly<{
 	models: readonly AppModel[];
 	modelsRevision: number;
 	sessions: readonly AppSessionSummary[];
+	pinnedSessionPaths: readonly string[];
 	sessionsHasMore: boolean;
 	sessionCatalogLoading: boolean;
 	slashCommands: readonly AppSlashCommand[];
@@ -284,6 +285,7 @@ export class AppStore {
 	toolOutputHidden = defaultAppPreferences.toolOutputHidden;
 	toolbarHidden = defaultAppPreferences.toolbarHidden;
 	sessionSidebar: SessionSidebarConfig = defaultAppPreferences.sessionSidebar;
+	pinnedSessionPaths: readonly string[] = [];
 	usage: AppUsage = { text: "$0.000 • 0 tokens", costText: "$0.000" };
 	workspacePath = defaultWorkspacePath();
 	projectRoot = this.workspacePath;
@@ -312,16 +314,28 @@ export class AppStore {
 		return this.orderedSessions.slice(0, this.sessionLimit);
 	}
 	private get orderedSessions(): AppSessionSummary[] {
+		const pinnedPaths = this.pinnedSessionPaths;
+		const pinnedSet = new Set(pinnedPaths);
+		const pinnedByPath = new Map<string, AppSessionSummary>();
 		const running: AppSessionSummary[] = [];
 		const completed: AppSessionSummary[] = [];
 		const idle: AppSessionSummary[] = [];
 		for (const session of this.sessionCatalog) {
+			if (pinnedSet.has(session.path)) {
+				pinnedByPath.set(session.path, session);
+				continue;
+			}
 			const status = sessionStatus(session, this);
 			if (status === "running") running.push(session);
 			else if (status === "completed") completed.push(session);
 			else idle.push(session);
 		}
-		return completed.concat(running, idle);
+		const pinned: AppSessionSummary[] = [];
+		for (const path of pinnedPaths) {
+			const session = pinnedByPath.get(path);
+			if (session) pinned.push(session);
+		}
+		return pinned.concat(completed, running, idle);
 	}
 	get sessionsHasMore(): boolean {
 		return (
