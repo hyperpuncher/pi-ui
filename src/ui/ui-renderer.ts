@@ -56,6 +56,15 @@ type ClientView = {
 	workspaceSearch: WorkspaceSearchView;
 };
 
+const cachedRegions = [
+	"sidebar",
+	"sessionPicker",
+	"slashPicker",
+	"workspaceDialog",
+	"workspaceReview",
+] as const;
+type CachedRegion = (typeof cachedRegions)[number];
+
 /** Renders current state, with a separate lane for transcript streaming. */
 export class UiRenderer implements AppStorePresentation {
 	readonly messages: MessageRenderService;
@@ -76,11 +85,7 @@ export class UiRenderer implements AppStorePresentation {
 	private readonly streamEpoch = crypto.randomUUID().slice(0, 8);
 	private revision = 0;
 	private sidebar = { html: "", layout: "" };
-	private sidebarKey = "";
-	private sessionPickerKey = "";
-	private slashPickerKey = "";
-	private workspaceDialogKey = "";
-	private workspaceReviewKey = "";
+	private readonly regionKeys = new Map<CachedRegion, string>();
 
 	constructor(
 		private readonly store: AppStore,
@@ -109,12 +114,10 @@ export class UiRenderer implements AppStorePresentation {
 	prepareInitialPage() {
 		this.frames.flush();
 		const snapshot = this.store;
-		this.sidebarKey = this.currentSidebarKey(snapshot);
+		for (const region of cachedRegions) {
+			this.regionKeys.set(region, this.regionKey(region, snapshot));
+		}
 		this.sidebar = sessionSidebarContent(snapshot);
-		this.sessionPickerKey = this.currentSessionPickerKey(snapshot, "");
-		this.slashPickerKey = this.currentSlashPickerKey(snapshot);
-		this.workspaceDialogKey = this.currentWorkspaceDialogKey(snapshot);
-		this.workspaceReviewKey = this.currentWorkspaceReviewKey(snapshot);
 		this.transcriptSessionKey = snapshot.promptSessionKey;
 		return {
 			transcript: this.messages.renderTranscript(snapshot),
@@ -153,7 +156,7 @@ export class UiRenderer implements AppStorePresentation {
 				() => {
 					if (canSkipInitialReplay) return { elements: "", signals: "{}" };
 					const snapshot = this.store;
-					this.sidebarKey = this.currentSidebarKey(snapshot);
+					this.regionKeys.set("sidebar", this.regionKey("sidebar", snapshot));
 					this.sidebar = sessionSidebarContent(snapshot);
 					this.transcriptSessionKey = snapshot.promptSessionKey;
 					const elements =
@@ -392,9 +395,7 @@ export class UiRenderer implements AppStorePresentation {
 	}
 	private patchSidebar(state: AppStateSnapshot): void {
 		// Most commits leave the sidebar as it was; skip rendering and morphing it.
-		const nextSidebarKey = this.currentSidebarKey(state);
-		if (nextSidebarKey === this.sidebarKey) return;
-		this.sidebarKey = nextSidebarKey;
+		if (!this.regionChanged("sidebar", this.regionKey("sidebar", state))) return;
 		const sidebar = sessionSidebarContent(state);
 		if (sidebar.html === this.sidebar.html) return;
 		this.hub.patchElement(sidebar.html, "#session-sidebar-content", {
@@ -403,50 +404,55 @@ export class UiRenderer implements AppStorePresentation {
 		});
 		this.sidebar = sidebar;
 	}
-	private currentSidebarKey(snapshot: AppStateSnapshot): string {
-		return [
-			this.store.sessionsRevision,
-			snapshot.currentSessionPath ?? "",
-			Boolean(snapshot.activityText),
-			snapshot.sessionSidebar.archive,
-			snapshot.sessionSidebar.archiveAfterDays,
-			new Date().toDateString(),
-		].join("\0");
+	private regionChanged(region: CachedRegion, key: string, force = false): boolean {
+		const changed = force || this.regionKeys.get(region) !== key;
+		this.regionKeys.set(region, key);
+		return changed;
 	}
-	private currentSessionPickerKey(snapshot: AppStateSnapshot, query: string): string {
-		return [
-			this.store.sessionsRevision,
-			snapshot.currentSessionPath ?? "",
-			Boolean(snapshot.activityText),
-			query,
-		].join("\0");
-	}
-	private currentSlashPickerKey(snapshot: AppStateSnapshot, view?: ClientView): string {
-		return JSON.stringify([
-			snapshot.slashCommands,
-			view?.slashSearch.query ?? "",
-			view?.slashSearch.argumentCompletions ?? [],
-		]);
-	}
-	private currentWorkspaceDialogKey(
+	private regionKey(
+		region: CachedRegion,
 		snapshot: AppStateSnapshot,
 		view?: ClientView,
 	): string {
-		return JSON.stringify([
-			snapshot.workspacePath,
-			snapshot.recentWorkspaces,
-			view?.workspaceSearch.query ?? "",
-			view?.workspaceSearch.results ?? [],
-		]);
-	}
-	private currentWorkspaceReviewKey(snapshot: AppStateSnapshot): string {
-		return JSON.stringify([
-			snapshot.workspacePath,
-			snapshot.workspaceFilesRevision,
-			snapshot.workspaceTreeRevision,
-			snapshot.workspaceReview.revision,
-			snapshot.workspaceReviewPreferences,
-		]);
+		switch (region) {
+			case "sidebar":
+				return [
+					this.store.sessionsRevision,
+					snapshot.currentSessionPath ?? "",
+					Boolean(snapshot.activityText),
+					snapshot.sessionSidebar.archive,
+					snapshot.sessionSidebar.archiveAfterDays,
+					new Date().toDateString(),
+				].join("\0");
+			case "sessionPicker":
+				return [
+					this.store.sessionsRevision,
+					snapshot.currentSessionPath ?? "",
+					Boolean(snapshot.activityText),
+					view?.sessionQuery ?? "",
+				].join("\0");
+			case "slashPicker":
+				return JSON.stringify([
+					snapshot.slashCommands,
+					view?.slashSearch.query ?? "",
+					view?.slashSearch.argumentCompletions ?? [],
+				]);
+			case "workspaceDialog":
+				return JSON.stringify([
+					snapshot.workspacePath,
+					snapshot.recentWorkspaces,
+					view?.workspaceSearch.query ?? "",
+					view?.workspaceSearch.results ?? [],
+				]);
+			case "workspaceReview":
+				return JSON.stringify([
+					snapshot.workspacePath,
+					snapshot.workspaceFilesRevision,
+					snapshot.workspaceTreeRevision,
+					snapshot.workspaceReview.revision,
+					snapshot.workspaceReviewPreferences,
+				]);
+		}
 	}
 	private renderView(
 		snapshot: AppStateSnapshot,
@@ -454,56 +460,48 @@ export class UiRenderer implements AppStorePresentation {
 		initial = false,
 	): string {
 		const query = view?.sessionQuery ?? "";
-		const pickerKey = this.currentSessionPickerKey(snapshot, query);
-		const pickerChanged = initial || pickerKey !== this.sessionPickerKey;
-		this.sessionPickerKey = pickerKey;
-		const reviewKey = this.currentWorkspaceReviewKey(snapshot);
-		const reviewChanged = initial || reviewKey !== this.workspaceReviewKey;
-		this.workspaceReviewKey = reviewKey;
-		const slashKey = this.currentSlashPickerKey(snapshot, view);
-		const slashChanged = initial || slashKey !== this.slashPickerKey;
-		this.slashPickerKey = slashKey;
-		const workspaceKey = this.currentWorkspaceDialogKey(snapshot, view);
-		const workspaceChanged = initial || workspaceKey !== this.workspaceDialogKey;
-		this.workspaceDialogKey = workspaceKey;
+		const renderRegion = (region: CachedRegion, render: () => string) =>
+			this.regionChanged(region, this.regionKey(region, snapshot, view), initial)
+				? render()
+				: "";
 		return (
 			this.renderAppElements(snapshot) +
 			this.renderPickerElements(snapshot) +
-			(slashChanged
-				? renderSlashPicker(
-						snapshot,
-						view?.slashSearch.query,
-						view?.slashSearch.argumentCompletions,
-					)
-				: "") +
-			(workspaceChanged
-				? renderWorkspaceDialogMenu(
-						snapshot,
-						view?.workspaceSearch.query,
-						view?.workspaceSearch.results,
-					)
-				: "") +
-			(pickerChanged
-				? renderSessionPickerContent(
-						query.trim()
-							? {
-									...snapshot,
-									sessions: this.store.searchSessions(query),
-									sessionsHasMore: false,
-								}
-							: snapshot,
-						query,
-					)
-				: "") +
-			(reviewChanged
-				? renderWorkspaceReviewData(
-						snapshot.workspacePath,
-						snapshot.workspaceFilesRevision,
-						snapshot.workspaceTreeRevision,
-						snapshot.workspaceReview,
-						snapshot.workspaceReviewPreferences,
-					)
-				: "")
+			renderRegion("slashPicker", () =>
+				renderSlashPicker(
+					snapshot,
+					view?.slashSearch.query,
+					view?.slashSearch.argumentCompletions,
+				),
+			) +
+			renderRegion("workspaceDialog", () =>
+				renderWorkspaceDialogMenu(
+					snapshot,
+					view?.workspaceSearch.query,
+					view?.workspaceSearch.results,
+				),
+			) +
+			renderRegion("sessionPicker", () =>
+				renderSessionPickerContent(
+					query.trim()
+						? {
+								...snapshot,
+								sessions: this.store.searchSessions(query),
+								sessionsHasMore: false,
+							}
+						: snapshot,
+					query,
+				),
+			) +
+			renderRegion("workspaceReview", () =>
+				renderWorkspaceReviewData(
+					snapshot.workspacePath,
+					snapshot.workspaceFilesRevision,
+					snapshot.workspaceTreeRevision,
+					snapshot.workspaceReview,
+					snapshot.workspaceReviewPreferences,
+				),
+			)
 		);
 	}
 	private effectSignalOverrides(effects: readonly UiCommitEffect[]): JsonObject {
