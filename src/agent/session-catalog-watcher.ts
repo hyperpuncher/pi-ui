@@ -1,4 +1,4 @@
-import { watch } from "node:fs";
+import { mkdirSync, watch } from "node:fs";
 import { join } from "node:path";
 
 export type SessionCatalogWatch = (
@@ -8,6 +8,7 @@ export type SessionCatalogWatch = (
 
 export const watchSessionCatalog: SessionCatalogWatch = (sessionDir, onChange) => {
 	try {
+		mkdirSync(sessionDir, { recursive: true });
 		const watcher = watch(sessionDir, { recursive: true }, (_event, fileName) => {
 			if (fileName) onChange(join(sessionDir, fileName.toString()));
 		});

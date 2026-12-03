@@ -959,7 +959,7 @@ test("RuntimeController shows prompts queued during compaction and sends them af
 	await Promise.resolve();
 
 	assertEquals(fake.promptInputs, [
-		{ text: "send after compaction", streamingBehavior: undefined },
+		{ text: "send after compaction", streamingBehavior: "steer" },
 	]);
 	assertEquals(state.queuedSteeringMessages, []);
 	assertEquals(state.queuedFollowUpMessages, []);

@@ -101,6 +101,17 @@ export async function generateAutoTitle(
 					sessionId: session.sessionManager.getSessionId(),
 				},
 			);
+			if (
+				response.usage &&
+				(response.usage.totalTokens > 0 || response.usage.cost.total > 0)
+			) {
+				session.sessionManager.appendUsage(
+					"auto_title",
+					response.provider,
+					response.model,
+					response.usage,
+				);
+			}
 			if (response.stopReason !== "stop") continue;
 			const title = sanitizeTitle(contentText(response.content, " "));
 			if (title && !/[?？]$/.test(title)) return title;

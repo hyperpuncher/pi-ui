@@ -30,6 +30,8 @@ test("OAuth login preserves account metadata and supplies a stable device ID", a
 	const modelRuntime = {
 		getProviders: () => providers,
 		getProvider: (id: string) => providers.find((provider) => provider.id === id),
+		getAvailableSnapshot: () => [],
+		refresh: async () => ({ aborted: false, errors: new Map() }),
 		login: async (
 			_providerId: string,
 			_type: string,
@@ -140,6 +142,8 @@ test("provider-owned API key login can request multiple fields and accept empty 
 	const modelRuntime = {
 		getProviders: () => [provider],
 		getProvider: () => provider,
+		getAvailableSnapshot: () => [],
+		refresh: async () => ({ aborted: false, errors: new Map() }),
 		login: async (
 			_providerId: string,
 			_type: string,
@@ -186,4 +190,87 @@ test("provider-owned API key login can request multiple fields and accept empty 
 	assertEquals(submitted, ["secret", ""]);
 	assertEquals(changed, 1);
 	assertEquals(state.authDialog?.phase, "result");
+	assertEquals(
+		state.authDialog?.status,
+		"Saved credentials for Custom Cloud. Select a model to begin.",
+	);
+});
+
+test("post-login refresh updates llama.cpp guidance and tolerates refresh errors", async () => {
+	const refreshedProviders: string[][] = [];
+	let available: Array<{ provider: string; id: string }> = [];
+	let refreshResult = { aborted: false, errors: new Map<string, Error>() };
+	let refreshGate = Promise.withResolvers<void>();
+	const provider = {
+		id: "llama.cpp",
+		name: "llama.cpp",
+		auth: { apiKey: { name: "llama.cpp server", login: async () => {} } },
+	};
+	const runtime = agentSessionRuntimeStub({
+		services: {
+			modelRuntime: {
+				getProviders: () => [provider],
+				getProvider: () => provider,
+				getAvailableSnapshot: () => available,
+				login: async () => {},
+				refresh: async (options: { providers?: string[] }) => {
+					refreshedProviders.push(options.providers ?? []);
+					await refreshGate.promise;
+					return refreshResult;
+				},
+			},
+			settingsManager: { getOrCreateDeviceId: () => "dev" },
+		},
+	});
+	const state = new AppStore();
+	let changed = 0;
+	const controller = new AuthController(
+		() => runtime,
+		state,
+		() => changed++,
+	);
+
+	assertEquals(controller.startLogin("llama.cpp", "api_key"), true);
+	await nextTurn();
+	assertEquals(state.authDialog?.phase, "api-key");
+	assertEquals(state.authDialog?.status, "Refreshing model catalog…");
+	assertEquals(refreshedProviders, [["llama.cpp"]]);
+
+	available = [{ provider: "llama.cpp", id: "gemma-4" }];
+	refreshGate.resolve();
+	await nextTurn();
+	assertEquals(changed, 1);
+	assertEquals(state.authDialog?.phase, "result");
+	assertEquals(
+		state.authDialog?.status,
+		"Saved credentials for llama.cpp. Select a model to begin.",
+	);
+
+	available = [];
+	refreshGate = Promise.withResolvers<void>();
+	assertEquals(controller.startLogin("llama.cpp", "api_key"), true);
+	await nextTurn();
+	refreshGate.resolve();
+	await nextTurn();
+	assertEquals(
+		state.authDialog?.status,
+		"Saved credentials for llama.cpp. No llama.cpp models are available. Use /llama to load a model, then select it.",
+	);
+
+	refreshResult = {
+		aborted: false,
+		errors: new Map([["llama.cpp", new Error("offline")]]),
+	};
+	refreshGate = Promise.withResolvers<void>();
+	assertEquals(controller.startLogin("llama.cpp", "api_key"), true);
+	await nextTurn();
+	refreshGate.resolve();
+	await nextTurn();
+	assertEquals(changed, 3);
+	assertEquals(state.authDialog?.phase, "result");
+	assertEquals(state.authDialog?.error, undefined);
+	assertEquals(
+		state.authDialog?.status,
+		"Saved credentials for llama.cpp. Model catalog refresh failed; using cached models.",
+	);
 });

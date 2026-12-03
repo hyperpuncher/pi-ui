@@ -46,9 +46,7 @@ export class PromptLifecycle {
 		runtime.session
 			.prompt(text, {
 				images: options.images,
-				streamingBehavior: runtime.session.isStreaming
-					? (options.streamingBehavior ?? "steer")
-					: undefined,
+				streamingBehavior: options.streamingBehavior ?? "steer",
 				preflightResult: () => resolveAccepted(true),
 			})
 			.catch((error: ErrorOptions["cause"]) => {

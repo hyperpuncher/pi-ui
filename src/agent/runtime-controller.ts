@@ -1,6 +1,6 @@
 import { existsSync, statSync } from "node:fs";
 import { realpath, stat, unlink } from "node:fs/promises";
-import { sep } from "node:path";
+import { resolve, sep } from "node:path";
 
 import {
 	type AgentSession,
@@ -54,7 +54,7 @@ import {
 	watchSessionCatalog,
 } from "#src/agent/session-catalog-watcher.ts";
 import { type PreparedSessionList, SessionCatalog } from "#src/agent/session-catalog.ts";
-import { resolveSessionDir, sessionDirOverride } from "#src/agent/session-dir.ts";
+import { sessionDirOverride } from "#src/agent/session-dir.ts";
 import {
 	clearSessionEventToolState,
 	cloneSessionEventToolState,
@@ -306,7 +306,8 @@ export class RuntimeController {
 			() => this.foregroundGeneration,
 		);
 		this.catalog = new SessionCatalog(state, {
-			sessionDir: resolveSessionDir(this.dependencies.getAgentDir()),
+			sessionDir:
+				sessionDir ?? resolve(this.dependencies.getAgentDir(), "sessions"),
 			backgroundStatuses: () => this.backgroundStatuses(),
 			watch: this.dependencies.watchSessionCatalog,
 		});
@@ -428,7 +429,7 @@ export class RuntimeController {
 				preparedWorkspaces.set(runtime.value.session, workspace.value);
 			return runtime.value;
 		};
-		const sessionDir = sessionDirOverride();
+		const sessionDir = sessionDirOverride(dependencies.getAgentDir());
 		const runtime = await dependencies.createRuntime(prepareRuntime, {
 			cwd,
 			agentDir: dependencies.getAgentDir(),
@@ -1624,6 +1625,7 @@ export class RuntimeController {
 		this.autoTitlesInFlight.add(path);
 		void generateAutoTitle(runtime, config)
 			.then((title) => {
+				if (runtime === this.runtime) this.usage.sync();
 				if (!title || runtime.session.sessionManager.getSessionName()) return;
 				runtime.session.setSessionName(title);
 				this.catalog.rename(path, title);

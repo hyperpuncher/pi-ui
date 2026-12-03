@@ -17,10 +17,20 @@ type TitleModelRuntime = {
 		model: { provider: string; id: string },
 		context: { systemPrompt: string; messages: Array<{ content: string }> },
 		options: SimpleStreamOptions,
-	): Promise<Pick<AssistantMessage, "stopReason" | "content">>;
+	): Promise<
+		Pick<AssistantMessage, "stopReason" | "content"> &
+			Partial<Pick<AssistantMessage, "provider" | "model" | "usage">>
+	>;
 };
 
-function titleRuntime(modelRuntime: TitleModelRuntime) {
+type RecordedUsage = {
+	kind: string;
+	provider: string;
+	model: string;
+	usage: AssistantMessage["usage"];
+};
+
+function titleRuntime(modelRuntime: TitleModelRuntime, recordedUsage?: RecordedUsage[]) {
 	return agentSessionRuntimeStub({
 		session: {
 			sessionManager: {
@@ -36,6 +46,14 @@ function titleRuntime(modelRuntime: TitleModelRuntime) {
 						},
 					},
 				],
+				appendUsage: (
+					kind: string,
+					provider: string,
+					model: string,
+					usage: AssistantMessage["usage"],
+				) => {
+					recordedUsage?.push({ kind, provider, model, usage });
+				},
 			},
 			agent: {
 				state: { messages: [{ role: "user", content: "Compacted context" }] },
@@ -60,32 +78,53 @@ test("auto-title config accepts a custom model and prompt", () => {
 	);
 });
 
-test("titles use the persisted first message and skip unavailable or invalid candidates", async () => {
+test("titles use the persisted first message, record usage, and skip unavailable or invalid candidates", async () => {
 	let calls = 0;
+	const recorded: RecordedUsage[] = [];
 	const model = { provider: "test", id: "valid" };
-	const runtime = titleRuntime({
-		// Unauthenticated models are absent from this snapshot.
-		getAvailableSnapshot: () => [model],
-		completeSimple: async (selected, context, options) => {
-			calls++;
-			assertEquals(selected, model);
-			assertStringIncludes(context.systemPrompt, "use lowercase");
-			assertStringIncludes(
-				context.messages[0]?.content ?? "",
-				"Add session title generation",
-			);
-			assertEquals(
-				context.messages[0]?.content.includes("Compacted context"),
-				false,
-			);
-			assertEquals(options.maxRetries, 0);
-			assertEquals(options.sessionId, "title-session");
-			return {
-				stopReason: "stop",
-				content: [{ type: "text", text: '"lowercase session titles"' }],
-			};
+	const usage: AssistantMessage["usage"] = {
+		input: 120,
+		output: 12,
+		cacheRead: 0,
+		cacheWrite: 0,
+		totalTokens: 132,
+		cost: {
+			input: 0.0001,
+			output: 0.0002,
+			cacheRead: 0,
+			cacheWrite: 0,
+			total: 0.0003,
 		},
-	});
+	};
+	const runtime = titleRuntime(
+		{
+			// Unauthenticated models are absent from this snapshot.
+			getAvailableSnapshot: () => [model],
+			completeSimple: async (selected, context, options) => {
+				calls++;
+				assertEquals(selected, model);
+				assertStringIncludes(context.systemPrompt, "use lowercase");
+				assertStringIncludes(
+					context.messages[0]?.content ?? "",
+					"Add session title generation",
+				);
+				assertEquals(
+					context.messages[0]?.content.includes("Compacted context"),
+					false,
+				);
+				assertEquals(options.maxRetries, 0);
+				assertEquals(options.sessionId, "title-session");
+				return {
+					provider: "test",
+					model: "valid",
+					stopReason: "stop",
+					content: [{ type: "text", text: '"lowercase session titles"' }],
+					usage,
+				};
+			},
+		},
+		recorded,
+	);
 	assertEquals(
 		await generateAutoTitle(runtime, {
 			...defaultAutoTitleConfig,
@@ -94,6 +133,9 @@ test("titles use the persisted first message and skip unavailable or invalid can
 		"lowercase session titles",
 	);
 	assertEquals(calls, 1);
+	assertEquals(recorded, [
+		{ kind: "auto_title", provider: "test", model: "valid", usage },
+	]);
 });
 
 test("generated titles are cleaned without losing content", () => {

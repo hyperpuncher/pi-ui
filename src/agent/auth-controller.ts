@@ -1,6 +1,7 @@
 import type { AuthEvent, AuthPrompt, AuthType } from "@earendil-works/pi-ai";
 import type { AgentSessionRuntime } from "@earendil-works/pi-coding-agent";
 
+import { LLAMA_PROVIDER_ID } from "#pi/extensions/llama/provider.js";
 import { openBrowser } from "#pi/utils/open-browser.js";
 import type { AppAuthDialog, AppAuthProvider, AppStore } from "#src/state/app-store.ts";
 import { errorMessage } from "#src/utils/errors.ts";
@@ -15,6 +16,7 @@ type AuthLoginRun = {
 };
 
 export class AuthController {
+	private disposed = false;
 	private loginRun: AuthLoginRun | undefined;
 	private loginSequence = 0;
 
@@ -186,6 +188,7 @@ export class AuthController {
 	}
 
 	dispose(): void {
+		this.disposed = true;
 		this.cancelLogin();
 	}
 
@@ -228,36 +231,63 @@ export class AuthController {
 		});
 
 		const { modelRuntime, settingsManager } = this.getRuntime().services;
-		void withAgentHttpProxy(modelRuntime, () =>
-			modelRuntime.login(
-				provider.id,
-				provider.authType,
-				{
-					signal: run.abortController.signal,
-					prompt: (prompt) => this.promptForInput(run, prompt),
-					notify: (event) => this.notifyAuthentication(run, event),
-				},
-				{ getDeviceId: () => settingsManager.getOrCreateDeviceId() },
-			),
-		)
-			.then(() => {
-				if (!this.isCurrentRun(run)) return;
-				this.loginRun = undefined;
-				this.completeAuthentication(
-					provider.authType === "oauth"
-						? `Logged in to ${provider.name}.`
-						: `Saved credentials for ${provider.name}.`,
-				);
-			})
-			.catch((error: ErrorOptions["cause"]) => {
-				if (!this.isCurrentRun(run)) return;
-				this.loginRun = undefined;
-				this.patchAuthenticationDialog({
-					phase: "result",
-					error: `Login failed: ${errorMessage(error)}`,
-					prompt: undefined,
-				});
+		void this.runProviderLogin(run, provider, modelRuntime, settingsManager);
+	}
+
+	private async runProviderLogin(
+		run: AuthLoginRun,
+		provider: AppAuthProvider,
+		modelRuntime: AgentSessionRuntime["services"]["modelRuntime"],
+		settingsManager: AgentSessionRuntime["services"]["settingsManager"],
+	): Promise<void> {
+		try {
+			await withAgentHttpProxy(modelRuntime, () =>
+				modelRuntime.login(
+					provider.id,
+					provider.authType,
+					{
+						signal: run.abortController.signal,
+						prompt: (prompt) => this.promptForInput(run, prompt),
+						notify: (event) => this.notifyAuthentication(run, event),
+					},
+					{ getDeviceId: () => settingsManager.getOrCreateDeviceId() },
+				),
+			);
+		} catch (error) {
+			if (!this.isCurrentRun(run)) return;
+			this.loginRun = undefined;
+			this.patchAuthenticationDialog({
+				phase: "result",
+				error: `Login failed: ${errorMessage(error)}`,
+				prompt: undefined,
 			});
+			return;
+		}
+		if (!this.isCurrentRun(run)) {
+			if (!this.disposed) this.onAuthChanged();
+			return;
+		}
+		this.patchAuthenticationDialog({
+			prompt: undefined,
+			url: undefined,
+			deviceCode: undefined,
+			instructions: undefined,
+			error: undefined,
+			status: "Refreshing model catalog…",
+		});
+		const refreshed = await refreshProviderCatalog(
+			modelRuntime,
+			provider.id,
+			AbortSignal.any([run.abortController.signal, AbortSignal.timeout(15_000)]),
+		);
+		if (!this.isCurrentRun(run)) {
+			if (!this.disposed) this.onAuthChanged();
+			return;
+		}
+		this.loginRun = undefined;
+		this.completeAuthentication(
+			loginCompletionStatus(provider, modelRuntime, refreshed),
+		);
 	}
 
 	private promptForInput(run: AuthLoginRun, prompt: AuthPrompt): Promise<string> {
@@ -341,8 +371,7 @@ export class AuthController {
 			providers: [],
 			providerId: dialog?.providerId,
 			providerName: dialog?.providerName,
-			status:
-				dialog?.mode === "logout" ? status : `${status} Select a model to begin.`,
+			status,
 			progress: [],
 		});
 	}
@@ -366,6 +395,44 @@ export class AuthController {
 		run.abortController.abort();
 		run.inputResolver?.(undefined);
 	}
+}
+
+async function refreshProviderCatalog(
+	modelRuntime: AgentSessionRuntime["services"]["modelRuntime"],
+	providerId: string,
+	signal: AbortSignal,
+): Promise<boolean> {
+	try {
+		const result = await withAgentHttpProxy(modelRuntime, () =>
+			modelRuntime.refresh({ providers: [providerId], signal }),
+		);
+		return !result.aborted && result.errors.size === 0;
+	} catch {
+		return false;
+	}
+}
+
+function loginCompletionStatus(
+	provider: AppAuthProvider,
+	modelRuntime: AgentSessionRuntime["services"]["modelRuntime"],
+	refreshed: boolean,
+): string {
+	const actionLabel =
+		provider.authType === "oauth"
+			? `Logged in to ${provider.name}.`
+			: `Saved credentials for ${provider.name}.`;
+	if (!refreshed) {
+		return `${actionLabel} Model catalog refresh failed; using cached models.`;
+	}
+	if (
+		provider.id === LLAMA_PROVIDER_ID &&
+		!modelRuntime
+			.getAvailableSnapshot()
+			.some((model) => model.provider === LLAMA_PROVIDER_ID)
+	) {
+		return `${actionLabel} No llama.cpp models are available. Use /llama to load a model, then select it.`;
+	}
+	return `${actionLabel} Select a model to begin.`;
 }
 
 function isAuthType(value: string): value is AuthType {
