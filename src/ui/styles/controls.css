@@ -341,6 +341,10 @@
 		opacity: 1;
 		pointer-events: auto;
 	}
+	.row-action:not(.row-action-danger):is(:hover, :focus-visible) {
+		background: oklch(from var(--text) l c h / 10%);
+		color: var(--text);
+	}
 	.row-action-danger:is(:hover, :focus-visible) {
 		background: oklch(from var(--status-danger) l c h / 20%);
 		color: var(--status-danger);
