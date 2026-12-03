@@ -4,10 +4,12 @@
 		accent-color: var(--action-primary);
 		scrollbar-color: var(--text-muted) transparent;
 
-		&:has(> head > meta[name="color-scheme"][content="dark"]) {
+		&:has(> head > meta[name="color-scheme"][content="dark"]),
+		&[data-color-scheme="dark"] {
 			color-scheme: dark;
 		}
-		&:has(> head > meta[name="color-scheme"][content="light"]) {
+		&:has(> head > meta[name="color-scheme"][content="light"]),
+		&[data-color-scheme="light"] {
 			color-scheme: light;
 		}
 

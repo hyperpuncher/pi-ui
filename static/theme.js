@@ -1,49 +1,69 @@
 window.piUiTheme = (() => {
+	const root = document.documentElement;
+	const colorSchemeMeta = document.querySelector('meta[name="color-scheme"]');
+	const themeColorMeta = document.querySelector('meta[name="theme-color"]');
+	const darkQuery = matchMedia("(prefers-color-scheme: dark)");
+	const reducedMotionQuery = matchMedia("(prefers-reduced-motion: reduce)");
+	let activeTransition = null;
+
 	function currentPreference() {
-		const scheme = document.querySelector('meta[name="color-scheme"]')?.content;
+		const scheme = colorSchemeMeta?.content;
 		return scheme === "light" || scheme === "dark" ? scheme : "system";
 	}
 
-	function currentMode() {
-		try {
-			const scheme = getComputedStyle(document.documentElement).colorScheme;
-			if (scheme === "dark" || scheme === "light") return scheme;
-		} catch {
-			// Fall through to the system preference below.
-		}
-		try {
-			return matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
-		} catch {
-			return "light";
-		}
+	function resolveMode(preference) {
+		if (preference === "dark" || preference === "light") return preference;
+		return darkQuery.matches ? "dark" : "light";
 	}
 
-	function apply() {
+	function currentMode() {
+		return root.dataset.colorScheme === "dark" ? "dark" : "light";
+	}
+
+	function commitMode(preference, mode) {
+		if (colorSchemeMeta) {
+			colorSchemeMeta.content = preference === "system" ? "light dark" : preference;
+		}
+		root.dataset.colorScheme = mode;
+		// Match --surface-canvas in tokens.css (light: --gray-1, dark: black).
+		if (themeColorMeta) {
+			themeColorMeta.content = mode === "dark" ? "black" : "oklch(95% 0 none)";
+		}
 		window.dispatchEvent(new Event("pi-ui-theme-mode-changed"));
+	}
+
+	function transitionTo(preference) {
+		const nextMode = resolveMode(preference);
+		if (currentMode() === nextMode || reducedMotionQuery.matches) {
+			commitMode(preference, nextMode);
+			return;
+		}
+		root.dataset.themeTransition = "";
+		const transition = document.startViewTransition(() => {
+			commitMode(preference, nextMode);
+		});
+		activeTransition = transition;
+		const cleanup = () => {
+			if (activeTransition === transition) {
+				activeTransition = null;
+				delete root.dataset.themeTransition;
+			}
+		};
+		transition.finished.then(cleanup, cleanup);
 	}
 
 	function setMode(preference) {
 		if (currentPreference() === preference) return;
-		const meta = document.querySelector('meta[name="color-scheme"]');
-		if (meta) meta.content = preference === "system" ? "light dark" : preference;
-		apply();
+		transitionTo(preference);
 	}
 
-	window.addEventListener("pi-ui-theme-mode-changed", () => {
-		// Match --surface-canvas in tokens.css (light: --gray-1, dark: black).
-		document.querySelector('meta[name="theme-color"]').content =
-			currentMode() === "dark" ? "black" : "oklch(95% 0 none)";
+	const initialPreference = currentPreference();
+	commitMode(initialPreference, resolveMode(initialPreference));
+	darkQuery.addEventListener("change", () => {
+		if (currentPreference() === "system") transitionTo("system");
 	});
 
-	try {
-		apply();
-		matchMedia("(prefers-color-scheme: dark)").addEventListener("change", apply);
-	} catch {
-		// Keep first paint working if media queries are unavailable.
-	}
-
 	return {
-		apply,
 		currentMode,
 		currentPreference,
 		setMode,

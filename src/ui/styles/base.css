@@ -106,6 +106,16 @@
 		border: 0;
 	}
 
+	:root[data-theme-transition]::view-transition-group(root) {
+		animation-duration: 200ms;
+		pointer-events: none;
+	}
+
+	:root[data-theme-transition]::view-transition-old(root),
+	:root[data-theme-transition]::view-transition-new(root) {
+		animation-timing-function: var(--ease-out);
+	}
+
 	@media (prefers-reduced-motion: reduce) {
 		*,
 		*::before,

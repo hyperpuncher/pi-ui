@@ -343,6 +343,9 @@
 		list-style: none;
 		border-radius: var(--radius-md);
 	}
+	:root[data-theme-transition] .session-sidebar-row {
+		view-transition-name: none;
+	}
 	.session-sidebar-row[data-dragging] {
 		opacity: 0.45;
 	}
