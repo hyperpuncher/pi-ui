@@ -77,19 +77,6 @@ function diffChangeCounts(diffText: string) {
 	return { additions, deletions };
 }
 
-function outputLineCount(text: string): number {
-	const trimmed = text.trimEnd();
-	if (!trimmed) return 0;
-	const firstBreak = trimmed.indexOf("\n");
-	const firstLine = firstBreak === -1 ? trimmed : trimmed.slice(0, firstBreak);
-	let lines = 1;
-	for (let pos = firstBreak; pos !== -1; pos = trimmed.indexOf("\n", pos + 1)) {
-		lines += 1;
-	}
-	const earlier = /^\.\.\. \((\d+) earlier lines\)$/.exec(firstLine);
-	return earlier ? Number(earlier[1]) + lines - 1 : lines;
-}
-
 function compactToolMeta(message: TranscriptMessage): string | undefined {
 	if (message.role !== "tool") return undefined;
 	const parts: string[] = [];
@@ -108,10 +95,6 @@ function compactToolMeta(message: TranscriptMessage): string | undefined {
 		message.attachments?.filter((attachment) => attachment.image).length ?? 0;
 	if (imageCount > 0) {
 		parts.push(`${imageCount} ${imageCount === 1 ? "image" : "images"}`);
-	}
-	if (message.format !== "diff" && message.text.trim()) {
-		const lines = outputLineCount(message.text);
-		if (lines > 1) parts.push(`${lines} lines`);
 	}
 	return parts.length ? parts.join(" · ") : undefined;
 }

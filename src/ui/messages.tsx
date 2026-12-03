@@ -1019,6 +1019,9 @@ function renderToolMessage(
 		parts,
 		snippets,
 	);
+	const compactMetaText = [message.compactMeta, message.meta]
+		.filter(Boolean)
+		.join(" · ");
 	const meta = (
 		<span class="tool-meta" aria-hidden={message.meta ? undefined : "true"} safe>
 			{message.meta ?? ""}
@@ -1064,12 +1067,11 @@ function renderToolMessage(
 							{stepPrefix}
 							{title}
 						</span>
-						{message.compactMeta && (
-							<span class="tool-compact-meta" safe>
-								{message.compactMeta}
+						{compactMetaText && (
+							<span class="tool-meta" safe>
+								{compactMetaText}
 							</span>
 						)}
-						{meta}
 						<span class="context-chevron">
 							<Icon name="chevron-right" />
 						</span>

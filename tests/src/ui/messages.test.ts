@@ -461,7 +461,7 @@ test("compact tool output shows summary badges, auto-expands errors, and toggles
 	renderer.toggleMessageExpand(errorMsg!.id);
 	const collapsedError = renderer.renderMessageElement(errorMsg!.id)!;
 	assertStringIncludes(collapsedError, "tool-compact-toggle");
-	assertStringIncludes(collapsedError, "2 lines");
+	assertStringExcludes(collapsedError, "command failed");
 });
 
 test("minimal mode summarizes thinking-only turns, skips hidden thought markdown, and expands turns", () => {

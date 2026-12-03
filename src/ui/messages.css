@@ -693,7 +693,6 @@
 	}
 	.tool-meta {
 		display: inline-flex;
-		min-width: 6ch;
 		height: 1.125rem;
 		flex-shrink: 0;
 		align-items: center;
@@ -718,14 +717,6 @@
 	}
 	:is(.tool-compact-toggle, .tool-collapse-button) :is(.tool-meta, .context-chevron) {
 		margin-inline-start: 0;
-	}
-	.tool-compact-meta {
-		flex-shrink: 0;
-		color: color-mix(in oklch, var(--text-muted) 80%, var(--surface-base));
-		font-size: var(--text-xs);
-		font-variant-numeric: tabular-nums;
-		font-weight: 400;
-		white-space: nowrap;
 	}
 	.tool-collapse-button {
 		display: inline-flex;
