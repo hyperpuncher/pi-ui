@@ -71,7 +71,8 @@ function toggleArchiveAction(): string {
 export const commandActions = {
 	"new-chat": newSessionAction(),
 	"new-temporary-chat": newSessionAction(true),
-	"resume-session": "document.getElementById('session-dialog').showModal()",
+	"resume-session":
+		"$_sessionDialog.dispatchEvent(new CommandEvent('command', { command: '--toggle' }))",
 	"previous-session": previousSessionAction(),
 	"session-tree": openTreeAction(),
 	"command-palette": "document.getElementById('command-input')?.focus()",

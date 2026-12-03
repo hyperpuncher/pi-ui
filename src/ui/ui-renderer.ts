@@ -29,11 +29,7 @@ import {
 	type MessageRenderServiceOptions,
 } from "#src/ui/message-render-service.ts";
 import { renderOlderMessagesTrigger } from "#src/ui/messages.tsx";
-import {
-	renderSessionPickerContent,
-	renderSlashPicker,
-	renderWorkspaceDialogMenu,
-} from "#src/ui/pickers.tsx";
+import { renderSlashPicker, renderWorkspaceDialogMenu } from "#src/ui/pickers.tsx";
 import { renderPromptAction } from "#src/ui/prompt-action.tsx";
 import { renderPromptQueue } from "#src/ui/prompt-box.tsx";
 import { renderModelPicker, renderThinkingPicker } from "#src/ui/prompt-pickers.tsx";
@@ -51,14 +47,12 @@ type SlashSearchView = {
 	argumentCompletions: readonly AutocompleteItem[];
 };
 type ClientView = {
-	sessionQuery: string;
 	slashSearch: SlashSearchView;
 	workspaceSearch: WorkspaceSearchView;
 };
 
 const cachedRegions = [
 	"sidebar",
-	"sessionPicker",
 	"slashPicker",
 	"workspaceDialog",
 	"workspaceReview",
@@ -69,7 +63,6 @@ type CachedRegion = (typeof cachedRegions)[number];
 export class UiRenderer implements AppStorePresentation {
 	readonly messages: MessageRenderService;
 	private readonly view: ClientView = {
-		sessionQuery: "",
 		slashSearch: { query: "", argumentCompletions: [] },
 		workspaceSearch: { query: "", results: [] },
 	};
@@ -131,20 +124,17 @@ export class UiRenderer implements AppStorePresentation {
 
 	createStream(
 		signal: AbortSignal,
-		query = "",
 		workspaceQuery = "",
 		slashQuery = "",
 		initialRevision?: string,
 	): Response {
 		this.frames.flush();
 		const view = this.view;
-		view.sessionQuery = query;
 		view.slashSearch = { query: slashQuery, argumentCompletions: [] };
 		view.workspaceSearch = { query: workspaceQuery, results: [] };
 		const canSkipInitialReplay =
 			initialRevision !== undefined &&
 			initialRevision === this.currentStreamRevision() &&
-			!query.trim() &&
 			!workspaceQuery.trim() &&
 			!slashQuery.trim();
 		const disconnect = () => {
@@ -176,12 +166,6 @@ export class UiRenderer implements AppStorePresentation {
 			throw error;
 		}
 	}
-	setSessionSearch(query: string): void {
-		if (this.view.sessionQuery === query) return;
-		this.view.sessionQuery = query;
-		this.requestCommit();
-	}
-
 	async setSlashSearch(
 		query: string,
 		resolveArguments?: (
@@ -424,13 +408,7 @@ export class UiRenderer implements AppStorePresentation {
 					snapshot.sessionSidebar.archiveAfterDays,
 					new Date().toDateString(),
 				].join("\0");
-			case "sessionPicker":
-				return [
-					this.store.sessionsRevision,
-					snapshot.currentSessionPath ?? "",
-					Boolean(snapshot.activityText),
-					view?.sessionQuery ?? "",
-				].join("\0");
+
 			case "slashPicker":
 				return JSON.stringify([
 					snapshot.slashCommands,
@@ -459,7 +437,6 @@ export class UiRenderer implements AppStorePresentation {
 		view?: ClientView,
 		initial = false,
 	): string {
-		const query = view?.sessionQuery ?? "";
 		const renderRegion = (region: CachedRegion, render: () => string) =>
 			this.regionChanged(region, this.regionKey(region, snapshot, view), initial)
 				? render()
@@ -479,18 +456,6 @@ export class UiRenderer implements AppStorePresentation {
 					snapshot,
 					view?.workspaceSearch.query,
 					view?.workspaceSearch.results,
-				),
-			) +
-			renderRegion("sessionPicker", () =>
-				renderSessionPickerContent(
-					query.trim()
-						? {
-								...snapshot,
-								sessions: this.store.searchSessions(query),
-								sessionsHasMore: false,
-							}
-						: snapshot,
-					query,
 				),
 			) +
 			renderRegion("workspaceReview", () =>

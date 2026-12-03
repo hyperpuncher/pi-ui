@@ -835,7 +835,7 @@ function openWorkspaceAction(
 	}`;
 }
 
-export function renderSessionPicker(state: AppStateSnapshot): string {
+export function renderSessionPicker(state?: AppStateSnapshot): string {
 	return syncHtml(
 		<>
 			<div
@@ -846,7 +846,11 @@ export function renderSessionPicker(state: AppStateSnapshot): string {
 				aria-orientation="vertical"
 				data-signals:background-session-path__ifmissing="''"
 			>
-				{renderSessionPickerContent(state)}
+				{state ? (
+					renderSessionPickerContent(state)
+				) : (
+					<div id="session-menu-content" class="session-menu-content" />
+				)}
 			</div>
 			<p class="command-empty" role="status">
 				No matching sessions.

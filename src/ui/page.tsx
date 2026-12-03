@@ -238,7 +238,7 @@ export function renderPage(
 						data-effect="window.piUi.workspaceReview.applyOpen($_workspaceReviewOpen)"
 						data-signals:_workspace-review-open__ifmissing="false"
 						data-init={`@get('${endpoints.stream}?${streamQuery}', {
-							filterSignals: { include: /^(sessionSearch|workspaceDraft|slashSearch)$/ },
+							filterSignals: { include: /^(workspaceDraft|slashSearch)$/ },
 							retry: 'always',
 							retryMaxCount: Infinity,
 							requestCancellation: 'cleanup',
@@ -378,7 +378,16 @@ export function renderPage(
 						id="session-dialog"
 						class="command-dialog command-wide"
 						aria-label="Resume session"
-						data-on:toggle={resetCommandDialogOnOpen}
+						data-ref:_session-dialog
+						data-on:command={`if (evt.command === '--toggle')
+							el.open
+								? el.close()
+								: @post('${endpoints.sessionsSearch}', {
+										payload: { sessionSearch: '', openDialog: true },
+										retry: 'never',
+									})`}
+						data-on:toggle={`${resetCommandDialogOnOpen}
+						if (evt.newState === 'closed') document.getElementById('session-menu-content')?.replaceChildren();`}
 						data-preserve-attr="open"
 						closedby="any"
 					>
@@ -409,7 +418,7 @@ export function renderPage(
 									data-autofocus-desktop=""
 								/>
 							</search>
-							{renderSessionPicker(state)}
+							{renderSessionPicker()}
 						</div>
 					</dialog>
 

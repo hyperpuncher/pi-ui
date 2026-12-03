@@ -25,13 +25,11 @@ export const streamRoutes = {
 			const signals = parameters.has("datastar")
 				? await readActionSignals(request)
 				: {};
-			const query = optionalString(signals, "sessionSearch") ?? "";
 			const workspaceQuery = optionalString(signals, "workspaceDraft") ?? "";
 			const slashQuery = optionalString(signals, "slashSearch") ?? "";
 			const initialRevision = parameters.get("rev") ?? undefined;
 			return context.renderer.createStream(
 				request.signal,
-				query,
 				workspaceQuery,
 				slashQuery,
 				initialRevision,

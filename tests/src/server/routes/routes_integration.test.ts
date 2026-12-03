@@ -255,7 +255,7 @@ test("older sessions expand backend-owned sidebar state", async () => {
 		new Request("http://localhost/sessions/more", { method: "POST" }),
 	);
 
-	assertEquals(response.status, 204);
+	assertEquals(response.status, 200);
 	assertEquals(context.store.sessions.length, 51);
 	assertEquals(context.store.sessionsHasMore, false);
 });

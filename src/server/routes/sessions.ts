@@ -7,17 +7,14 @@ import {
 	requiredString,
 	stringField,
 } from "#src/server/action-input.ts";
-import {
-	datastarResponse,
-	errorResponse,
-	signalsResponse,
-} from "#src/server/datastar.ts";
+import { datastarResponse, errorResponse } from "#src/server/datastar.ts";
 import { htmlPageDocument, htmlPageSecurityPolicy } from "#src/server/html-page-store.ts";
 import { RouteError, type RouteMap } from "#src/server/route.ts";
 import { requireHost, type RouteContext } from "#src/server/routes/context.ts";
 import { endpoints } from "#src/server/routes/endpoints.ts";
 import { persistPinnedSessions } from "#src/server/routes/session-sidebar.ts";
 import { clientScripts } from "#src/ui/client-scripts.ts";
+import { renderSessionPickerContent } from "#src/ui/pickers.tsx";
 import { BoundedCache } from "#src/ui/render-cache.ts";
 import { expandHomePath } from "#src/utils/workspace.ts";
 
@@ -33,14 +30,39 @@ export const sessionRoutes = {
 	[endpoints.sessionsSearch]: {
 		POST: async (request, context) => {
 			const signals = await readActionSignals(request);
-			context.renderer.setSessionSearch(stringField(signals, "sessionSearch"));
-			return datastarResponse();
+			const query = stringField(signals, "sessionSearch");
+			const trimmed = query.trim();
+			const elements = renderSessionPickerContent(
+				{
+					activityText: context.store.activityText,
+					currentSessionPath: context.store.currentSessionPath,
+					sessions: trimmed
+						? context.store.searchSessions(query)
+						: context.store.sessions,
+					sessionsHasMore: trimmed ? false : context.store.sessionsHasMore,
+				},
+				query,
+			);
+			return datastarResponse([
+				{ type: "elements", elements },
+				...(signals.openDialog === true
+					? [
+							{ type: "signals" as const, signals: { sessionSearch: "" } },
+							{
+								type: "script" as const,
+								script: clientScripts.showSessionDialog,
+							},
+						]
+					: []),
+			]);
 		},
 	},
 	[endpoints.sessionsMore]: {
 		POST: (_request, context) => {
 			context.store.loadMoreSessions();
-			return datastarResponse();
+			return datastarResponse([
+				{ type: "script", script: clientScripts.refreshOpenSessionPicker },
+			]);
 		},
 	},
 	[endpoints.sessionsPage]: {
@@ -118,7 +140,10 @@ export const sessionRoutes = {
 			if (!(await requireHost(context).abortBackgroundSession(path))) {
 				throw new RouteError(409, "Background session could not be aborted.");
 			}
-			return signalsResponse({ backgroundSessionPath: "" });
+			return datastarResponse([
+				{ type: "signals", signals: { backgroundSessionPath: "" } },
+				{ type: "script", script: clientScripts.refreshOpenSessionPicker },
+			]);
 		},
 	},
 	[endpoints.sessionsRename]: {
@@ -129,7 +154,13 @@ export const sessionRoutes = {
 			if (!(await requireHost(context).renameSession(path, title))) {
 				throw new RouteError(409, "Session could not be renamed.");
 			}
-			return signalsResponse({ sessionRenamePath: "", sessionRenameTitle: "" });
+			return datastarResponse([
+				{
+					type: "signals",
+					signals: { sessionRenamePath: "", sessionRenameTitle: "" },
+				},
+				{ type: "script", script: clientScripts.refreshOpenSessionPicker },
+			]);
 		},
 	},
 	[endpoints.sessionsDelete]: {
@@ -155,6 +186,7 @@ export const sessionRoutes = {
 					signals: { sessionDeletePath: "", sessionDeleteTitle: "" },
 				},
 				{ type: "script", script: clientScripts.focusSessionPicker },
+				{ type: "script", script: clientScripts.refreshOpenSessionPicker },
 			]);
 		},
 	},

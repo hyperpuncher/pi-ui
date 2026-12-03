@@ -2,6 +2,10 @@
 export const clientScripts = {
 	focusPrompt: "window.piUi.prompt.autofocus()",
 	focusSessionPicker: "document.getElementById('session-input')?.focus()",
+	showSessionDialog:
+		"{ document.getElementById('command-dialog')?.close(); const dialog = document.getElementById('session-dialog'); if (dialog && !dialog.open) dialog.showModal(); }",
+	refreshOpenSessionPicker:
+		"if (document.getElementById('session-dialog')?.open) document.getElementById('session-input')?.dispatchEvent(new Event('input'))",
 	closeWorktreePicker: "document.getElementById('worktree-dialog')?.close()",
 	workspaceReviewSubmitted:
 		"window.dispatchEvent(new CustomEvent('pi-ui-workspace-review-submitted'))",

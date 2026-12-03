@@ -472,8 +472,8 @@ test("app stream refreshes current and background session statuses", async () =>
 	const running = await readUntil(reader, (text) =>
 		text.includes("event: datastar-patch-signals"),
 	);
-	assertIncludes(running, 'id="session-menu-content"');
-	assertIncludes(running, 'aria-selected="true"');
+	assertIncludes(running, 'id="session-sidebar-content"');
+	assertIncludes(running, 'aria-current="true"');
 	assertIncludes(running, "First session");
 	assertIncludes(running, 'aria-label="Current session running"');
 	assertIncludes(running, "data: useViewTransition true");
@@ -498,12 +498,9 @@ test("app stream refreshes current and background session statuses", async () =>
 		text.includes("event: datastar-patch-signals"),
 	);
 	assertIncludes(completed, 'aria-label="Background session completed"');
-	assertIncludes(completed, 'id="session-menu-content"');
-	assertIncludes(completed, 'aria-selected="true"');
-	assertNotIncludes(
-		completed.slice(completed.lastIndexOf('id="session-menu-content"')),
-		'aria-label="Current session running"',
-	);
+	assertIncludes(completed, 'id="session-sidebar-content"');
+	assertIncludes(completed, 'aria-current="true"');
+	assertNotIncludes(completed, 'aria-label="Current session running"');
 });
 
 test("slash search is shared across connections and survives reconnect", async () => {
@@ -554,7 +551,7 @@ test("slash search is shared across connections and survives reconnect", async (
 	assertNotIncludes(update, 'id="slash-option-login"');
 	first.abort();
 	const restored = await readUntil(
-		responseReader(state.renderer.createStream(reconnect.signal, "", "", "review")),
+		responseReader(state.renderer.createStream(reconnect.signal, "", "review")),
 		(text) => text.includes("event: datastar-patch-signals"),
 	);
 	assertIncludes(restored, 'id="model-select-options"');
@@ -646,7 +643,7 @@ test("stream skips duplicate initial replay when revision matches and replays wh
 
 	const freshClient = connection();
 	const freshReader = responseReader(
-		state.renderer.createStream(freshClient.signal, "", "", "", initial.revision),
+		state.renderer.createStream(freshClient.signal, "", "", initial.revision),
 	);
 	state.setThinking("off", ["off", "high"]);
 	const nextPatch = await readUntil(freshReader, (text) =>
@@ -658,7 +655,7 @@ test("stream skips duplicate initial replay when revision matches and replays wh
 
 	const staleClient = connection();
 	const staleReader = responseReader(
-		state.renderer.createStream(staleClient.signal, "", "", "", initial.revision),
+		state.renderer.createStream(staleClient.signal, "", "", initial.revision),
 	);
 	const replay = await readUntil(staleReader, (text) =>
 		text.includes("event: datastar-patch-signals"),

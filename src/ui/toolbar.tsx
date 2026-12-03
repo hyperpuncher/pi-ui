@@ -17,9 +17,11 @@ import { syncHtml } from "#src/ui/sync-html.ts";
 type ToolbarAction =
 	"commands" | "review" | "new-chat" | "new-temporary-chat" | "sessions";
 
-const toolbarDialogTargets: Partial<Record<ToolbarAction, string>> = {
-	commands: "command-dialog",
-	sessions: "session-dialog",
+const toolbarDialogTargets: Partial<
+	Record<ToolbarAction, { id: string; command: string }>
+> = {
+	commands: { id: "command-dialog", command: "show-modal" },
+	sessions: { id: "session-dialog", command: "--toggle" },
 };
 
 type ToolbarItem = {
@@ -121,8 +123,9 @@ function ToolbarButton(props: {
 			class="btn toolbar-button"
 			data-variant={props.variant ?? "ghost"}
 			data-pi-ui-action={props.action}
-			commandfor={toolbarDialogTargets[props.action]}
-			command={toolbarDialogTargets[props.action] ? "show-modal" : undefined}
+			commandfor={toolbarDialogTargets[props.action]?.id}
+			command={toolbarDialogTargets[props.action]?.command}
+			aria-haspopup={toolbarDialogTargets[props.action] && "dialog"}
 			aria-pressed={props.pressed ? "true" : undefined}
 			data-attr:aria-pressed={
 				props.action === "review"
@@ -148,7 +151,10 @@ function ToolbarButton(props: {
 			data-on:click={toolbarClickAction(props.action)}
 			data-on:keydown__window={keybindAction(
 				props.keybind,
-				toolbarClickAction(props.action) ?? toggleDialogAction(),
+				toolbarClickAction(props.action) ??
+					(toolbarDialogTargets[props.action]?.command === "--toggle"
+						? "el.click()"
+						: toggleDialogAction()),
 			)}
 			data-tooltip={props.label}
 			data-tooltip-delay
