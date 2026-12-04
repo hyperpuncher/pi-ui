@@ -63,6 +63,18 @@ export function uniqueStrings(values: readonly string[]): string[] {
 	return [...unique];
 }
 
+export function formatElapsedSeconds(milliseconds: number, round = false): string {
+	if (milliseconds < 1000) return "";
+	const totalSeconds = Math.max(
+		1,
+		round ? Math.round(milliseconds / 1000) : Math.floor(milliseconds / 1000),
+	);
+	if (totalSeconds < 60) return `${totalSeconds}s`;
+	const minutes = Math.floor(totalSeconds / 60);
+	const seconds = totalSeconds % 60;
+	return seconds === 0 ? `${minutes}m` : `${minutes}m ${seconds}s`;
+}
+
 export function formatTokens(count: number): string {
 	if (count < 1_000) return count.toString();
 	if (count < 10_000) return `${(count / 1_000).toFixed(1)}k`;

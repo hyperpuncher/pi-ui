@@ -33,6 +33,7 @@ export type SessionEventStateSink = {
 	): string;
 	updateMessage(id: string, patch: Partial<Omit<TranscriptMessage, "id">>): void;
 	syncStreamingText(role: "thought" | "assistant", text: string): void;
+	finishThought?(): void;
 	finishAssistant(): void;
 	showRecentMessages(): void;
 	setActivityText(activityText: string | undefined): void;
@@ -288,6 +289,9 @@ export function reduceSessionEvent(
 						block === "thinking" ? "thought" : "assistant",
 						text,
 					);
+				}
+				if (assistantEvent.type === "thinking_end") {
+					state.finishThought?.();
 				}
 			}
 			break;

@@ -390,6 +390,9 @@ export class AppStore {
 		this.presentation?.messageUpdated(id);
 	}
 	syncStreamingText(role: "thought" | "assistant", text: string): void {
+		if (role === "assistant" && this.transcript.activeThoughtMessageId) {
+			this.finishThought();
+		}
 		const existingId =
 			role === "thought"
 				? this.transcript.activeThoughtMessageId
@@ -400,6 +403,10 @@ export class AppStore {
 		const id = this.transcript.syncStreamingText(role, text);
 		if (!existingId) this.presentation?.messageAppended();
 		else if (previousText !== text) this.presentation?.streamingMessageChanged(id);
+	}
+	finishThought(): void {
+		const thoughtId = this.transcript.finishThought();
+		if (thoughtId !== undefined) this.presentation?.assistantFinished({ thoughtId });
 	}
 	finishAssistant(): void {
 		const ids = this.transcript.finishAssistant();

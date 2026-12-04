@@ -1,5 +1,7 @@
 import type { NestedToolCalls } from "@earendil-works/pi-ai";
 
+import { formatElapsedSeconds } from "#src/utils/format.ts";
+
 export type TranscriptMessageRole =
 	| "user"
 	| "assistant"
@@ -201,6 +203,22 @@ export class TranscriptState {
 		if (!message) return this.appendMessage(role, text);
 		message.text = text;
 		return message.id;
+	}
+
+	finishThought(): string | undefined {
+		const thoughtId = this.activeThoughtId;
+		this.activeThoughtId = undefined;
+		if (thoughtId) {
+			const message = this.getMessage(thoughtId);
+			if (message && !message.meta) {
+				const duration = formatElapsedSeconds(
+					Date.now() - message.timestamp.getTime(),
+					true,
+				);
+				if (duration) message.meta = duration;
+			}
+		}
+		return thoughtId;
 	}
 
 	finishAssistant(): FinishedAssistantIds {

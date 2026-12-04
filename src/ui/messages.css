@@ -2,7 +2,7 @@
 	:root {
 		--message-gap: 2rem;
 		--message-user-gap: 0.5rem;
-		--message-tool-gap: 1.25rem;
+		--message-tool-gap: 0.5rem;
 		--message-tool-narrative-gap: 1rem;
 		--messages-max-width: 50rem;
 		--timeline-rail-x: 0.625rem;
@@ -186,7 +186,7 @@
 	}
 
 	.tool-pre-output {
-		padding: 0.75rem;
+		padding: 0.25rem 0.625rem;
 	}
 	.tool-pre,
 	.tool-pending-output {
@@ -199,8 +199,8 @@
 		max-height: 20rem;
 		overflow: auto;
 		border-radius: var(--radius-md);
-		font-size: var(--text-base);
-		line-height: round(1.625em, 2px);
+		font-size: var(--text-sm);
+		line-height: 1.375rem;
 	}
 	.tool-pending-output {
 		padding-inline: 0.5rem 0.75rem;
@@ -233,17 +233,37 @@
 		margin-block-start: 0.75rem;
 	}
 	.tool-plain-output {
-		/* Bottom-align the single text block without measuring each DOM update.
-		   Use content-box so max-height matches five lines regardless of border snapping. */
-		box-sizing: content-box;
-		display: flex;
-		max-height: 5lh;
-		flex-direction: column-reverse;
+		max-height: 16rem;
 		overflow: auto;
+		padding-block: 0.125rem;
 		line-height: 1.375rem;
 	}
-	.tool-plain-output > pre {
+	[data-tool-running] .tool-plain-output {
+		/* Tail-follow while a tool is actively streaming output. */
+		box-sizing: content-box;
+		display: flex;
+		max-height: 6lh;
+		flex-direction: column-reverse;
+	}
+	[data-tool-running] .tool-plain-output > pre {
 		flex: none;
+	}
+	.tool-input-surface {
+		max-height: 16rem;
+		overflow: auto;
+		padding: 0.25rem 0.625rem;
+	}
+	.tool-input-code {
+		color: var(--text);
+		font-family: var(--font-mono);
+		font-size: var(--text-sm);
+		line-height: 1.375rem;
+	}
+	.tool-input-code :is(.tool-title-javascript, .tool-title-yaml) {
+		margin-block: 0;
+	}
+	.tool-body > * + * {
+		margin-top: 0.5rem;
 	}
 
 	.tool-command-title {
@@ -264,12 +284,16 @@
 	.tool-title-gap {
 		margin-inline-end: 0.5rem;
 	}
+	.tool-title-gap:last-child {
+		margin-inline-end: 0;
+	}
 	.tool-title-mono {
 		font-family: var(--font-mono);
 	}
 	.tool-title-bash,
 	.tool-title-javascript,
 	.tool-title-yaml {
+		font-weight: 400;
 		overflow-wrap: anywhere;
 		tab-size: 4;
 		white-space: pre-wrap;
@@ -281,22 +305,9 @@
 		text-indent: -2ch;
 		vertical-align: top;
 	}
-	.tool-code-toggle {
-		display: inline-flex;
-		align-items: center;
-		padding: 0;
-		border: 0;
-		margin-top: 0.25rem;
-		background: transparent;
-		color: var(--text-muted);
-		font: var(--text-xs)/1.125rem var(--font-mono);
-		cursor: pointer;
-	}
-	.tool-code-toggle:hover {
-		color: var(--text);
-	}
 	.tool-title-accent {
-		color: var(--action-primary);
+		color: color-mix(in oklch, var(--text) 84%, var(--text-muted));
+		font-weight: 400;
 	}
 	.tool-title-muted,
 	.tool-meta {
@@ -550,22 +561,45 @@
 	.thought-details {
 		font-style: normal;
 	}
+	.thought-summary {
+		padding: 0.125rem 0.25rem;
+		margin: -0.125rem -0.25rem;
+		border-radius: var(--radius-sm);
+		transition: background 110ms ease;
+	}
+	.thought-summary:hover {
+		background: color-mix(in oklch, var(--text) 5%, transparent);
+	}
+	.thought-summary:hover .context-chevron {
+		color: var(--text);
+	}
 	.thought-summary-title {
-		display: flex;
+		display: inline-flex;
 		min-width: 0;
+		flex: 0 1 auto;
 		align-items: baseline;
+		gap: 0.5rem;
 		overflow: hidden;
+	}
+	.thought-summary-label {
+		flex-shrink: 0;
 		color: var(--text-muted);
+		font-weight: 500;
 	}
 	.thought-preview {
 		min-width: 0;
 		overflow: hidden;
-		opacity: 0.75;
+		color: color-mix(in oklch, var(--text-muted) 85%, var(--surface-base));
+		font-family: var(--font-sans);
+		font-style: italic;
+		font-weight: 400;
 		text-overflow: ellipsis;
 		white-space: nowrap;
 	}
 	.thought-details-content {
 		margin-block-start: 0.5rem;
+		border-inline-start: 2px solid var(--border);
+		padding-inline-start: 0.75rem;
 		font-style: italic;
 	}
 	.minimal-activity {
@@ -579,15 +613,22 @@
 	}
 	button.minimal-activity {
 		cursor: pointer;
+		border-radius: var(--radius-sm);
+		transition: background 110ms ease;
 	}
-	:is(button.minimal-activity, .tool-compact-toggle, .tool-collapse-button):hover
+	button.minimal-activity:hover {
+		background: color-mix(in oklch, var(--text) 5%, transparent);
+	}
+	:is(button.minimal-activity, .tool-row-toggle):hover
 		:is(.minimal-activity-label, .context-chevron),
-	.tool-compact-toggle:hover {
+	.tool-row-toggle:hover {
 		color: var(--text);
 	}
+	.tool-row-toggle:hover {
+		background: color-mix(in oklch, var(--text) 5%, transparent);
+	}
 	button.minimal-activity:focus-visible,
-	.tool-compact-toggle:focus-visible,
-	.tool-collapse-button:focus-visible {
+	.tool-row-toggle:focus-visible {
 		border-radius: var(--radius-sm);
 		outline: 2px solid var(--focus-ring);
 		outline-offset: 2px;
@@ -651,11 +692,31 @@
 		rotate: 180deg;
 		transition: rotate 150ms var(--ease-out);
 	}
+	.tool-row-chevron {
+		margin-inline-start: 0;
+		transition: opacity 120ms var(--ease-out);
+	}
+	@media (hover: hover) {
+		:is(.tool-row-toggle, button.minimal-activity)[aria-expanded="false"]
+			.tool-row-chevron,
+		.context-details:not([open]) > .context-summary .tool-row-chevron {
+			opacity: 0;
+		}
+		:is(.tool-row-toggle, button.minimal-activity, .context-summary):is(
+				:hover,
+				:focus-visible
+			)
+			.tool-row-chevron {
+			opacity: 1;
+		}
+	}
 	.context-details[open] .context-chevron > svg,
-	[aria-expanded="true"] > .context-chevron > svg {
+	[aria-expanded="true"] .context-chevron > svg {
 		rotate: 90deg;
 	}
 	.context-output {
+		max-height: 24rem;
+		overflow: auto;
 		padding: 0.75rem;
 		color: var(--text-muted);
 		font-size: var(--text-base);
@@ -678,9 +739,9 @@
 		margin: 0 0 0 1ch;
 	}
 	.nested-tool-calls {
-		--message-tool-gap: 0.5rem;
+		--message-tool-gap: 0.375rem;
 
-		margin-block: 0.5rem;
+		margin-block: 0.375rem 0;
 	}
 	.nested-tool-calls > .message-tool + .message-tool {
 		margin-block-start: var(--message-tool-gap);
@@ -697,39 +758,58 @@
 		flex-shrink: 0;
 		align-items: center;
 		justify-content: flex-end;
+		gap: 0.375rem;
 		margin-inline-start: auto;
 		font-size: var(--text-xs);
 		font-variant-numeric: tabular-nums;
+		font-weight: 400;
 	}
-	.tool-title-compact {
+	.tool-meta-add {
+		color: var(--status-success);
+	}
+	.tool-meta-del,
+	.tool-meta-error {
+		color: var(--status-error);
+	}
+	.tool-elapsed:empty {
+		display: none;
+	}
+	.tool-row-header {
 		display: flex;
-		width: 100%;
+		width: calc(100% + 0.5rem);
 		min-width: 0;
-		align-items: center;
-		overflow: hidden;
+		min-height: 1.125rem;
+		align-items: flex-start;
 		gap: 0.5rem;
-		color: var(--text-muted);
+		padding: 0.125rem 0.25rem;
+		margin: -0.125rem -0.25rem;
+		border-radius: var(--radius-sm);
+		color: var(--text);
 		font: 500 var(--text-base)/1.125rem var(--font-mono);
 		text-align: start;
+		transition:
+			background 110ms ease,
+			color 110ms ease;
 	}
-	.tool-compact-toggle {
+	.tool-row-toggle {
 		cursor: pointer;
 	}
-	:is(.tool-compact-toggle, .tool-collapse-button) :is(.tool-meta, .context-chevron) {
-		margin-inline-start: 0;
-	}
-	.tool-collapse-button {
+	.tool-row-main {
 		display: inline-flex;
-		height: 1.125rem;
-		flex-shrink: 0;
-		align-items: center;
-		cursor: pointer;
-		color: var(--text-muted);
+		min-width: 0;
+		flex: 0 1 auto;
+		align-items: flex-start;
+		gap: 0.25rem;
+	}
+	.tool-row-content {
+		min-width: 0;
+		flex: 0 1 auto;
+		overflow-wrap: anywhere;
 	}
 	.tool-title-compact-content {
 		display: block;
 		min-width: 0;
-		flex: 1;
+		flex: 0 1 auto;
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
@@ -792,13 +872,18 @@
 	}
 
 	.tool-timeline-item {
+		--timeline-dot-y: 0.5625rem;
+
 		position: relative;
 		padding-left: 1.75rem;
+	}
+	.message-thought.tool-timeline-item:not(.message-context) {
+		--timeline-dot-y: 0.75rem;
 	}
 
 	.tool-state-dot {
 		position: absolute;
-		top: 0.5625rem;
+		top: var(--timeline-dot-y);
 		left: var(--timeline-rail-x);
 		z-index: 1;
 		translate: -50% -50%;
@@ -811,8 +896,13 @@
 		stroke-width: 7;
 	}
 
-	:is(#message-list, .nested-tool-calls) > .message-tool:has(+ .message-tool)::after,
-	:is(#message-list, .nested-tool-calls) > .message-tool + .message-tool::before {
+	:is(#message-list, .nested-tool-calls)
+		> :is(.message-tool, .message-thought):has(
+			+ :is(.message-tool, .message-thought)
+		)::after,
+	:is(#message-list, .nested-tool-calls)
+		> :is(.message-tool, .message-thought)
+		+ :is(.message-tool, .message-thought)::before {
 		position: absolute;
 		left: var(--timeline-rail-x);
 		width: 2px;
@@ -821,14 +911,19 @@
 		translate: -50% 0;
 	}
 
-	:is(#message-list, .nested-tool-calls) > .message-tool:has(+ .message-tool)::after {
-		top: 0.5625rem;
+	:is(#message-list, .nested-tool-calls)
+		> :is(.message-tool, .message-thought):has(
+			+ :is(.message-tool, .message-thought)
+		)::after {
+		top: var(--timeline-dot-y);
 		bottom: 0;
 	}
 
-	:is(#message-list, .nested-tool-calls) > .message-tool + .message-tool::before {
+	:is(#message-list, .nested-tool-calls)
+		> :is(.message-tool, .message-thought)
+		+ :is(.message-tool, .message-thought)::before {
 		top: calc(-1 * var(--message-tool-gap));
-		height: calc(var(--message-tool-gap) + 0.5625rem);
+		height: calc(var(--message-tool-gap) + var(--timeline-dot-y));
 	}
 
 	#messages[data-compact-tools] {
@@ -845,6 +940,9 @@
 		border-radius: var(--radius-md);
 		background: var(--surface-code);
 	}
+	.tool-output-surface[data-error] {
+		border-color: color-mix(in oklch, var(--status-error) 35%, var(--border));
+	}
 
 	#message-list > .message {
 		contain: style;
@@ -860,13 +958,15 @@
 		margin-bottom: var(--message-user-gap);
 	}
 
-	#message-list > .message-tool:has(+ .message-tool) {
+	#message-list
+		> :is(.message-tool, .message-thought):has(
+			+ :is(.message-tool, .message-thought)
+		) {
 		margin-bottom: var(--message-tool-gap);
 	}
 
-	#message-list > .message-tool:has(+ .message-narrative),
-	#message-list > .message-narrative:has(+ .message-tool),
-	#message-list > .message-thought:has(+ .message-assistant) {
+	#message-list > .tool-timeline-item:has(+ .message-assistant),
+	#message-list > .message-assistant:has(+ .tool-timeline-item) {
 		margin-bottom: var(--message-tool-narrative-gap);
 	}
 
@@ -881,8 +981,12 @@
 		display: flex;
 	}
 
-	[data-minimal-mode] #message-list > .message-tool:not(.minimal-turn-expanded)::before,
-	[data-minimal-mode] #message-list > .message-tool:not(.minimal-turn-expanded)::after {
+	[data-minimal-mode]
+		#message-list
+		> .tool-timeline-item:not(.minimal-turn-expanded)::before,
+	[data-minimal-mode]
+		#message-list
+		> .tool-timeline-item:not(.minimal-turn-expanded)::after {
 		display: none;
 	}
 
@@ -894,11 +998,11 @@
 		margin-top: calc(var(--message-gap) - var(--message-tool-narrative-gap));
 	}
 
-	/* Keep the latest tool spinning until the assistant reply arrives. */
+	/* Keep the latest non-error tool spinning until the assistant reply arrives. */
 	[data-minimal-mode][data-agent-active]
 		#message-list
 		> .message-tool:not(:has(~ :is(.message-assistant, .message-user)))
-		.status-icon {
+		.status-icon:not([data-state="error"]) {
 		--status-tone: var(--text-muted);
 		--status-arc: 28 100;
 		--status-spin: status-spin;

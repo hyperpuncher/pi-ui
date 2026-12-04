@@ -15,7 +15,6 @@ import {
 } from "#src/agent/provider-error-message.ts";
 import type { ToolArguments } from "#src/agent/session-event-reducer.ts";
 import {
-	compactToolOutput,
 	formatToolResult,
 	toolEndMeta,
 	toolNestedCalls,
@@ -156,7 +155,7 @@ export class TranscriptProjector {
 			case "toolResult":
 				return [toolResultToAppMessage(message, timestamp)];
 			case "bashExecution": {
-				const output = compactToolOutput(message.output);
+				const output = message.output.trimEnd();
 				const text = message.truncated
 					? `${output ? `${output}\n\n` : ""}[${bashTruncationNote(message)}]`
 					: output;
@@ -166,7 +165,7 @@ export class TranscriptProjector {
 						text,
 						timestamp,
 						title: `$ ${message.command}`,
-						titleParts: [{ text: `$ ${message.command}` }],
+						titleParts: toolTitleParts("bash", { command: message.command }),
 						meta:
 							message.exitCode === undefined
 								? "cancelled"

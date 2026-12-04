@@ -13,7 +13,8 @@ import {
 } from "#src/ui/markdown.tsx";
 import { renderMessage, renderMessages } from "#src/ui/messages.tsx";
 import { BoundedCache, deleteStringKeysWithPrefix } from "#src/ui/render-cache.ts";
-import type { AppMessage } from "#src/ui/render-state.ts";
+import { type AppMessage, isSignalTool } from "#src/ui/render-state.ts";
+import { formatElapsedSeconds } from "#src/utils/format.ts";
 import { probeImageDimensions } from "#src/utils/image-dimensions.ts";
 
 export type MessageRenderServiceOptions = {
@@ -52,11 +53,7 @@ function renderToolOutput(message: TranscriptMessage): string | undefined {
 }
 
 function formatActivityDuration(milliseconds: number): string {
-	const totalSeconds = Math.max(1, Math.round(milliseconds / 1000));
-	if (totalSeconds < 60) return `${totalSeconds}s`;
-	const minutes = Math.floor(totalSeconds / 60);
-	const seconds = totalSeconds % 60;
-	return seconds === 0 ? `${minutes}m` : `${minutes}m ${seconds}s`;
+	return formatElapsedSeconds(Math.max(1000, milliseconds), true);
 }
 
 function isActivityRole(role: TranscriptMessage["role"]): boolean {
@@ -77,6 +74,20 @@ function diffChangeCounts(diffText: string) {
 	return { additions, deletions };
 }
 
+function outputLineCount(text: string): number {
+	const trimmed = text.trimEnd();
+	if (!trimmed) return 0;
+	let count = 1;
+	for (
+		let index = trimmed.indexOf("\n");
+		index >= 0;
+		index = trimmed.indexOf("\n", index + 1)
+	) {
+		count += 1;
+	}
+	return count;
+}
+
 function compactToolMeta(message: TranscriptMessage): string | undefined {
 	if (message.role !== "tool") return undefined;
 	const parts: string[] = [];
@@ -87,14 +98,30 @@ function compactToolMeta(message: TranscriptMessage): string | undefined {
 		if (deletions > 0) diffParts.push(`-${deletions}`);
 		if (diffParts.length) parts.push(diffParts.join(" "));
 	}
-	const nestedCount = message.nestedCalls?.calls.length ?? 0;
+	const nestedCalls = message.nestedCalls?.calls ?? [];
+	const nestedCount = nestedCalls.length;
 	if (nestedCount > 0) {
 		parts.push(`${nestedCount} ${nestedCount === 1 ? "call" : "calls"}`);
+		const failedCount = nestedCalls.filter(
+			(call) =>
+				call.status === "error" ||
+				(call.status === "unfinished" && message.state !== "running"),
+		).length;
+		if (failedCount > 0) parts.push(`${failedCount} failed`);
 	}
 	const imageCount =
 		message.attachments?.filter((attachment) => attachment.image).length ?? 0;
 	if (imageCount > 0) {
 		parts.push(`${imageCount} ${imageCount === 1 ? "image" : "images"}`);
+	}
+	if (
+		message.format !== "diff" &&
+		nestedCount === 0 &&
+		imageCount === 0 &&
+		message.text.trim()
+	) {
+		const lines = outputLineCount(message.text);
+		if (lines > 1) parts.push(`${lines} lines`);
 	}
 	return parts.length ? parts.join(" · ") : undefined;
 }
@@ -229,9 +256,9 @@ export class MessageRenderService {
 	}
 	private isToolExpanded(message: TranscriptMessage): boolean {
 		const override = this.toolExpansionOverrides.get(message.id);
-		if (!this.compactTools) return override === true;
 		if (override !== undefined) return override;
-		return !this.store.minimalMode && message.state === "error";
+		if (this.compactTools) return message.state === "error";
+		return isSignalTool(message);
 	}
 	private isMinimalExpanded(index: number | undefined): boolean {
 		if (
@@ -286,6 +313,7 @@ export class MessageRenderService {
 	): string | undefined {
 		if (index === undefined || message.role !== "thought") return undefined;
 		if (this.store.transcript.activeThoughtMessageId === message.id) return undefined;
+		if (message.meta) return message.meta;
 		const next = this.store.transcript.allMessages[index + 1];
 		if (!next || next.role === "user") return undefined;
 		const elapsedMs = next.timestamp.getTime() - message.timestamp.getTime();
@@ -297,7 +325,7 @@ export class MessageRenderService {
 		toolExpanded: boolean,
 	): string | undefined {
 		if (!markdownRoles.has(message.role)) {
-			if (this.compactTools && !toolExpanded) return undefined;
+			if (!toolExpanded) return undefined;
 			return renderToolOutput(message);
 		}
 		if (message.role === "thought" && this.store.minimalMode && !minimalExpanded) {
@@ -322,7 +350,7 @@ export class MessageRenderService {
 				this.store.transcript.activeThoughtMessageId === message.id,
 			thoughtDuration: this.thoughtDuration(message, index),
 			minimalExpanded: minimalExpanded || undefined,
-			toolExpanded: toolExpanded || undefined,
+			toolExpanded: message.role === "tool" ? toolExpanded : undefined,
 			expandedNestedCallIds:
 				this.toolExpansionOverrides.size > 0
 					? message.nestedCalls?.calls.flatMap((call) => {
@@ -333,7 +361,7 @@ export class MessageRenderService {
 						})
 					: undefined,
 			compactMeta:
-				message.role === "tool" && this.compactTools && !toolExpanded
+				message.role === "tool" && !toolExpanded
 					? compactToolMeta(message)
 					: undefined,
 			attachments: message.attachments?.map((attachment, index) =>

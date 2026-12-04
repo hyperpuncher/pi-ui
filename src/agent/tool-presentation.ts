@@ -14,10 +14,6 @@ import {
 } from "#src/utils/type-guards.ts";
 import { formatHomePath } from "#src/utils/workspace.ts";
 
-const bashPreviewLines = 4;
-const bashCompactThreshold = 7;
-const hiddenBashOutputCommands = new Set(["fd", "find", "grep", "ls", "rg", "tree"]);
-
 type ToolPresentation = {
 	text: string;
 	format?: "pre" | "diff" | "code" | "output";
@@ -188,17 +184,9 @@ function toolTarget(toolName: string, args: JsonValue): string {
 	return formatHomePath(stringValue(record.path) || stringValue(record.file_path));
 }
 
-export function formatToolStart(toolName: string, args: JsonValue): ToolPresentation {
+export function formatToolStart(_toolName: string, args: JsonValue): ToolPresentation {
 	const record = asRecord(args);
 	if (!record) return { text: summarizeValue(args), format: "pre" };
-	if (toolName === "bash") return { text: "", format: "pre" };
-	if (toolName === "edit") {
-		const count = Array.isArray(record.edits) ? record.edits.length : 0;
-		return {
-			text: `${count} replacement${count === 1 ? "" : "s"}`,
-			format: "output",
-		};
-	}
 	return { text: "", format: "pre" };
 }
 
@@ -209,7 +197,7 @@ export function formatToolResult<Result>(
 ): ToolPresentation {
 	const text = extractToolText(result);
 	if (options.isError) {
-		return { text: compactToolOutput(text), format: "output" };
+		return { text: text.trimEnd(), format: "output" };
 	}
 	const record = asRecord(result);
 	const details = asRecord(record?.details);
@@ -225,20 +213,7 @@ export function formatToolResult<Result>(
 	if (toolName === "read" || toolName === htmlToolName) {
 		return { text: "", format: "pre" };
 	}
-	if (toolName === "bash") {
-		if (!isString(details?.fullOutputError) && shouldHideBashOutput(options.args)) {
-			const count = countBashResults(text);
-			return {
-				text: `${count} result${count === 1 ? "" : "s"}`,
-				format: "output",
-			};
-		}
-		return { text: compactToolOutput(text), format: "output" };
-	}
-	if (isCodeTool(toolName)) {
-		return { text: compactToolOutput(text), format: "output" };
-	}
-	return { text, format: "output" };
+	return { text: text.trimEnd(), format: "output" };
 }
 
 /** The page a successful render_html call shows. */
@@ -277,40 +252,6 @@ function argumentLines(args: JsonValue): string[] {
 					.join("\n")}`
 			: Bun.YAML.stringify({ [key]: value }, null, 2),
 	);
-}
-
-function shouldHideBashOutput(args: JsonValue | undefined): boolean {
-	const command = stringValue(asRecord(args)?.command).trimStart();
-	const executable = command.match(
-		/^(?:[A-Za-z_][A-Za-z0-9_]*=\S+\s+)*(?:\S+\/)?([^\s;|&]+)/,
-	)?.[1];
-	return executable !== undefined && hiddenBashOutputCommands.has(executable);
-}
-
-function countBashResults(text: string): number {
-	return text
-		.trim()
-		.split("\n")
-		.filter((line) => line.trim() && !/^\[(?:Showing|Output truncated)/.test(line))
-		.length;
-}
-
-export function compactToolOutput(text: string): string {
-	const trimmed = text.trimEnd();
-	let lineCount = 1;
-	for (
-		let newline = trimmed.indexOf("\n");
-		newline >= 0;
-		newline = trimmed.indexOf("\n", newline + 1)
-	) {
-		lineCount += 1;
-	}
-	if (lineCount <= bashCompactThreshold) return trimmed;
-	let previewStart = trimmed.length;
-	for (let line = 0; line < bashPreviewLines; line++) {
-		previewStart = trimmed.lastIndexOf("\n", previewStart - 1);
-	}
-	return `… (${lineCount - bashPreviewLines} earlier lines)\n${trimmed.slice(previewStart + 1)}`;
 }
 
 function extractToolText<Result>(result: Result): string {

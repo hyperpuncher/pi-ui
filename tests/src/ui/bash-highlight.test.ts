@@ -358,6 +358,7 @@ test("renders embedded scripts as escaped, themed text", async () => {
 		id: "heredoc",
 		role: "tool",
 		state: "success",
+		toolExpanded: true,
 		text: "",
 		timestamp: new Date(0),
 		titleParts: [

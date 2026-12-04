@@ -7,6 +7,7 @@ import {
 } from "#static/app/controls.js";
 import { hydrateDateTime } from "#static/app/date-time.js";
 import { bindDebugFrames } from "#static/app/debug-frames.js";
+import { trackElapsed } from "#static/app/elapsed.js";
 import { bindFileLinks } from "#static/app/file-links.js";
 import * as fileTransfer from "#static/app/file-transfer.js";
 import { bindHtmlPages } from "#static/app/html-pages.js";
@@ -48,6 +49,7 @@ window.piUi = {
 	controls: { refresh: refreshControls, activate: activateCommandItem },
 	codeTheme: { loadPreviews() {} },
 	dateTime: { hydrate: hydrateDateTime },
+	elapsed: { track: trackElapsed },
 	fonts: { apply() {} },
 	fileTransfer,
 	hydratePierreDiff(host) {

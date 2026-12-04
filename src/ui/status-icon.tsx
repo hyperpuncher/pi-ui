@@ -1,6 +1,7 @@
 import { syncHtml } from "#src/ui/sync-html.ts";
 
-export type StatusIconState = "running" | "success" | "error" | "warning" | "info";
+export type StatusIconState =
+	"running" | "success" | "error" | "warning" | "info" | "thought";
 
 // Running icons pre-render success/error marks so morphing to a finished state
 // animates the arc closing and mark drawing in; settled icons render only their own mark.
@@ -65,6 +66,14 @@ export function StatusIcon(props: {
 							r="1"
 						/>
 					</>
+				)}
+				{(state === "running" || state === "thought") && (
+					<circle
+						class="status-icon-mark status-icon-dot status-icon-thought"
+						cx="8"
+						cy="8"
+						r="1.65"
+					/>
 				)}
 			</svg>
 		</span>,

@@ -97,7 +97,7 @@
 	}
 
 	.thought-foreground {
-		color: light-dark(var(--gray-6), var(--gray-4));
+		color: var(--text-muted);
 	}
 
 	.error-foreground {

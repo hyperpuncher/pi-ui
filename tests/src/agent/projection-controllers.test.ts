@@ -50,8 +50,8 @@ test("tool presentation preserves representative and malformed values", () => {
 	] as const)
 		assertEquals(formatDuration(ms), expected);
 	assertEquals(formatToolStart("edit", { edits: [{}, {}] }), {
-		text: "2 replacements",
-		format: "output",
+		text: "",
+		format: "pre",
 	});
 	assertEquals(formatToolResult("edit", { details: { patch: "@@ -1 +1 @@" } }), {
 		text: "@@ -1 +1 @@",
@@ -69,7 +69,7 @@ test("tool presentation preserves representative and malformed values", () => {
 				args: { command: "rg pattern" },
 			},
 		),
-		{ text: "2 results", format: "output" },
+		{ text: "a\nb", format: "output" },
 	);
 	assertEquals(
 		formatToolResult("codemode", {
@@ -81,7 +81,7 @@ test("tool presentation preserves representative and malformed values", () => {
 		formatToolResult("codemode", {
 			content: [{ type: "text", text: "1\n2\n3\n4\n5\n6\n7\n8" }],
 		}),
-		{ text: "… (4 earlier lines)\n5\n6\n7\n8", format: "output" },
+		{ text: "1\n2\n3\n4\n5\n6\n7\n8", format: "output" },
 	);
 	assertEquals(toolTitleParts("read", { path: "/tmp/file", offset: 3, limit: 2 }), [
 		{ text: "read" },

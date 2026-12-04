@@ -48,6 +48,9 @@
 	.status-icon[data-state="warning"] {
 		--status-tone: var(--status-warning);
 	}
+	.status-icon[data-state="thought"] {
+		--status-tone: var(--text-muted);
+	}
 
 	.status-icon-halo {
 		stroke: none;
@@ -85,5 +88,9 @@
 		stroke-dashoffset: 0;
 		opacity: 1;
 		transition-delay: 200ms;
+	}
+	.status-icon[data-state="thought"] .status-icon-thought {
+		stroke-dashoffset: 0;
+		opacity: 1;
 	}
 }

@@ -2,7 +2,6 @@ import { onTestFinished, test } from "bun:test";
 
 import { attributesToString } from "@kitajs/html";
 
-import { toolTitleParts } from "#src/agent/tool-presentation.ts";
 import { DatastarClientHub } from "#src/server/datastar-client-hub.ts";
 import { AppStore } from "#src/state/app-store.ts";
 import {
@@ -65,7 +64,10 @@ test("asynchronous state changes send one latest view instead of intermediate tr
 	]);
 	const reader = await openInitializedStateStream(state, connection().signal);
 	for (let index = 0; index < 4; index += 1) {
-		state.appendMessage("tool", `batch output ${index}`, { format: "pre" });
+		state.appendMessage("tool", `batch output ${index}`, {
+			title: `batch tool ${index}`,
+			format: "pre",
+		});
 		state.updateSessionSummary("/sessions/batch.jsonl", (session) => ({
 			...session,
 			messageCount: index + 2,
@@ -84,7 +86,7 @@ test("asynchronous state changes send one latest view instead of intermediate tr
 		.split("\n\n")
 		.find((event) => event.includes("data: selector #messages\n"))!;
 	for (let index = 0; index < 4; index += 1)
-		assertIncludes(transcript, `batch output ${index}`);
+		assertIncludes(transcript, `batch tool ${index}`);
 	assertNotIncludes(output, "batch usage 0");
 });
 
@@ -130,13 +132,10 @@ test("tool display changes rerender only the active presentation", async () => {
 	state.replaceMessages([
 		{
 			role: "tool",
-			title: "codemode",
+			title: "edit app.ts",
 			timestamp,
-			titleParts: toolTitleParts("codemode", {
-				code: 'text("preview");\ntext("later_line");',
-			}),
-			text: "full_output",
-			format: "output",
+			text: "--- a/app.ts\n+++ b/app.ts\n-old_line\n+new_line",
+			format: "diff",
 			state: "success",
 		},
 	]);
@@ -145,8 +144,8 @@ test("tool display changes rerender only the active presentation", async () => {
 	const expanded = await readUntil(reader, (text) =>
 		text.includes("event: datastar-patch-signals"),
 	);
-	assertIncludes(expanded, "tool-header");
-	assertNotIncludes(expanded, "tool-title-compact");
+	assertIncludes(expanded, 'aria-expanded="true"');
+	assertIncludes(expanded, "diff-output");
 
 	state.update(() => {
 		state.toolOutputHidden = true;
@@ -155,43 +154,40 @@ test("tool display changes rerender only the active presentation", async () => {
 		reader,
 		(text) =>
 			text.includes("data: selector #messages") &&
-			text.includes("tool-title-compact"),
+			text.includes('aria-expanded="false"'),
 	);
 	const compact = compactOutput.slice(
 		compactOutput.indexOf("data: selector #messages"),
 	);
 	assertIncludes(compact, "data: selector #messages");
-	assertNotIncludes(compact, "full_output");
-	assertNotIncludes(compact, "later_line");
-	assertNotIncludes(compact, "tool-header");
+	assertNotIncludes(compact, "diff-output");
+	assertIncludes(compact, '<span class="tool-meta-add">+1</span>');
+	assertIncludes(compact, '<span class="tool-meta-del">-1</span>');
 
 	const id = state.messages[0]!.id;
-	state.updateMessage(id, { text: "updated_output", meta: "9ms" });
+	state.updateMessage(id, {
+		text: "--- a/app.ts\n+++ b/app.ts\n-old_line\n+updated_line",
+		meta: "9ms",
+	});
 	const update = await readUntil(reader, (text) => text.includes("9ms"));
-	assertIncludes(update, "tool-title-compact");
-	assertNotIncludes(update, "updated_output");
-	assertNotIncludes(update, "tool-header");
+	assertIncludes(update, 'aria-expanded="false"');
+	assertNotIncludes(update, "updated_line");
 
 	state.appendMessage("tool", "appended_output", {
 		title: "append_preview",
 		format: "output",
 	});
 	const appended = await readUntil(reader, (text) => text.includes("append_preview"));
-	assertIncludes(appended, "tool-title-compact");
+	assertIncludes(appended, 'aria-expanded="false"');
 	assertNotIncludes(appended, "appended_output");
-	assertNotIncludes(appended, "tool-header");
 
 	const older = state.renderer.messages.renderTranscript(state);
-	assertIncludes(older, "tool-title-compact");
-	assertNotIncludes(older, "updated_output");
-	assertNotIncludes(older, "tool-header");
+	assertNotIncludes(older, "updated_line");
 
 	const reconnected = await readStateOutput(state, (text) =>
 		text.includes("event: datastar-patch-signals"),
 	);
-	assertIncludes(reconnected, "tool-title-compact");
-	assertNotIncludes(reconnected, "updated_output");
-	assertNotIncludes(reconnected, "tool-header");
+	assertNotIncludes(reconnected, "updated_line");
 
 	state.update(() => {
 		state.minimalMode = true;
@@ -200,16 +196,14 @@ test("tool display changes rerender only the active presentation", async () => {
 	await readUntil(reader, (text) => text.includes('"_minimalMode":true'));
 	assertIncludes(
 		state.renderer.messages.renderMessageElement(id)!,
-		"tool-title-compact",
+		'aria-expanded="false"',
 	);
 
 	state.update(() => {
 		state.minimalMode = false;
 	});
-	const restored = await readUntil(reader, (text) => text.includes("updated_output"));
-	assertIncludes(restored, "tool-header");
-	assertIncludes(restored, "later_line");
-	assertNotIncludes(restored, "tool-title-compact");
+	const restored = await readUntil(reader, (text) => text.includes("diff-output"));
+	assertIncludes(restored, 'aria-expanded="true"');
 });
 
 test("parallel message updates all reach their final state", async () => {
