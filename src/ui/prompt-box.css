@@ -87,21 +87,78 @@
 		gap: 0.5rem;
 	}
 
-	.prompt-input {
-		field-sizing: content;
-		width: 100%;
-		min-height: calc(2rem + 2 * var(--prompt-surface-padding));
-		max-height: calc(11rem + 2 * var(--prompt-surface-padding));
-		resize: none;
-		overflow-y: auto;
-		scroll-padding-block: calc(var(--prompt-surface-padding) + 0.25rem);
-		outline: 0;
-		background: transparent;
-		padding: calc(var(--prompt-surface-padding) + 0.25rem) 0.25rem;
+	.prompt-input-stack {
+		position: relative;
+		min-width: 0;
+		flex: 1;
 		font-size: var(--text-lg);
 	}
 
+	.prompt-input-mirror,
+	.prompt-input {
+		width: 100%;
+		min-height: calc(2rem + 2 * var(--prompt-surface-padding));
+		max-height: calc(11rem + 2 * var(--prompt-surface-padding));
+		overflow-y: auto;
+		scroll-padding-block: calc(var(--prompt-surface-padding) + 0.25rem);
+		padding: calc(var(--prompt-surface-padding) + 0.25rem) 0.25rem;
+		font: inherit;
+		letter-spacing: inherit;
+		overflow-wrap: anywhere;
+		white-space: pre-wrap;
+	}
+
+	.prompt-input-mirror {
+		position: absolute;
+		inset: 0;
+		display: none;
+		color: var(--text);
+		scrollbar-color: transparent transparent;
+		pointer-events: none;
+		user-select: none;
+	}
+
+	.prompt-input-stack[data-has-file-mentions] .prompt-input-mirror {
+		display: block;
+	}
+
+	.prompt-input {
+		position: relative;
+		z-index: 1;
+		display: block;
+		field-sizing: content;
+		resize: none;
+		outline: 0;
+		background: transparent;
+	}
+
+	.prompt-input-stack[data-has-file-mentions] .prompt-input {
+		color: transparent;
+		caret-color: var(--text);
+	}
+
+	.prompt-input-stack[data-has-file-mentions] .prompt-input::selection {
+		background: color-mix(in oklch, var(--text) 20%, transparent);
+		color: transparent;
+	}
+
+	.prompt-input.prompt-input-link-hover {
+		cursor: pointer;
+	}
+
+	.prompt-input-link {
+		color: inherit;
+		text-decoration: underline;
+		text-decoration-color: color-mix(in oklch, currentColor 42%, transparent);
+		text-underline-offset: 3px;
+	}
+
+	.prompt-input-link.is-hovered {
+		text-decoration-color: currentColor;
+	}
+
 	@supports (animation-timeline: scroll(self y)) and (animation-range: 0% 200%) {
+		.prompt-input-mirror,
 		.prompt-input {
 			mask:
 				linear-gradient(oklch(0% 0 none), oklch(0% 0 none)) no-clip subtract,
@@ -481,7 +538,7 @@
 		.prompt-surface {
 			--prompt-surface-padding: 0.5rem;
 		}
-		.prompt-input {
+		.prompt-input-stack {
 			font-size: var(--text-xl);
 		}
 		.prompt-footer {

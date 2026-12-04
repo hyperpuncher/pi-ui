@@ -324,6 +324,16 @@
 	.message-link:hover {
 		text-decoration-color: currentColor;
 	}
+	.file-mention-link {
+		color: inherit;
+		text-decoration: underline;
+		text-decoration-color: color-mix(in oklch, currentColor 42%, transparent);
+		text-underline-offset: 3px;
+		cursor: pointer;
+	}
+	.file-mention-link:is(:hover, :focus-visible) {
+		text-decoration-color: currentColor;
+	}
 
 	.message-file {
 		display: flex;
@@ -374,6 +384,21 @@
 	.message-file-icon > svg {
 		width: 1.25rem;
 		height: 1.25rem;
+	}
+	.message-file-link {
+		text-decoration: none;
+		cursor: pointer;
+		transition:
+			border-color 120ms ease,
+			background-color 120ms ease;
+	}
+	.message-file-link:is(:hover, :focus-visible) {
+		border-color: var(--focus-ring);
+		background: var(--surface-control);
+	}
+	.message-file-link:is(:hover, :focus-visible) .message-file-name {
+		text-decoration: underline;
+		text-underline-offset: 2px;
 	}
 
 	.message-user {

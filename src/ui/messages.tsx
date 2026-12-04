@@ -27,8 +27,10 @@ import { SessionSubtitle } from "#src/ui/session-summary.tsx";
 import { resumeSessionAction } from "#src/ui/session-transition.tsx";
 import { loaderIcon, StatusIcon } from "#src/ui/status-icon.tsx";
 import { syncHtml } from "#src/ui/sync-html.ts";
+import { splitFileMentions } from "#src/utils/file-mentions.ts";
 import { formatElapsedSeconds } from "#src/utils/format.ts";
 import { asRecord, isString, type JsonValue } from "#src/utils/type-guards.ts";
+import { existingMentionPath } from "#src/utils/workspace.ts";
 import {
 	attachmentFileExtension,
 	attachmentFileIcons,
@@ -56,6 +58,7 @@ function displayImageSize(width?: number, height?: number) {
 export type MessageRenderOptions = {
 	thinkingHidden?: boolean;
 	minimalMode?: boolean;
+	workspacePath?: string;
 };
 
 export function renderMessages(
@@ -411,8 +414,8 @@ function renderUserFileAttachment(
 ) {
 	const extension = attachmentFileExtension(attachment.name);
 	const kind = attachmentFileKind(attachment.name, attachment.mimeType);
-	return (
-		<div class="message-file">
+	const content = (
+		<>
 			<span class="fine-print message-file-icon">
 				<AttachmentFileIcon kind={kind} />
 				{extension && (
@@ -427,7 +430,18 @@ function renderUserFileAttachment(
 				</span>
 				<span class="fine-print message-file-kind">{kind}</span>
 			</span>
-		</div>
+		</>
+	);
+	return attachment.path ? (
+		<a
+			class="message-file message-file-link"
+			href="#"
+			data-pi-file-path={attachment.path}
+		>
+			{content}
+		</a>
+	) : (
+		<div class="message-file">{content}</div>
 	);
 }
 
@@ -459,6 +473,26 @@ function toolTitlePartClass(part: TranscriptMessageTitlePart, index: number): st
 	return classes.join(" ");
 }
 
+export function renderFileMentionText(text: string, workspacePath?: string): string {
+	if (!workspacePath || !text.includes("@")) return Bun.escapeHTML(text);
+	return splitFileMentions(text, (path) => existingMentionPath(path, workspacePath))
+		.map((segment) =>
+			segment.type === "file"
+				? syncHtml(
+						<a
+							class="file-mention-link"
+							href="#"
+							data-pi-file-path={segment.path}
+							safe
+						>
+							{segment.text}
+						</a>,
+					)
+				: Bun.escapeHTML(segment.text),
+		)
+		.join("");
+}
+
 function renderPlainTextLinks(text: string): string {
 	const parts = text.split(/(https?:\/\/\S+)/gu);
 	return syncHtml(
@@ -487,7 +521,7 @@ export function renderMessage(
 	compactTools = false,
 	options: MessageRenderOptions = {},
 ): string {
-	if (message.role === "user") return renderUserMessage(message);
+	if (message.role === "user") return renderUserMessage(message, options.workspacePath);
 	if (message.role === "assistant" || message.role === "thought") {
 		return renderNarrativeMessage(message, options);
 	}
@@ -559,7 +593,7 @@ function renderImageAttachment(
 	);
 }
 
-function renderUserMessage(message: AppMessage): string {
+function renderUserMessage(message: AppMessage, workspacePath?: string): string {
 	const fileAttachments =
 		message.attachments?.filter((attachment) => !attachment.image) ?? [];
 	return syncHtml(
@@ -573,8 +607,8 @@ function renderUserMessage(message: AppMessage): string {
 				""
 			)}
 			{message.text && (
-				<p class="message-user-text" safe>
-					{message.text}
+				<p class="message-user-text">
+					{renderFileMentionText(message.text, workspacePath)}
 				</p>
 			)}
 		</article>,
@@ -656,7 +690,11 @@ function renderNarrativeMessage(
 				</article>,
 			);
 		}
-		const content = message.renderedHtml ?? renderMarkdownStreaming(message.text);
+		const content =
+			message.renderedHtml ??
+			renderMarkdownStreaming(message.text, {
+				workspacePath: options.workspacePath,
+			});
 		const isCollapsible =
 			Boolean(options.thinkingHidden) ||
 			(Boolean(options.minimalMode) && Boolean(message.minimalExpanded));
@@ -724,7 +762,11 @@ function renderNarrativeMessage(
 			</article>,
 		);
 	}
-	const content = message.renderedHtml ?? renderMarkdownStreaming(message.text);
+	const content =
+		message.renderedHtml ??
+		renderMarkdownStreaming(message.text, {
+			workspacePath: options.workspacePath,
+		});
 	return syncHtml(
 		<article
 			class="message message-narrative message-assistant"

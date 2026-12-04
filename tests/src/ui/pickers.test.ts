@@ -441,19 +441,41 @@ test("thinking picker describes every supported maximum level", () => {
 	assertStringIncludes(html, "Maximum reasoning");
 });
 
-test("file picker fragments escape dynamic values and expose list semantics", () => {
+test("file picker renders single-line rows with icons, muted directory paths, no pills, and escaped values", () => {
 	const html = renderFilePickerResults([
 		{
-			value: `@src/"<unsafe>.ts`,
+			value: `@src/<dir>/"<unsafe>.ts`,
 			label: `<unsafe>.ts`,
-			description: `src/<unsafe>.ts`,
+			description: `src/<dir>/<unsafe>.ts`,
+		},
+		{
+			value: "@package.json",
+			label: "package.json",
+			description: "package.json",
+		},
+		{
+			value: "@packaging/aur/pi-ui-git/",
+			label: "pi-ui-git/",
+			description: "packaging/aur/pi-ui-git",
 		},
 	]);
 	assertStringIncludes(html, 'id="file-picker-results"');
 	assertStringIncludes(html, 'role="listbox"');
 	assertStringIncludes(html, 'role="option"');
-	assertStringIncludes(html, "&lt;unsafe&gt;.ts");
-	assertStringIncludes(html, "src/&lt;unsafe&gt;.ts");
+	assertStringIncludes(html, "#pi-icon-file-code");
+	assertStringIncludes(html, "#pi-icon-file-json");
+	assertStringIncludes(html, "#pi-icon-folder");
+	assertStringIncludes(
+		html,
+		'<span class="picker-row-file-name">&lt;unsafe&gt;.ts</span>',
+	);
+	assertStringIncludes(
+		html,
+		'<span class="picker-row-file-path">src/&lt;dir&gt;</span>',
+	);
+	assertStringIncludes(html, '<span class="picker-row-file-path">packaging/aur</span>');
+	assertFalse(html.includes('class="badge"'));
+	assertFalse(html.includes('<span class="picker-row-file-path">package.json</span>'));
 });
 
 function escapeRegExp(value: string): string {

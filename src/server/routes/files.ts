@@ -1,15 +1,15 @@
-import { isAbsolute, relative } from "node:path";
+import { isAbsolute, relative, resolve } from "node:path";
 
 import { detectSupportedImageMimeTypeFromFile } from "@earendil-works/pi-coding-agent";
 
 import { openBrowser } from "#pi/utils/open-browser.js";
 import {
+	optionalString,
 	readActionSignals,
-	requiredString,
 	stringField,
 } from "#src/server/action-input.ts";
 import { datastarResponse } from "#src/server/datastar.ts";
-import { searchFiles } from "#src/server/file-search.ts";
+import { recordFileAccess, searchFiles } from "#src/server/file-search.ts";
 import { RouteError, type RouteMap } from "#src/server/route.ts";
 import type { RouteContext } from "#src/server/routes/context.ts";
 import { endpoints, filesPreviewBase } from "#src/server/routes/endpoints.ts";
@@ -21,6 +21,8 @@ import {
 } from "#src/server/transferred-files.ts";
 import { resolveFile, resolvePath } from "#src/server/workspace-files.ts";
 import { renderFilePickerResults } from "#src/ui/pickers.tsx";
+import { isString } from "#src/utils/type-guards.ts";
+import { existingMentionPath, expandHomePath } from "#src/utils/workspace.ts";
 import { fileUriToPath } from "#static/file-uri.js";
 
 export const fileRoutes = {
@@ -28,17 +30,32 @@ export const fileRoutes = {
 		GET: async (request, context) => {
 			const signals = await readActionSignals(request);
 			const query = stringField(signals, "fileQuery");
+			const review = context.store.workspaceReview;
+			const searchOptions =
+				review.revision === "git-unloaded"
+					? undefined
+					: review.isGitRepository
+						? {
+								isGitRepository: true,
+								modifiedFiles: new Set(
+									review.changes.map((change) => change.path),
+								),
+							}
+						: { isGitRepository: false };
 			const items = await searchFiles(
 				context.store.workspacePath,
 				query,
 				request.signal,
-				context.resources.fdPath,
+				searchOptions,
 			);
 			return datastarResponse([
 				{ type: "elements", elements: renderFilePickerResults(items) },
 				{ type: "signals", signals: { _filePickerOpen: items.length > 0 } },
 			]);
 		},
+	},
+	[endpoints.filesExists]: {
+		POST: checkExistingFiles,
 	},
 	[endpoints.filesImport]: {
 		POST: importTransferredFiles,
@@ -51,21 +68,42 @@ export const fileRoutes = {
 	},
 } satisfies RouteMap<RouteContext>;
 
+async function checkExistingFiles(
+	request: Request,
+	context: RouteContext,
+): Promise<Response> {
+	const signals = await readActionSignals(request);
+	const paths = signals.paths;
+	if (!Array.isArray(paths) || paths.length > 50 || !paths.every(isString)) {
+		throw new RouteError(400, "Invalid paths.");
+	}
+	const workspacePath = context.store.workspacePath;
+	const existing = paths.filter((path) => existingMentionPath(path, workspacePath));
+	return Response.json({ existing });
+}
+
 async function openLinkedFile(
 	request: Request,
 	context: RouteContext,
 ): Promise<Response> {
-	const uri = requiredString(await readActionSignals(request), "uri");
-	const path = fileUriToPath(uri);
-	if (!path) throw new RouteError(400, "Invalid file link.");
+	const signals = await readActionSignals(request);
+	const uri = optionalString(signals, "uri");
+	const inputPath = optionalString(signals, "path")?.trim();
+	const rawPath = uri
+		? fileUriToPath(uri)
+		: inputPath
+			? expandHomePath(inputPath)
+			: undefined;
+	if (!rawPath) throw new RouteError(400, "Invalid file link.");
 
 	const workspacePath = context.store.workspacePath;
-	const relativePath = relative(workspacePath, path).replaceAll("\\", "/");
+	const resolvedInput = isAbsolute(rawPath) ? rawPath : resolve(workspacePath, rawPath);
+	const relativePath = relative(workspacePath, resolvedInput).replaceAll("\\", "/");
 	const filePath =
 		relativePath === ".." ||
 		relativePath.startsWith("../") ||
 		isAbsolute(relativePath)
-			? path
+			? resolvedInput
 			: relativePath;
 	const target = await resolvePath(workspacePath, filePath);
 	if (target.info.isDirectory()) {
@@ -73,6 +111,7 @@ async function openLinkedFile(
 		return Response.json({ opened: true });
 	}
 	if (!target.info.isFile()) throw new RouteError(400, "Path is not a file.");
+	recordFileAccess(workspacePath, filePath);
 	return Response.json({ path: filePath, workspacePath });
 }
 

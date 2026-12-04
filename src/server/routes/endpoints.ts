@@ -90,6 +90,7 @@ export const endpoints = {
 	treeOpen: "/tree/open",
 	treeNavigate: "/tree/navigate",
 	filesSearch: "/files/search",
+	filesExists: "/files/exists",
 	filesImport: "/files/import",
 	filesOpen: "/files/open",
 	filesPreview: `${filesPreviewBase}*`,

@@ -59,6 +59,7 @@ interface PiUiNamespace {
 		autofocus(): void;
 		clear(): void;
 		setValue(value: string): void;
+		syncMentions(sessionKey?: string): void;
 	};
 	promptHistory: {
 		handleInput(): void;

@@ -274,7 +274,6 @@ export function renderFilePickerResults(items: readonly AutocompleteItem[]): str
 						value={item.value}
 						label={item.label}
 						description={item.description ?? ""}
-						metadata={item.label.endsWith("/") ? "dir" : "file"}
 						selected={index === 0}
 					/>
 				))}

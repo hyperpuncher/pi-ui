@@ -1,4 +1,5 @@
 import { test } from "bun:test";
+import { rm } from "node:fs/promises";
 
 import { toolTitleParts } from "#src/agent/tool-presentation.ts";
 import { AppStore } from "#src/state/app-store.ts";
@@ -11,6 +12,7 @@ import {
 	assertStringExcludes,
 	assertStringIncludes,
 } from "#testing/assertions";
+import { makeTempDir } from "#testing/temp";
 
 function tool(overrides: Partial<AppMessage> = {}): AppMessage {
 	return {
@@ -641,4 +643,46 @@ test("nested tool call command expands independently on toggle", () => {
 	assertEquals(patched, [`#message-${tool!.id}`]);
 	const expanded = renderer.renderMessageElement(tool!.id)!;
 	assertStringIncludes(expanded, "nested_line_20");
+});
+
+test("user messages linkify only existing @file mentions and file attachments", async () => {
+	const workspace = await makeTempDir();
+	try {
+		await Bun.write(`${workspace}/real.ts`, "");
+		await Bun.write(`${workspace}/my file.ts`, "");
+		const html = renderMessage(
+			{
+				id: "u1",
+				role: "user",
+				text: 'Review @real.ts, @"my file.ts", @missing.ts (not user@example.com) <script>',
+				attachments: [
+					{
+						name: "notes.md",
+						path: "/tmp/notes.md",
+						mimeType: "text/markdown",
+					},
+				],
+				timestamp: new Date(0),
+			},
+			false,
+			{ workspacePath: workspace },
+		);
+		assertStringIncludes(
+			html,
+			'<a class="file-mention-link" href="#" data-pi-file-path="real.ts">@real.ts</a>',
+		);
+		assertStringIncludes(
+			html,
+			'<a class="file-mention-link" href="#" data-pi-file-path="my file.ts">@&quot;my file.ts&quot;</a>',
+		);
+		assertStringExcludes(html, 'data-pi-file-path="missing.ts"');
+		assertStringIncludes(html, "(not user@example.com)");
+		assertStringIncludes(html, "&lt;script&gt;");
+		assertStringIncludes(
+			html,
+			'<a class="message-file message-file-link" href="#" data-pi-file-path="/tmp/notes.md">',
+		);
+	} finally {
+		await rm(workspace, { recursive: true });
+	}
 });

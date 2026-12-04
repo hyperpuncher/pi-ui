@@ -1,7 +1,5 @@
 import { realpath, stat } from "node:fs/promises";
 
-// pi does not publicly export its provisioner. A static import lets Bun bundle it.
-import { ensureTool } from "#pi/utils/tools-manager.js";
 import { type AutoTitleConfig, parseAutoTitleConfig } from "#src/agent/auto-title.ts";
 import { RuntimeController } from "#src/agent/runtime-controller.ts";
 import { SessionTransitionController } from "#src/agent/session-transition-controller.ts";
@@ -34,7 +32,6 @@ import { normalizeWorkspaceReviewPreferences } from "#src/workspace-review-types
 const updateCheckIntervalMs = 6 * 60 * 60 * 1000;
 
 export async function createApp() {
-	const fdReady = ensureTool("fd", ({ message }) => console.error(message));
 	const transferredFilesReady = TransferredFileStore.create();
 	const [staticAssets, appConfig, pinnedSessionPaths] = await Promise.all([
 		createStaticAssetServer(staticRoot),
@@ -101,11 +98,8 @@ export async function createApp() {
 		console.error("Failed to preload tool highlighter");
 	}
 	workspaceReview.open(store.workspacePath);
-	const [fdPath, transferredFiles] = await Promise.all([
-		fdReady,
-		transferredFilesReady,
-	]);
-	const resources: RouteResources = { host, sessionImages, htmlPages, fdPath };
+	const transferredFiles = await transferredFilesReady;
+	const resources: RouteResources = { host, sessionImages, htmlPages };
 	const context: RouteContext = {
 		store,
 		renderer,

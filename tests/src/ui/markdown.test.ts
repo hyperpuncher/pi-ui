@@ -1,5 +1,5 @@
 import { test } from "bun:test";
-import { rm } from "node:fs/promises";
+import { mkdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 
 import {
@@ -154,3 +154,31 @@ test.each([
 		}
 	},
 );
+
+test("markdown linkifies only existing @file mentions and skips code spans", async () => {
+	const workspace = await makeTempDir();
+	try {
+		await mkdir(`${workspace}/src`, { recursive: true });
+		await Bun.write(`${workspace}/src/real.ts`, "");
+		await Bun.write(`${workspace}/src/my file.ts`, "");
+		const markdown =
+			'Inspect @src/real.ts, @"src/my file.ts", @~/.mp-missing, and `@src/real.ts`.';
+		for (const html of [
+			renderMarkdownStreaming(markdown, { workspacePath: workspace }),
+			renderMarkdownFinal(markdown, { workspacePath: workspace }),
+		]) {
+			assertIncludes(
+				html,
+				'<a class="file-mention-link" href="#" data-pi-file-path="src/real.ts">@src/real.ts</a>',
+			);
+			assertIncludes(
+				html,
+				'<a class="file-mention-link" href="#" data-pi-file-path="src/my file.ts">@&quot;src/my file.ts&quot;</a>',
+			);
+			assertNotIncludes(html, 'data-pi-file-path="~/.mp-missing"');
+			assertIncludes(html, '<code data-markdown="code">@src/real.ts</code>');
+		}
+	} finally {
+		await rm(workspace, { recursive: true });
+	}
+});

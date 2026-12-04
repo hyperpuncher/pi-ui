@@ -347,7 +347,12 @@
 
 	.markdown-content a[href] {
 		text-decoration: underline;
+		text-decoration-color: color-mix(in oklch, currentColor 42%, transparent);
 		text-underline-offset: 3px;
+	}
+
+	.markdown-content a[href]:is(:hover, :focus-visible) {
+		text-decoration-color: currentColor;
 	}
 
 	.markdown-content code:not(pre code) {

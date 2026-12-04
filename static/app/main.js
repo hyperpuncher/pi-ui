@@ -36,6 +36,7 @@ import {
 } from "#static/app/pickers.js";
 import { PromptDrafts } from "#static/app/prompt-drafts.js";
 import { createPromptHistory } from "#static/app/prompt-history.js";
+import { bindPromptMentions, syncPromptMentions } from "#static/app/prompt-mentions.js";
 import { autofocusPrompt, setPromptValue } from "#static/app/prompt.js";
 import { bindTooltips } from "#static/app/tooltips.js";
 import { bindVimScroll } from "#static/app/vim-scroll.js";
@@ -83,6 +84,7 @@ window.piUi = {
 		autofocus: autofocusPrompt,
 		clear: () => setPromptValue(""),
 		setValue: setPromptValue,
+		syncMentions: syncPromptMentions,
 	},
 	promptHistory,
 	promptDrafts,
@@ -110,6 +112,7 @@ bindFileLinks();
 window.addEventListener("DOMContentLoaded", async () => {
 	bindControls();
 	autofocusPrompt();
+	bindPromptMentions();
 	bindPickers();
 	bindMessageScroll();
 	bindCodeCopy();

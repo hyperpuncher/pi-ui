@@ -1,10 +1,23 @@
+import { existsSync } from "node:fs";
 import os from "node:os";
-import { isAbsolute, relative, sep } from "node:path";
+import { isAbsolute, relative, resolve, sep } from "node:path";
 
 import { appDataPath } from "#src/utils/app-dirs.ts";
 
 export function defaultWorkspacePath(): string {
 	return os.homedir() || process.cwd();
+}
+
+export function existingMentionPath(mentionPath: string, workspacePath: string): boolean {
+	const trimmed = mentionPath.trim();
+	if (!trimmed || trimmed.includes("\0")) return false;
+	const expanded = expandHomePath(trimmed);
+	const target = isAbsolute(expanded) ? expanded : resolve(workspacePath, expanded);
+	try {
+		return existsSync(target);
+	} catch {
+		return false;
+	}
 }
 
 export function expandHomePath(path: string): string {

@@ -8,7 +8,6 @@ import type { AppStore } from "#src/state/app-store.ts";
 import type { UiRenderer } from "#src/ui/ui-renderer.ts";
 
 export interface RouteResources {
-	fdPath?: string;
 	host: RuntimeController | undefined;
 	sessionImages: SessionImageStore;
 	htmlPages: HtmlPageStore;

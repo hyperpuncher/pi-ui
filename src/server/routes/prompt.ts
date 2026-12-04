@@ -10,6 +10,7 @@ import {
 	stringField,
 } from "#src/server/action-input.ts";
 import { datastarResponse, signalsResponse } from "#src/server/datastar.ts";
+import { recordFileAccess } from "#src/server/file-search.ts";
 import { RouteError, type RouteMap } from "#src/server/route.ts";
 import { requireHost, type RouteContext } from "#src/server/routes/context.ts";
 import { endpoints } from "#src/server/routes/endpoints.ts";
@@ -18,6 +19,7 @@ import {
 	validateTransferContentLength,
 	validateTransferredFiles,
 } from "#src/server/transferred-files.ts";
+import { splitFileMentions } from "#src/utils/file-mentions.ts";
 
 export const promptRoutes = {
 	[endpoints.slashSearch]: {
@@ -35,29 +37,10 @@ export const promptRoutes = {
 		},
 	},
 	[endpoints.prompt]: {
-		POST: async (request, context) => {
-			const { prompt, images } = await readPrompt(request);
-			context.store.setPromptEditorText("", { broadcast: false });
-			const host = requireHost(context);
-			if (!(await host.prompt(prompt, { images })))
-				throw new RouteError(409, "Prompt was not accepted.");
-			return datastarResponse();
-		},
+		POST: (request, context) => submitPrompt(request, context),
 	},
 	[endpoints.promptFollowUp]: {
-		POST: async (request, context) => {
-			const { prompt, images } = await readPrompt(request);
-			context.store.setPromptEditorText("", { broadcast: false });
-			if (
-				!(await requireHost(context).prompt(prompt, {
-					images,
-					streamingBehavior: "followUp",
-				}))
-			) {
-				throw new RouteError(409, "Prompt was not accepted.");
-			}
-			return datastarResponse();
-		},
+		POST: (request, context) => submitPrompt(request, context, "followUp"),
 	},
 	[endpoints.promptDequeue]: {
 		POST: (_request, context) => {
@@ -120,6 +103,28 @@ export const promptRoutes = {
 		},
 	},
 } satisfies RouteMap<RouteContext>;
+
+async function submitPrompt(
+	request: Request,
+	context: RouteContext,
+	streamingBehavior?: "followUp",
+): Promise<Response> {
+	const { prompt, images } = await readPrompt(request);
+	recordPromptFileMentions(context.store.workspacePath, prompt);
+	context.store.setPromptEditorText("", { broadcast: false });
+	const options = streamingBehavior ? { images, streamingBehavior } : { images };
+	const accepted = await requireHost(context).prompt(prompt, options);
+	if (!accepted) throw new RouteError(409, "Prompt was not accepted.");
+	return datastarResponse();
+}
+
+function recordPromptFileMentions(workspacePath: string, prompt: string): void {
+	for (const segment of splitFileMentions(prompt)) {
+		if (segment.type === "file") {
+			recordFileAccess(workspacePath, segment.path);
+		}
+	}
+}
 
 async function readPrompt(
 	request: Request,

@@ -19,6 +19,7 @@ export async function runGit(
 		stdin?: Uint8Array;
 		signal?: AbortSignal;
 		maxOutputBytes?: number;
+		timeout?: number;
 	} = {},
 ): Promise<CommandOutput> {
 	try {
@@ -28,7 +29,7 @@ export async function runGit(
 			maxOutputBytes: options.maxOutputBytes,
 			signal: options.signal,
 			stdin: options.stdin,
-			timeout: gitTimeoutMs,
+			timeout: options.timeout ?? gitTimeoutMs,
 		});
 	} catch (error) {
 		if (!isNotFound(error)) throw error;

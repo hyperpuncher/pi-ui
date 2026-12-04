@@ -1,3 +1,4 @@
+import { markExistingFilePath } from "#static/app/prompt-mentions.js";
 import { focusPromptEnd, promptInput, setPromptValue } from "#static/app/prompt.js";
 
 let activeFilePrefix;
@@ -139,6 +140,13 @@ function handleKeydown(event) {
 function applyFileCompletion(value) {
 	const input = promptInput();
 	if (!input || !activeFilePrefix) return;
+	const completedPath =
+		value.startsWith('@"') && value.endsWith('"')
+			? value.slice(2, -1)
+			: value.startsWith("@")
+				? value.slice(1)
+				: value;
+	markExistingFilePath(completedPath);
 	const completion = completeFileValue(input.value, activeFilePrefix, value);
 	input.value = completion.text;
 	input.selectionStart = completion.cursor;

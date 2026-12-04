@@ -3,7 +3,6 @@ import { mkdir, rm } from "node:fs/promises";
 import { basename } from "node:path";
 import { pathToFileURL } from "node:url";
 
-import { getToolPath } from "#pi/utils/tools-manager.js";
 import { RuntimeController } from "#src/agent/runtime-controller.ts";
 import { notifySessionDone } from "#src/browser-notifications.ts";
 import { compressResponse } from "#src/server/compression.ts";
@@ -309,61 +308,52 @@ test("agent pages are served with an opaque-origin sandbox and restricted connec
 	assertEquals(missing.status, 404);
 });
 
-const fdPath = getToolPath("fd") ?? undefined;
+test("file search uses current workspace and escapes Datastar fragments", async () => {
+	const firstWorkspace = await makeTempDir();
+	const secondWorkspace = await makeTempDir();
+	try {
+		await Bun.write(`${firstWorkspace}/first.txt`, "");
+		await Bun.write(`${secondWorkspace}/<unsafe>.txt`, "");
+		const context = fakeContext();
+		context.store.setWorkspacePath(firstWorkspace);
+		const router = createRouter(context);
+		const first = await router.fetch(
+			signalGet("/files/search", { fileQuery: "first" }),
+		);
+		assertStringIncludes(await first.text(), "first.txt");
 
-test.skipIf(!fdPath)(
-	"file search uses current workspace and escapes Datastar fragments",
-	async () => {
-		const firstWorkspace = await makeTempDir();
-		const secondWorkspace = await makeTempDir();
-		try {
-			await Bun.write(`${firstWorkspace}/first.txt`, "");
-			await Bun.write(`${secondWorkspace}/<unsafe>.txt`, "");
-			const context = fakeContext();
-			context.resources.fdPath = fdPath;
-			context.store.setWorkspacePath(firstWorkspace);
-			const router = createRouter(context);
-			const first = await router.fetch(
-				signalGet("/files/search", { fileQuery: "first" }),
-			);
-			assertStringIncludes(await first.text(), "first.txt");
+		context.store.setWorkspacePath(secondWorkspace);
+		const response = await router.fetch(
+			signalGet("/files/search", { fileQuery: "unsafe" }),
+		);
+		assertEquals(response.status, 200);
+		assertEquals(response.headers.get("content-type"), "text/event-stream");
+		const body = await response.text();
+		assertStringIncludes(body, 'id="file-picker-results"');
+		assertStringIncludes(body, "&lt;unsafe&gt;.txt");
+		assertStringIncludes(body, "datastar-patch-elements");
+		assertStringIncludes(body, '"_filePickerOpen":true');
 
-			context.store.setWorkspacePath(secondWorkspace);
-			const response = await router.fetch(
-				signalGet("/files/search", { fileQuery: "unsafe" }),
-			);
-			assertEquals(response.status, 200);
-			assertEquals(response.headers.get("content-type"), "text/event-stream");
-			const body = await response.text();
-			assertStringIncludes(body, 'id="file-picker-results"');
-			assertStringIncludes(body, "&lt;unsafe&gt;.txt");
-			assertStringIncludes(body, "datastar-patch-elements");
-			assertStringIncludes(body, '"_filePickerOpen":true');
-
-			const empty = await router.fetch(
-				signalGet("/files/search", { fileQuery: "definitely-missing" }),
-			);
-			assertStringIncludes(await empty.text(), '"_filePickerOpen":false');
-			assertEquals(
-				(await router.fetch(signalGet("/files/search", {}))).status,
-				400,
-			);
-			assertEquals(
-				(
-					await router.fetch(
-						new Request("http://localhost/files/search?datastar=%7B"),
-					)
-				).status,
-				400,
-			);
-		} finally {
-			await Promise.all([
-				rm(firstWorkspace, { recursive: true }),
-				rm(secondWorkspace, { recursive: true }),
-			]);
-		}
-	},
-);
+		const empty = await router.fetch(
+			signalGet("/files/search", { fileQuery: "definitely-missing" }),
+		);
+		assertStringIncludes(await empty.text(), '"_filePickerOpen":false');
+		assertEquals((await router.fetch(signalGet("/files/search", {}))).status, 400);
+		assertEquals(
+			(
+				await router.fetch(
+					new Request("http://localhost/files/search?datastar=%7B"),
+				)
+			).status,
+			400,
+		);
+	} finally {
+		await Promise.all([
+			rm(firstWorkspace, { recursive: true }),
+			rm(secondWorkspace, { recursive: true }),
+		]);
+	}
+});
 
 test("workspace browser creates folders in the browsed directory and rejects invalid names", async () => {
 	const workspace = await makeTempDir();
@@ -839,6 +829,32 @@ test("file links resolve inside and outside paths to the editor without download
 			});
 			assertEquals(response.headers.get("content-disposition"), null);
 		}
+		for (const [linkedPath, editorPath] of [
+			[name, name],
+			[outside, outside],
+		] as const) {
+			const response = await createRouter(context).fetch(
+				new Request("http://localhost/files/open", {
+					method: "POST",
+					headers: { "content-type": "application/json" },
+					body: JSON.stringify({ path: linkedPath }),
+				}),
+			);
+			assertEquals(response.status, 200);
+			assertEquals(await response.json(), {
+				path: editorPath,
+				workspacePath: workspace,
+			});
+		}
+		const existsResponse = await createRouter(context).fetch(
+			new Request("http://localhost/files/exists", {
+				method: "POST",
+				headers: { "content-type": "application/json" },
+				body: JSON.stringify({ paths: [name, outside, "no-such-file.ts"] }),
+			}),
+		);
+		assertEquals(existsResponse.status, 200);
+		assertEquals(await existsResponse.json(), { existing: [name, outside] });
 	} finally {
 		await rm(workspace, { recursive: true });
 		await rm(outside);

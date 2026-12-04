@@ -19,6 +19,8 @@ import { Icon } from "#src/ui/icon.tsx";
 import { renderMermaid } from "#src/ui/mermaid.ts";
 import { BoundedCache } from "#src/ui/render-cache.ts";
 import { syncHtml } from "#src/ui/sync-html.ts";
+import { linkifyFileMentionsInHtml } from "#src/utils/file-mentions.ts";
+import { existingMentionPath } from "#src/utils/workspace.ts";
 import { fileUriToPath } from "#static/file-uri.js";
 
 // Streaming entries track roughly two restored pages; final results deduplicate
@@ -56,6 +58,7 @@ type RendererFeatures = {
 type StreamingMarkdownState = {
 	renderer: WordsHtmlRenderer;
 	themeKey: string;
+	workspacePath: string;
 	features: RendererFeatures;
 	markdown: string;
 	stableHtml: string;
@@ -166,28 +169,35 @@ function applyStreamingUpdate(
 ): string {
 	const update = state.renderer.render(markdown, incomplete, active);
 	if (update.reset) {
-		state.stableHtml = postProcessHtml(update.stable);
+		state.stableHtml = postProcessHtml(update.stable, state.workspacePath);
 	} else if (update.addition) {
-		state.stableHtml += postProcessHtml(update.addition);
+		state.stableHtml += postProcessHtml(update.addition, state.workspacePath);
 	}
-	state.html = dedupeMermaidIds(state.stableHtml + postProcessHtml(update.pending));
+	state.html = dedupeMermaidIds(
+		state.stableHtml + postProcessHtml(update.pending, state.workspacePath),
+	);
 	state.markdown = markdown;
 	return state.html;
 }
 
 export function renderMarkdownStreaming(
 	markdown: string,
-	options: { cacheKey?: string } = {},
+	options: { cacheKey?: string; workspacePath?: string } = {},
 ): string {
 	const cacheKey = options.cacheKey;
+	const workspacePath = options.workspacePath ?? "";
 	const themeKey = codeThemeKey();
 	const cached = cacheKey ? streamingCache.get(cacheKey) : undefined;
-	if (cached?.markdown === markdown && cached.themeKey === themeKey) {
+	if (
+		cached?.markdown === markdown &&
+		cached.themeKey === themeKey &&
+		cached.workspacePath === workspacePath
+	) {
 		return cached.html;
 	}
 	// Restored messages can reuse their final HTML without starting a session.
 	if (!cached && cacheKey) {
-		const final = getCachedFinal(markdown, cacheKey);
+		const final = getCachedFinal(markdown, cacheKey, "", workspacePath);
 		if (final !== undefined) return final;
 	}
 
@@ -196,7 +206,7 @@ export function renderMarkdownStreaming(
 		const renderer = createRenderer(markdown, "", features);
 		try {
 			const update = renderer.render(markdown, true, true);
-			return dedupeMermaidIds(postProcessHtml(update.html));
+			return dedupeMermaidIds(postProcessHtml(update.html, workspacePath));
 		} finally {
 			renderer.dispose();
 		}
@@ -206,12 +216,14 @@ export function renderMarkdownStreaming(
 	if (
 		!state ||
 		state.themeKey !== themeKey ||
+		state.workspacePath !== workspacePath ||
 		!featuresMatch(state.features, features)
 	) {
 		state?.renderer.dispose();
 		state = {
 			renderer: createRenderer(cacheKey, "", features),
 			themeKey,
+			workspacePath,
 			features,
 			markdown: "",
 			stableHtml: "",
@@ -232,12 +244,28 @@ export function releaseMarkdownStreamingState(cacheKey: string): void {
 
 export function renderMarkdownFinal(
 	markdown: string,
-	options: { localImageBase?: string; cacheKey?: string } = {},
+	options: {
+		localImageBase?: string;
+		cacheKey?: string;
+		workspacePath?: string;
+	} = {},
 ): string {
 	const localImageBase = options.localImageBase ?? "";
+	const workspacePath = options.workspacePath ?? "";
 	const scope = options.cacheKey ?? markdown;
-	const cacheKey = finalMarkdownCacheKey(markdown, options.cacheKey, localImageBase);
-	const cached = getCachedFinal(markdown, options.cacheKey, localImageBase, cacheKey);
+	const cacheKey = finalMarkdownCacheKey(
+		markdown,
+		options.cacheKey,
+		localImageBase,
+		workspacePath,
+	);
+	const cached = getCachedFinal(
+		markdown,
+		options.cacheKey,
+		localImageBase,
+		workspacePath,
+		cacheKey,
+	);
 	if (cached !== undefined) {
 		if (options.cacheKey) releaseMarkdownStreamingState(options.cacheKey);
 		return cached;
@@ -253,6 +281,7 @@ export function renderMarkdownFinal(
 	if (
 		streaming &&
 		streaming.themeKey === codeThemeKey() &&
+		streaming.workspacePath === workspacePath &&
 		featuresMatch(streaming.features, features)
 	) {
 		try {
@@ -268,7 +297,10 @@ export function renderMarkdownFinal(
 	// Common messages without custom URLs or Mermaid reuse a shared renderer.
 	if (!features.customUrls && !features.mermaid) {
 		const renderer = getSharedFinalRenderer(features.fencedCode);
-		const html = postProcessHtml(renderer.render(markdown, false, false).html);
+		const html = postProcessHtml(
+			renderer.render(markdown, false, false).html,
+			workspacePath,
+		);
 		finalCache.set(cacheKey, { markdown, html });
 		return html;
 	}
@@ -276,7 +308,7 @@ export function renderMarkdownFinal(
 	const renderer = createRenderer(scope, localImageBase, features);
 	try {
 		const update = renderer.render(markdown, false, false);
-		const html = dedupeMermaidIds(postProcessHtml(update.html));
+		const html = dedupeMermaidIds(postProcessHtml(update.html, workspacePath));
 		finalCache.set(cacheKey, { markdown, html });
 		return html;
 	} finally {
@@ -300,18 +332,21 @@ function finalMarkdownCacheKey(
 	markdown: string,
 	scope = "",
 	localImageBase = "",
+	workspacePath = "",
 ): string {
 	// Only diagrams contain message-scoped SVG identifiers. Ordinary Markdown
 	// can share final HTML even when a restore assigns new message identifiers.
 	const diagramScope = mermaidPattern.test(markdown) ? scope : "";
-	return `${codeThemeKey()}\0${localImageBase}\0${diagramScope}\0${markdown.length}\0${Bun.hash(markdown)}`;
+	const mentionScope = markdown.includes("@") ? workspacePath : "";
+	return `${codeThemeKey()}\0${localImageBase}\0${mentionScope}\0${diagramScope}\0${markdown.length}\0${Bun.hash(markdown)}`;
 }
 
 function getCachedFinal(
 	markdown: string,
 	scope = "",
 	localImageBase = "",
-	key = finalMarkdownCacheKey(markdown, scope, localImageBase),
+	workspacePath = "",
+	key = finalMarkdownCacheKey(markdown, scope, localImageBase, workspacePath),
 ): string | undefined {
 	const entry = finalCache.get(key);
 	return entry?.markdown === markdown ? entry.html : undefined;
@@ -455,17 +490,23 @@ function transformImage(html: string): string {
 	);
 }
 
-function postProcessHtml(html: string): string {
-	if (!html.includes('data-code-action="copy"')) return html;
-	return html
-		.replaceAll(
-			'<span><button type="button" data-code-action="copy" aria-label="Copy code">Copy</button></span>',
-			copyButtonHtml,
-		)
-		.replaceAll(
-			'<span><button type="button" data-code-action="copy" aria-label="Copy code" disabled="">Copy</button></span>',
-			copyButtonDisabledHtml,
-		);
+function postProcessHtml(html: string, workspacePath = ""): string {
+	let processed = html;
+	if (processed.includes('data-code-action="copy"')) {
+		processed = processed
+			.replaceAll(
+				'<span><button type="button" data-code-action="copy" aria-label="Copy code">Copy</button></span>',
+				copyButtonHtml,
+			)
+			.replaceAll(
+				'<span><button type="button" data-code-action="copy" aria-label="Copy code" disabled="">Copy</button></span>',
+				copyButtonDisabledHtml,
+			);
+	}
+	if (!workspacePath) return processed;
+	return linkifyFileMentionsInHtml(processed, (path) =>
+		existingMentionPath(path, workspacePath),
+	);
 }
 
 /** Ensures identical Mermaid blocks within one message never share SVG IDs. */

@@ -9,6 +9,12 @@ export function bindFileLinks() {
 			const link =
 				event.target instanceof Element ? event.target.closest("a[href]") : null;
 			if (!(link instanceof HTMLAnchorElement)) return;
+			const filePath = link.getAttribute("data-pi-file-path") ?? "";
+			if (filePath) {
+				event.preventDefault();
+				void followFileLink({ path: filePath });
+				return;
+			}
 			const markedUri = link.getAttribute("data-pi-file-link") ?? "";
 			const markedPath = markedUri ? fileUriToPath(markedUri) : undefined;
 			const uri = markedPath === undefined ? link.href : markedUri;
@@ -18,13 +24,18 @@ export function bindFileLinks() {
 			// File navigation is forbidden from the HTTP UI. Claim the click even if
 			// another client handler already prevented it, then delegate to the backend.
 			event.preventDefault();
-			void followFileLink(uri);
+			void followFileLink({ uri });
 		},
 		{ capture: true },
 	);
 }
 
-async function followFileLink(uri) {
+export function openFileLinkPath(path) {
+	if (!path) return;
+	void followFileLink({ path });
+}
+
+async function followFileLink(payload) {
 	const endpoint = document.body.dataset.filesOpenEndpoint;
 	if (!endpoint) return;
 
@@ -32,7 +43,7 @@ async function followFileLink(uri) {
 		const response = await fetch(endpoint, {
 			method: "POST",
 			headers: { "content-type": "application/json" },
-			body: JSON.stringify({ uri }),
+			body: JSON.stringify(payload),
 		});
 		if (!response.ok) {
 			throw new Error(

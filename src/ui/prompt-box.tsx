@@ -4,6 +4,7 @@ import type { AppStateSnapshot } from "#src/state/app-store.ts";
 import { renderExtensionWidgets } from "#src/ui/extension-widgets.tsx";
 import { Icon } from "#src/ui/icon.tsx";
 import { ShortcutKbd, ShortcutTooltip } from "#src/ui/keyboard.tsx";
+import { renderFileMentionText } from "#src/ui/messages.tsx";
 import { renderSlashPicker } from "#src/ui/pickers.tsx";
 import { renderPromptAction } from "#src/ui/prompt-action.tsx";
 import { renderModelPicker, renderThinkingPicker } from "#src/ui/prompt-pickers.tsx";
@@ -29,6 +30,7 @@ export function renderPromptBox(state: AppStateSnapshot): string {
 			data-effect="
 				const draft = window.piUi.promptDrafts.sync($_promptSessionKey, $prompt);
 				if (draft !== null) window.piUi.prompt.setValue(draft);
+				window.piUi.prompt.syncMentions($_promptSessionKey);
 				window.piUi.fileTransfer.syncSession($_promptSessionKey);
 				$_filePickerOpen;
 				$_slashPickerOpen;
@@ -68,25 +70,32 @@ export function renderPromptBox(state: AppStateSnapshot): string {
 			>
 				{renderExtensionWidgets(state, "aboveEditor")}
 				<div class="prompt-editor-row">
-					<textarea
-						id="prompt-input"
-						class="prompt-input"
-						placeholder={
-							state.isTemporarySession
-								? "Temporary chat"
-								: "Ask pi anything…"
-						}
-						data-attr:placeholder="$_temporarySession ? 'Temporary chat' : 'Ask pi anything…'"
-						aria-label="Message"
-						aria-autocomplete="list"
-						aria-haspopup="listbox"
-						data-preserve-attr="aria-controls aria-activedescendant"
-						aria-keyshortcuts={keybindAria("focus-prompt")}
-						rows="1"
-						data-bind:prompt
-						attrs={{
-							"data-on:input__debounce.150ms": `@post('${endpoints.extensionUiEditor}', { payload: { prompt: $prompt } })`,
-							"data-on:pi-ui-file-query__debounce.20ms": `
+					<div class="prompt-input-stack">
+						<div
+							id="prompt-input-mirror"
+							class="prompt-input-mirror"
+							aria-hidden="true"
+							data-ignore-morph
+						/>
+						<textarea
+							id="prompt-input"
+							class="prompt-input"
+							placeholder={
+								state.isTemporarySession
+									? "Temporary chat"
+									: "Ask pi anything…"
+							}
+							data-attr:placeholder="$_temporarySession ? 'Temporary chat' : 'Ask pi anything…'"
+							aria-label="Message"
+							aria-autocomplete="list"
+							aria-haspopup="listbox"
+							data-preserve-attr="aria-controls aria-activedescendant"
+							aria-keyshortcuts={keybindAria("focus-prompt")}
+							rows="1"
+							data-bind:prompt
+							attrs={{
+								"data-on:input__debounce.150ms": `@post('${endpoints.extensionUiEditor}', { payload: { prompt: $prompt } })`,
+								"data-on:pi-ui-file-query__debounce.20ms": `
 								if (typeof evt.detail?.query === 'string') {
 									$_fileSearchController?.abort?.();
 									$_fileSearchController = new AbortController();
@@ -97,69 +106,70 @@ export function renderPromptBox(state: AppStateSnapshot): string {
 									});
 								}
 							`,
-							"data-on:keydown__window": keybindAction(
-								"focus-prompt",
-								`el.focus({ preventScroll: true });
+								"data-on:keydown__window": keybindAction(
+									"focus-prompt",
+									`el.focus({ preventScroll: true });
 							el.selectionStart = el.value.length;
 							el.selectionEnd = el.value.length;`,
-							),
-						}}
-						data-on:input="
-							window.piUi.promptHistory.handleInput();
-							$_slashPickerOpen = window.piUi.pickers.slashQuery() !== null;
-						"
-						data-on:pi-ui-picker-close="$_slashPickerOpen = false"
-						data-on:pi-ui-file-close={`
-							$_fileSearchController?.abort?.();
-							$_fileSearchController = '';
-							$_filePickerOpen = false;
-						`}
-						data-effect={`if ($_sessionTransitionStatus !== 'loading') {
-							window.piUi.prompt.autofocus();
-						}`}
-						data-on:paste={`if (window.piUi.fileTransfer.hasFiles(evt.clipboardData)) {
-							evt.preventDefault();
-							window.piUi.fileTransfer.insert(evt.clipboardData);
-						}`}
-						data-on:keydown={`
-							window.piUi.promptHistory.handleKeydown(evt, $_promptHistory);
-							if (
-								evt.code === 'Escape' &&
-								!evt.ctrlKey &&
-								!evt.metaKey &&
-								!evt.altKey &&
-								!evt.shiftKey &&
-								!window.piUi.pickers.isOpen() &&
-								document.querySelector('[data-send-trigger]')
-							) {
+								),
+							}}
+							data-on:input="
+								window.piUi.promptHistory.handleInput();
+								$_slashPickerOpen = window.piUi.pickers.slashQuery() !== null;
+							"
+							data-on:pi-ui-picker-close="$_slashPickerOpen = false"
+							data-on:pi-ui-file-close={`
+								$_fileSearchController?.abort?.();
+								$_fileSearchController = '';
+								$_filePickerOpen = false;
+							`}
+							data-effect={`if ($_sessionTransitionStatus !== 'loading') {
+								window.piUi.prompt.autofocus();
+							}`}
+							data-on:paste={`if (window.piUi.fileTransfer.hasFiles(evt.clipboardData)) {
 								evt.preventDefault();
-								el.blur();
-							}
-							if (evt.altKey && evt.code === 'ArrowUp') {
-								evt.preventDefault();
-								@post('${endpoints.promptDequeue}', { payload: {}, retry: 'never' });
-							}
-							if (
-								evt.key === 'Enter' &&
-								!evt.shiftKey &&
-								!evt.isComposing &&
-								window.piUi.fileTransfer.canSubmit($prompt) &&
-								!window.piUi.pickers.isOpen()
-							) {
-								evt.preventDefault();
-								window.piUi.notifications.requestPermission();
-								window.piUi.messageScroll.scrollBottom();
-								const submittedPrompt = $prompt;
-								$_promptSubmitting = true;
-								window.piUi.prompt.clear();
-								window.piUi.fileTransfer.submit(
-									evt.altKey ? '${endpoints.promptFollowUp}' : '${endpoints.prompt}',
-									submittedPrompt,
-									evt.altKey ? 'followUp' : undefined,
-								);
-							}
-						`}
-					></textarea>
+								window.piUi.fileTransfer.insert(evt.clipboardData);
+							}`}
+							data-on:keydown={`
+								window.piUi.promptHistory.handleKeydown(evt, $_promptHistory);
+								if (
+									evt.code === 'Escape' &&
+									!evt.ctrlKey &&
+									!evt.metaKey &&
+									!evt.altKey &&
+									!evt.shiftKey &&
+									!window.piUi.pickers.isOpen() &&
+									document.querySelector('[data-send-trigger]')
+								) {
+									evt.preventDefault();
+									el.blur();
+								}
+								if (evt.altKey && evt.code === 'ArrowUp') {
+									evt.preventDefault();
+									@post('${endpoints.promptDequeue}', { payload: {}, retry: 'never' });
+								}
+								if (
+									evt.key === 'Enter' &&
+									!evt.shiftKey &&
+									!evt.isComposing &&
+									window.piUi.fileTransfer.canSubmit($prompt) &&
+									!window.piUi.pickers.isOpen()
+								) {
+									evt.preventDefault();
+									window.piUi.notifications.requestPermission();
+									window.piUi.messageScroll.scrollBottom();
+									const submittedPrompt = $prompt;
+									$_promptSubmitting = true;
+									window.piUi.prompt.clear();
+									window.piUi.fileTransfer.submit(
+										evt.altKey ? '${endpoints.promptFollowUp}' : '${endpoints.prompt}',
+										submittedPrompt,
+										evt.altKey ? 'followUp' : undefined,
+									);
+								}
+							`}
+						></textarea>
+					</div>
 					<div class="prompt-editor-actions">
 						<div class="prompt-shortcut-hint">
 							<ShortcutKbd shortcut={activeKeybind("focus-prompt")} />
@@ -276,8 +286,8 @@ function renderQueuedMessages(state: AppStateSnapshot): string {
 					>
 						{label}
 					</span>
-					<span class="prompt-queue-text" safe>
-						{text}
+					<span class="prompt-queue-text">
+						{renderFileMentionText(text, state.projectRoot)}
 					</span>
 					{itemIndex === 0 ? (
 						<button

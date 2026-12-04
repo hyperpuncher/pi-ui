@@ -161,6 +161,7 @@ export class MessageRenderService {
 			{
 				thinkingHidden: snapshot.thinkingHidden,
 				minimalMode: snapshot.minimalMode,
+				workspacePath: snapshot.projectRoot,
 			},
 		);
 	}
@@ -170,6 +171,7 @@ export class MessageRenderService {
 		return renderMessage(this.project(message), this.compactTools, {
 			thinkingHidden: this.store.thinkingHidden,
 			minimalMode: this.store.minimalMode,
+			workspacePath: this.store.workspacePath,
 		});
 	}
 	clearExpansions(): void {
@@ -332,9 +334,13 @@ export class MessageRenderService {
 			return undefined;
 		}
 		if (!message.text.trim()) return undefined;
+		const options = {
+			cacheKey: message.id,
+			workspacePath: this.store.workspacePath,
+		};
 		return this.isStreamingMessage(message.id)
-			? renderMarkdownStreaming(message.text, { cacheKey: message.id })
-			: renderMarkdownFinal(message.text, { cacheKey: message.id });
+			? renderMarkdownStreaming(message.text, options)
+			: renderMarkdownFinal(message.text, options);
 	}
 	private project(message: TranscriptMessage): AppMessage {
 		const index = this.store.transcript.getMessageIndex(message.id);

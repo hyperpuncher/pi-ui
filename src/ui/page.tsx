@@ -125,6 +125,7 @@ export function renderPage(
 					data-minimal-mode={state.minimalMode}
 					data-agent-active={Boolean(state.activityText)}
 					data-files-import-endpoint={endpoints.filesImport}
+					data-files-exists-endpoint={endpoints.filesExists}
 					data-files-open-endpoint={endpoints.filesOpen}
 					data-workspace-files-endpoint={workspaceFilesBase}
 					data-workspace-review-endpoint={workspaceReviewBase}
