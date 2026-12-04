@@ -953,7 +953,7 @@ function nestedEditDiffCounts(args: JsonValue | undefined): string | undefined {
 	return parts.length ? parts.join(" ") : undefined;
 }
 
-function renderNestedToolCalls(message: AppMessage) {
+function renderNestedToolCalls(message: AppMessage, compactTools = false) {
 	const nested = message.nestedCalls;
 	if (!nested?.calls.length) return "";
 	const visibleCalls = nested.calls.filter(
@@ -1012,7 +1012,7 @@ function renderNestedToolCalls(message: AppMessage) {
 									? formatDuration(call.durationMs)
 									: undefined,
 					},
-					true,
+					compactTools,
 				);
 			})}
 			{showIncomplete && (
@@ -1161,34 +1161,33 @@ function renderToolMeta(message: AppMessage, expanded: boolean) {
 
 function resolveToolHeaderParts(
 	message: AppMessage,
-	options: {
-		expanded: boolean;
-		hasBlockInput: boolean;
-		showInlineNested: boolean;
-		nestedVisible: boolean;
-	},
+	options: { compactTools: boolean; expanded: boolean; hasBlockInput: boolean },
 ) {
 	const rawParts = message.titleParts;
 	if (!rawParts?.length) return { parts: rawParts, truncated: false };
-	if (options.expanded) {
+	const { compactTools, expanded, hasBlockInput } = options;
+	if (expanded) {
 		return {
-			parts: options.hasBlockInput
+			parts: hasBlockInput
 				? rawParts.filter((part) => !isBlockInputPart(part))
 				: rawParts,
 			truncated: false,
 		};
 	}
-	if (options.hasBlockInput && options.showInlineNested) {
-		return {
-			parts: rawParts.filter((part) => !isBlockInputPart(part)),
-			truncated: true,
-		};
-	}
-	if (options.hasBlockInput && !options.nestedVisible) {
+	if (hasBlockInput) {
+		const hasNested = Boolean(message.nestedCalls?.calls.length);
+		if (!compactTools && (hasNested || message.state === "running")) {
+			return {
+				parts: rawParts.filter((part) => !isBlockInputPart(part)),
+				truncated: true,
+			};
+		}
 		const summaryParts = nestedCallsSummaryParts(message);
 		if (summaryParts) {
 			return { parts: [rawParts[0]!, ...summaryParts], truncated: true };
 		}
+	} else if (!compactTools) {
+		return { parts: rawParts, truncated: false };
 	}
 	const compacted = rawParts.map(compactToolTitlePart);
 	return {
@@ -1209,15 +1208,14 @@ function renderToolMessage(
 	const hasBlockInput = blockInputParts.length > 0;
 	const hasNested = Boolean(message.nestedCalls?.calls.length);
 	const showInlineNested = !expanded && !compactTools && hasNested;
-	const nestedVisible = showInlineNested || (expanded && hasNested);
+	const compactTitle = !expanded && (compactTools || hasBlockInput);
 	const resolved = resolveToolHeaderParts(message, {
+		compactTools,
 		expanded,
 		hasBlockInput,
-		showInlineNested,
-		nestedVisible,
 	});
 	const fallbackTitle = message.title ?? "Tool";
-	const compactedFallback = !expanded
+	const compactedFallback = compactTitle
 		? compactToolTitlePart({ text: fallbackTitle })
 		: undefined;
 	const headerParts = resolved.parts;
@@ -1256,7 +1254,9 @@ function renderToolMessage(
 		<>
 			<span class="tool-row-main">
 				<span
-					class={expanded ? "tool-row-content" : "tool-title-compact-content"}
+					class={
+						compactTitle ? "tool-title-compact-content" : "tool-row-content"
+					}
 				>
 					{stepPrefix}
 					{title}
@@ -1297,7 +1297,7 @@ function renderToolMessage(
 			) : (
 				<div class="tool-row-header tool-row-static">{rowContent}</div>
 			)}
-			{showInlineNested && renderNestedToolCalls(message)}
+			{showInlineNested && renderNestedToolCalls(message, compactTools)}
 			{expanded && (
 				<div class="tool-body">
 					{hasBlockInput && (
@@ -1309,7 +1309,7 @@ function renderToolMessage(
 							</pre>
 						</div>
 					)}
-					{renderNestedToolCalls(message)}
+					{renderNestedToolCalls(message, compactTools)}
 					{renderImageAttachments(
 						message.attachments,
 						"tool-image-attachments",

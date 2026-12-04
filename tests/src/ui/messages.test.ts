@@ -627,6 +627,12 @@ test("nested tool call command expands independently on toggle", () => {
 		},
 	]);
 	const [tool] = store.transcript.messages;
+	const defaultHtml = renderer.renderMessageElement(tool!.id)!;
+	assertStringIncludes(defaultHtml, "nested_line_20");
+
+	store.toolOutputHidden = true;
+	renderer.toggleMessageExpand(tool!.id);
+	patched.length = 0;
 	const collapsed = renderer.renderMessageElement(tool!.id)!;
 	assertStringIncludes(collapsed, "nested_line_1");
 	assertStringExcludes(collapsed, "nested_line_20");

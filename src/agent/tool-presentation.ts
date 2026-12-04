@@ -25,7 +25,9 @@ export function toolTitleParts(
 ): TranscriptMessageTitlePart[] {
 	const record = asRecord(args);
 	if (toolName === "bash" && record) {
-		const timeout = isNumber(record.timeout) ? ` timeout ${record.timeout}s` : "";
+		const timeout = isNumber(record.timeout)
+			? ` timeout\u00A0${record.timeout}s`
+			: "";
 		return [
 			{ text: "$ ", tone: "accent", mono: true },
 			{
@@ -242,16 +244,19 @@ function argumentLines(args: JsonValue): string[] {
 	if (args === null) return [];
 	const record = asRecord(args);
 	const entries = record ? Object.entries(record) : [["args", args] as const];
-	return entries.map(([key, value]) =>
+	return entries.map(([key, value]) => {
 		// Multi-line text, such as code, keeps its lines as a block scalar.
-		isString(value) && value.trimEnd().includes("\n")
-			? `${Bun.YAML.stringify(key)}: |\n${value
-					.trimEnd()
+		if (isString(value)) {
+			const trimmed = value.replace(/^(?:[ \t]*\r?\n)+/, "").trimEnd();
+			if (trimmed.includes("\n")) {
+				return `${Bun.YAML.stringify(key)}: |\n${trimmed
 					.split("\n")
 					.map((line) => `  ${line}`)
-					.join("\n")}`
-			: Bun.YAML.stringify({ [key]: value }, null, 2),
-	);
+					.join("\n")}`;
+			}
+		}
+		return Bun.YAML.stringify({ [key]: value }, null, 2);
+	});
 }
 
 function extractToolText<Result>(result: Result): string {

@@ -794,6 +794,11 @@
 	.tool-row-toggle {
 		cursor: pointer;
 	}
+	.tool-row-static {
+		width: 100%;
+		margin: 0;
+		padding: 0;
+	}
 	.tool-row-main {
 		display: inline-flex;
 		min-width: 0;
@@ -817,6 +822,9 @@
 	.tool-title-compact-content * {
 		display: inline;
 		white-space: nowrap;
+	}
+	.tool-title-compact-content .tool-title-yaml {
+		margin-inline-start: 1ch;
 	}
 	.tool-title-compact-content .shell-line {
 		padding-inline-start: 0;
@@ -876,6 +884,9 @@
 
 		position: relative;
 		padding-left: 1.75rem;
+	}
+	.tool-timeline-item:not(.minimal-activity) {
+		display: flow-root;
 	}
 	.message-thought.tool-timeline-item:not(.message-context) {
 		--timeline-dot-y: 0.75rem;
