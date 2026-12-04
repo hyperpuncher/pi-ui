@@ -146,17 +146,6 @@
 		cursor: pointer;
 	}
 
-	.prompt-input-link {
-		color: inherit;
-		text-decoration: underline;
-		text-decoration-color: color-mix(in oklch, currentColor 42%, transparent);
-		text-underline-offset: 3px;
-	}
-
-	.prompt-input-link.is-hovered {
-		text-decoration-color: currentColor;
-	}
-
 	@supports (animation-timeline: scroll(self y)) and (animation-range: 0% 200%) {
 		.prompt-input-mirror,
 		.prompt-input {

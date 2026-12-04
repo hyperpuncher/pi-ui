@@ -358,4 +358,24 @@
 			pointer-events: auto;
 		}
 	}
+
+	:is(
+		.message-link,
+		.file-mention-link,
+		.prompt-input-link,
+		.markdown-content a[href]
+	) {
+		color: inherit;
+		text-decoration: underline;
+		text-decoration-color: color-mix(in oklch, currentColor 42%, transparent);
+		text-underline-offset: 2px;
+	}
+	:is(
+		.message-link,
+		.file-mention-link,
+		.prompt-input-link,
+		.markdown-content a[href]
+	):is(:hover, :focus-visible, .is-hovered) {
+		text-decoration-color: currentColor;
+	}
 }
