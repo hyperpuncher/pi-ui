@@ -58,6 +58,7 @@ function displayImageSize(width?: number, height?: number) {
 export type MessageRenderOptions = {
 	thinkingHidden?: boolean;
 	minimalMode?: boolean;
+	agentActive?: boolean;
 	workspacePath?: string;
 };
 
@@ -659,6 +660,57 @@ function renderElapsedMeta(timestamp: Date, className: string) {
 	);
 }
 
+function renderMinimalActivityRow(
+	message: AppMessage,
+	props: {
+		className: string;
+		live: boolean;
+		state: "running" | "success" | "error" | "thought";
+		label: string;
+		step?: number;
+		content: JSX.Element | string;
+		settledMeta?: string;
+	},
+): string {
+	const startedAt = message.activityStartedAt ?? message.timestamp;
+	const settled =
+		props.settledMeta ??
+		(message.activityStartedAt
+			? formatElapsedSeconds(
+					Math.max(0, message.timestamp.getTime() - startedAt.getTime()),
+					true,
+				) || message.meta
+			: message.meta);
+	return syncHtml(
+		<article class={props.className} id={`message-${message.id}`}>
+			<StatusIcon
+				class="tool-state-dot"
+				state={props.live ? "running" : props.state}
+				label={props.label}
+			/>
+			<div class="tool-row-header tool-row-static minimal-live-row minimal-activity">
+				<span class="tool-row-main">
+					<span class="tool-title-compact-content minimal-activity-label">
+						{props.step && props.step > 0 ? (
+							<span class="minimal-step-prefix">step {props.step} · </span>
+						) : (
+							""
+						)}
+						{props.content}
+					</span>
+				</span>
+				{props.live
+					? renderElapsedMeta(startedAt, "tool-meta")
+					: settled && (
+							<span class="tool-meta" safe>
+								{settled}
+							</span>
+						)}
+			</div>
+		</article>,
+	);
+}
+
 function renderNarrativeMessage(
 	message: AppMessage,
 	options: MessageRenderOptions = {},
@@ -667,28 +719,20 @@ function renderNarrativeMessage(
 		const thoughtState = message.streaming ? "running" : "thought";
 		const isMinimalRow = Boolean(options.minimalMode) && !message.minimalExpanded;
 		if (isMinimalRow) {
-			return syncHtml(
-				<article
-					class="message message-narrative message-thought thought-foreground"
-					id={`message-${message.id}`}
-				>
-					<div class="tool-timeline-item minimal-activity">
-						<StatusIcon
-							class="tool-state-dot"
-							state={thoughtState}
-							label={message.streaming ? "Thinking" : "Thought"}
-						/>
-						<p class="minimal-activity-label">
-							{message.activityStep && message.activityStep > 0
-								? `step ${message.activityStep + 1} · `
-								: ""}
-							{message.streaming ? "thinking…" : "thought"}
-						</p>
-						{message.streaming &&
-							renderElapsedMeta(message.timestamp, "tool-meta")}
-					</div>
-				</article>,
-			);
+			const live = Boolean(options.agentActive) || Boolean(message.streaming);
+			return renderMinimalActivityRow(message, {
+				className:
+					"message message-narrative message-thought tool-timeline-item thought-foreground",
+				live,
+				state: "thought",
+				label: live ? "Thinking" : "Thought",
+				step:
+					message.activityStep && message.activityStep > 0
+						? message.activityStep + 1
+						: undefined,
+				content: live ? "thinking…" : "thought",
+				settledMeta: message.thoughtDuration,
+			});
 		}
 		const content =
 			message.renderedHtml ??
@@ -1243,6 +1287,22 @@ function renderToolMessage(
 	compactTools = false,
 	options: MessageRenderOptions = {},
 ): string {
+	if (options.minimalMode && !message.minimalExpanded) {
+		const status = toolMessageStatus(message);
+		const live = Boolean(options.agentActive) || message.state === "running";
+		const parts = message.titleParts?.map((part) => compactToolTitlePart(part).part);
+		return renderMinimalActivityRow(message, {
+			className: "message message-tool tool-timeline-item minimal-live-tool",
+			live,
+			state: status.state,
+			label: live ? "Working" : status.label,
+			step: message.activityStep,
+			content: renderToolTitle(
+				compactToolTitlePart({ text: message.title ?? "Tool" }).part.text,
+				parts,
+			),
+		});
+	}
 	const status = toolMessageStatus(message);
 	const expanded = isDefaultExpandedTool(message, compactTools);
 	const rawParts = message.titleParts;
@@ -1274,15 +1334,6 @@ function renderToolMessage(
 	);
 	const isExpandable =
 		hasOutput || hasNested || hasImages || hasBlockInput || titleTruncated;
-	const stepPrefix =
-		!expanded &&
-		options.minimalMode &&
-		!message.minimalExpanded &&
-		message.activityStep ? (
-			<span class="minimal-step-prefix">step {message.activityStep} · </span>
-		) : (
-			""
-		);
 
 	const codePart = expanded
 		? blockInputParts.find((part) => part.highlight === "javascript")
@@ -1300,7 +1351,6 @@ function renderToolMessage(
 						compactTitle ? "tool-title-compact-content" : "tool-row-content"
 					}
 				>
-					{stepPrefix}
 					{title}
 				</span>
 				{isExpandable && (

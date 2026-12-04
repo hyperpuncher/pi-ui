@@ -543,6 +543,35 @@ test("minimal mode summarizes thinking-only turns, skips hidden thought markdown
 	);
 });
 
+test("minimal live tool rows keep errors collapsed, tick while active, and settle on stop", () => {
+	const store = new AppStore();
+	store.minimalMode = true;
+	store.transcript.setActivityText("Working…");
+	const renderer = new MessageRenderService(store, () => {});
+	store.transcript.replaceMessages([
+		{ role: "thought", text: "planning", timestamp: new Date(1_000) },
+		{
+			role: "tool",
+			title: "html missing",
+			text: "HTML file not found",
+			format: "output",
+			state: "error",
+			timestamp: new Date(6_000),
+		},
+	]);
+	const toolId = store.transcript.messages[1]!.id;
+	const active = renderer.renderMessageElement(toolId)!;
+	assertStringIncludes(active, 'data-state="running"');
+	assertStringIncludes(active, 'data-elapsed-start="1000"');
+	assertStringExcludes(active, "HTML file not found");
+
+	store.transcript.setActivityText(undefined);
+	const stopped = renderer.renderMessageElement(toolId)!;
+	assertStringIncludes(stopped, 'data-state="error"');
+	assertStringIncludes(stopped, "5s");
+	assertStringExcludes(stopped, "data-elapsed-start=");
+});
+
 test("codemode tool code collapses to a 1-line preview and expands into tool-input-surface on toggle", () => {
 	const store = new AppStore();
 	const patched: string[] = [];

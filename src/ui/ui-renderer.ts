@@ -75,6 +75,7 @@ export class UiRenderer implements AppStorePresentation {
 	private compactTools: boolean;
 	private thinkingHidden: boolean;
 	private minimalMode: boolean;
+	private agentActive: boolean;
 	private readonly streamEpoch = crypto.randomUUID().slice(0, 8);
 	private revision = 0;
 	private sidebar = { html: "", layout: "" };
@@ -100,6 +101,7 @@ export class UiRenderer implements AppStorePresentation {
 		this.compactTools = this.messages.compactTools;
 		this.thinkingHidden = store.thinkingHidden;
 		this.minimalMode = store.minimalMode;
+		this.agentActive = Boolean(store.activityText);
 		this.transcriptSessionKey = store.promptSessionKey;
 		store.attachPresentation(this);
 	}
@@ -225,9 +227,17 @@ export class UiRenderer implements AppStorePresentation {
 		const displayPresentationChanged =
 			toolPresentationChanged || this.thinkingHidden !== this.store.thinkingHidden;
 		if (toolPresentationChanged) this.messages.clearExpansions();
+		const nextAgentActive = Boolean(this.store.activityText);
+		if (this.store.minimalMode && this.agentActive !== nextAgentActive) {
+			const last = this.store.transcript.messages.at(-1);
+			if (last && (last.role === "tool" || last.role === "thought")) {
+				this.messages.messageUpdated(last.id);
+			}
+		}
 		this.compactTools = this.messages.compactTools;
 		this.thinkingHidden = this.store.thinkingHidden;
 		this.minimalMode = this.store.minimalMode;
+		this.agentActive = nextAgentActive;
 		const viewPending = this.viewPending;
 		this.viewPending = false;
 		// The view patch updates the mode attributes, so restore after it.

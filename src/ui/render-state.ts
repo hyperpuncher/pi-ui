@@ -23,6 +23,8 @@ export type AppMessage = TranscriptMessage & {
 	activitySummary?: AppActivitySummary;
 	/** Running tool step index for live minimal-mode progress. */
 	activityStep?: number;
+	/** Turn activity start timestamp for live minimal-mode total elapsed timer. */
+	activityStartedAt?: Date;
 	/** True when this thought is actively streaming. */
 	streaming?: boolean;
 	/** Elapsed duration for a completed thought when measurable. */

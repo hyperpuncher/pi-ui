@@ -196,7 +196,7 @@ test("tool display changes rerender only the active presentation", async () => {
 	await readUntil(reader, (text) => text.includes('"_minimalMode":true'));
 	assertIncludes(
 		state.renderer.messages.renderMessageElement(id)!,
-		'aria-expanded="false"',
+		"minimal-live-tool",
 	);
 
 	state.update(() => {

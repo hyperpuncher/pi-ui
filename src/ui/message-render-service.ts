@@ -161,6 +161,7 @@ export class MessageRenderService {
 			{
 				thinkingHidden: snapshot.thinkingHidden,
 				minimalMode: snapshot.minimalMode,
+				agentActive: Boolean(snapshot.activityText),
 				workspacePath: snapshot.projectRoot,
 			},
 		);
@@ -171,6 +172,7 @@ export class MessageRenderService {
 		return renderMessage(this.project(message), this.compactTools, {
 			thinkingHidden: this.store.thinkingHidden,
 			minimalMode: this.store.minimalMode,
+			agentActive: Boolean(this.store.activityText),
 			workspacePath: this.store.workspacePath,
 		});
 	}
@@ -256,9 +258,10 @@ export class MessageRenderService {
 			this.store.transcript;
 		return id === activeThoughtMessageId || id === activeAssistantMessageId;
 	}
-	private isToolExpanded(message: TranscriptMessage): boolean {
+	private isToolExpanded(message: TranscriptMessage, minimalExpanded = false): boolean {
 		const override = this.toolExpansionOverrides.get(message.id);
 		if (override !== undefined) return override;
+		if (this.store.minimalMode && !minimalExpanded) return false;
 		if (this.compactTools) return message.state === "error";
 		return isSignalTool(message);
 	}
@@ -292,22 +295,24 @@ export class MessageRenderService {
 		}
 		return ids;
 	}
-	private activityStep(
-		message: TranscriptMessage,
-		index: number | undefined,
-	): number | undefined {
-		if (index === undefined || !this.store.minimalMode) return undefined;
-		if (!isActivityRole(message.role)) return undefined;
+	private activityProgress(message: TranscriptMessage, index: number | undefined) {
+		if (index === undefined || !this.store.minimalMode) return {};
+		if (!isActivityRole(message.role)) return {};
 		const messages = this.store.transcript.allMessages;
 		let stepCount = message.role === "tool" ? 1 : 0;
+		let first = message;
 		for (
 			let cursor = index - 1;
 			cursor >= 0 && isActivityRole(messages[cursor]!.role);
 			cursor -= 1
 		) {
-			if (messages[cursor]!.role === "tool") stepCount += 1;
+			first = messages[cursor]!;
+			if (first.role === "tool") stepCount += 1;
 		}
-		return stepCount > 0 ? stepCount : undefined;
+		return {
+			step: stepCount > 0 ? stepCount : undefined,
+			startedAt: first.timestamp,
+		};
 	}
 	private thoughtDuration(
 		message: TranscriptMessage,
@@ -346,11 +351,14 @@ export class MessageRenderService {
 		const index = this.store.transcript.getMessageIndex(message.id);
 		const minimalExpanded =
 			isActivityRole(message.role) && this.isMinimalExpanded(index);
-		const toolExpanded = message.role === "tool" && this.isToolExpanded(message);
+		const toolExpanded =
+			message.role === "tool" && this.isToolExpanded(message, minimalExpanded);
+		const progress = this.activityProgress(message, index);
 		return {
 			...message,
 			activitySummary: this.activitySummary(message, index),
-			activityStep: this.activityStep(message, index),
+			activityStep: progress.step,
+			activityStartedAt: !minimalExpanded ? progress.startedAt : undefined,
 			streaming:
 				message.role === "thought" &&
 				this.store.transcript.activeThoughtMessageId === message.id,

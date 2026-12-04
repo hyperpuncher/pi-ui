@@ -652,6 +652,9 @@
 		color: color-mix(in oklch, var(--text-muted) 80%, var(--surface-base));
 		font-weight: 400;
 	}
+	.minimal-live-row .tool-title-accent {
+		color: var(--text-muted);
+	}
 	.message-system-row {
 		max-width: 48rem;
 	}
@@ -1013,20 +1016,6 @@
 		> :is(.message-thought, .message-tool):not(.minimal-turn-expanded)
 		+ .message-user {
 		margin-top: calc(var(--message-gap) - var(--message-tool-narrative-gap));
-	}
-
-	/* Keep the latest non-error tool spinning until the assistant reply arrives. */
-	[data-minimal-mode][data-agent-active]
-		#message-list
-		> .message-tool:not(:has(~ :is(.message-assistant, .message-user)))
-		.status-icon:not([data-state="error"]) {
-		--status-tone: var(--text-muted);
-		--status-arc: 28 100;
-		--status-spin: status-spin;
-
-		.status-icon-mark {
-			opacity: 0;
-		}
 	}
 
 	/* Show only the latest live activity row, plus any turn the user explicitly expanded. */
