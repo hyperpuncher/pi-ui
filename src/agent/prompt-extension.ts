@@ -5,27 +5,51 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { getDocsPath, getExamplesPath, getReadmePath, VERSION } from "#pi/config.js";
 import { version } from "#src/version.ts";
 
-const piUiSection = `You run inside pi-ui, a browser interface for pi. The user reads your replies in a web page, not a terminal: Markdown, tables, local or remote images, and clickable file links render. When pointing to a local file, use a Markdown link with its verified absolute \`file://\` URL. Questions about the interface, its keybindings, themes and settings refer to pi-ui; its docs are at https://raw.githubusercontent.com/hyperpuncher/pi-ui/refs/tags/v${version}/README.md. The pi docs describe the terminal app; use them for pi itself, such as extensions, skills, models and the SDK.
-Use compact Mermaid 12.1 diagrams in \`mermaid\` fences when useful. Use short labels and add accTitle/accDescr where supported. The app applies colors and fonts automatically; do not override them. Mermaid diagrams do not support arbitrary HTML, JavaScript callbacks, external plugins, custom icon packs, or typeset math.`;
+const piUiSection =
+	"Replies render in pi-ui (pi's browser UI): Markdown, tables, images, compact Mermaid 12.1 diagrams (`mermaid` fences, no custom colors or HTML), and clickable local file links (verified absolute `file://` URLs).";
 
-const piDocsUrl = `https://raw.githubusercontent.com/earendil-works/pi/refs/tags/v${VERSION}/packages/coding-agent`;
-// Raw URLs serve files only, so the examples folder links to its listing page.
-const piExamplesUrl = `https://github.com/earendil-works/pi/tree/v${VERSION}/packages/coding-agent/examples`;
+// Raw URLs serve files only, so directory links point to GitHub tree listings.
+const piTreeUrl = `https://github.com/earendil-works/pi/tree/v${VERSION}/packages/coding-agent`;
+const piUiReadmeUrl = `https://raw.githubusercontent.com/hyperpuncher/pi-ui/refs/tags/v${version}/README.md`;
 
-/** Point pi's local docs paths at the matching release, for builds that do not ship them. */
-export function linkPiDocs(docs: string): string {
-	return docs
-		.replaceAll(getReadmePath(), `${piDocsUrl}/README.md`)
-		.replaceAll(getDocsPath(), `${piDocsUrl}/docs`)
-		.replaceAll(getExamplesPath(), piExamplesUrl);
+function buildDocsSection(): string {
+	const local = existsSync(getReadmePath());
+	const docs = local ? getDocsPath() : `${piTreeUrl}/docs`;
+	const examples = local ? getExamplesPath() : `${piTreeUrl}/examples`;
+	return [
+		"Docs (read only when asked about pi or pi-ui):",
+		`- pi docs: ${docs}`,
+		`- pi examples: ${examples}`,
+		`- pi-ui README: ${piUiReadmeUrl}`,
+	].join("\n");
 }
 
 export function promptExtension(pi: ExtensionAPI) {
 	pi.on("before_agent_start", (event) => {
-		const { sections } = event.systemPromptOptions;
+		const { sections, selectedTools, hiddenTools, toolGuidelines, promptGuidelines } =
+			event.systemPromptOptions;
 		sections["pi-ui"] = piUiSection;
-		// The compiled binary looks for pi's docs next to itself, where they do not exist.
-		const docs = /<docs>\n([\s\S]*?)\n<\/docs>/.exec(event.systemPrompt)?.[1];
-		if (docs && !existsSync(getReadmePath())) sections.docs = linkPiDocs(docs);
+		if (!sections.docs) sections.docs = buildDocsSection();
+		// Drop prescriptive file-tool and redundant default rules; let frontier models choose tools freely.
+		delete toolGuidelines.read;
+		delete toolGuidelines.edit;
+		delete toolGuidelines.write;
+		if (!sections.rules) {
+			const hidden = new Set(hiddenTools);
+			const rules = new Set<string>();
+			for (const name of selectedTools) {
+				if (hidden.has(name)) continue;
+				for (const rule of toolGuidelines[name] ?? []) {
+					const trimmed = rule.trim();
+					if (trimmed) rules.add(trimmed);
+				}
+			}
+			for (const rule of promptGuidelines) {
+				const trimmed = rule.trim();
+				if (trimmed) rules.add(trimmed);
+			}
+			rules.add("Be concise in your responses");
+			sections.rules = [...rules].map((rule) => `- ${rule}`).join("\n");
+		}
 	});
 }

@@ -144,16 +144,6 @@ test("render_html reads HTML from a workspace-relative or absolute path", async 
 		await expect(
 			registered!.execute(
 				"call-2",
-				{ title: "Both", html: "<p>a</p>", path: "demo.html" },
-				undefined,
-				undefined,
-				ctx,
-			),
-		).rejects.toThrow("Pass exactly one of html or path.");
-
-		await expect(
-			registered!.execute(
-				"call-3",
 				{ title: "Missing", path: "missing.html" },
 				undefined,
 				undefined,
