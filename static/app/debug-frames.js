@@ -1,5 +1,5 @@
 // Measures callback intervals, not frames presented by the display.
-export function createFrameSampler() {
+function createFrameSampler() {
 	let previous;
 	let startedAt;
 	let intervals = [];

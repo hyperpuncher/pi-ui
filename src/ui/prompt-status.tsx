@@ -31,7 +31,7 @@ export function renderPromptStatus(state: AppStateSnapshot): string {
 	);
 }
 
-export function renderUsageIndicators(usage: AppUsage): string {
+function renderUsageIndicators(usage: AppUsage): string {
 	const contextPercent = usage.contextPercent ?? 0;
 	const limitPercent =
 		usage.limits?.windows.reduce(

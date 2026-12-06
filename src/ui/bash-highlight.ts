@@ -164,7 +164,7 @@ function encodeLiteral(value: string, quote: string, next = ""): string {
 	}
 	const encoded = JSON.stringify(value).slice(1, -1);
 	return quote === "'"
-		? encoded.replaceAll('\\\"', '"').replaceAll("'", "\\'")
+		? encoded.replaceAll('\\"', '"').replaceAll("'", "\\'")
 		: encoded;
 }
 

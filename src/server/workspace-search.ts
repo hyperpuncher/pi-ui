@@ -52,7 +52,7 @@ export function isHiddenDirectoryName(
 	return false;
 }
 
-export async function listWindowsDrives(): Promise<string[]> {
+async function listWindowsDrives(): Promise<string[]> {
 	if (process.platform !== "win32") return [];
 	const letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
 	const checks = [...letters].map(async (letter) => {
