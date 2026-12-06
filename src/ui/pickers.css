@@ -139,28 +139,6 @@
 		gap: 0.5rem;
 		padding: 0.25rem 0.25rem 0.125rem;
 	}
-	.workspace-mode-tabs {
-		display: inline-flex;
-		gap: 2px;
-		border: 1px solid var(--border);
-		border-radius: var(--radius-md);
-		background: var(--surface-control);
-		padding: 2px;
-	}
-	.workspace-mode-tab {
-		border-radius: calc(var(--radius-md) - 2px);
-		padding: 0.25rem 0.625rem;
-		color: var(--text-muted);
-		font-size: var(--text-xs);
-		font-weight: 500;
-	}
-	.workspace-mode-tab:hover {
-		color: var(--text);
-	}
-	.workspace-mode-tab[aria-selected="true"] {
-		background: var(--surface-muted);
-		color: var(--text);
-	}
 	.workspace-browser-bar {
 		display: flex;
 		flex-direction: column;

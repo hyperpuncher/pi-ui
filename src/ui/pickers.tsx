@@ -457,14 +457,13 @@ function renderWorkspacePickerHeader(
 	return syncHtml(
 		<div class="workspace-dialog-header">
 			<div
-				class="workspace-mode-tabs"
+				class="segmented-control"
 				role="tablist"
 				aria-label="Workspace picker mode"
 			>
 				<button
 					type="button"
 					role="tab"
-					class="workspace-mode-tab"
 					data-ref:_ws-recent-tab
 					aria-selected={mode === "recent" ? "true" : "false"}
 					data-on:click={
@@ -478,7 +477,6 @@ function renderWorkspacePickerHeader(
 				<button
 					type="button"
 					role="tab"
-					class="workspace-mode-tab"
 					data-ref:_ws-browse-tab
 					aria-selected={mode === "browse" ? "true" : "false"}
 					data-on:click={

@@ -315,7 +315,11 @@
 			font-weight: 500;
 		}
 
-		& > button[aria-pressed="true"] {
+		& > button:hover {
+			color: var(--text);
+		}
+
+		& > button:is([aria-pressed="true"], [aria-selected="true"]) {
 			background: var(--surface-base);
 			color: var(--text);
 			box-shadow: var(--shadow-sm);
@@ -323,7 +327,10 @@
 	}
 
 	@media (forced-colors: active) {
-		.segmented-control > button[aria-pressed="true"]:not(:focus-visible) {
+		.segmented-control
+			> button:is([aria-pressed="true"], [aria-selected="true"]):not(
+				:focus-visible
+			) {
 			outline: 1px solid Highlight;
 			outline-offset: -1px;
 		}
