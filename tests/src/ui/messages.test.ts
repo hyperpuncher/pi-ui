@@ -211,6 +211,25 @@ test("shell tools collapse settled output by default and escape expanded output"
 	assertStringExcludes(expanded, "<script>");
 });
 
+test("shell commands trim leading blank lines and trailing newlines so $ stays on the first line", async () => {
+	await loadHighlighter();
+	const html = renderMessage(
+		tool({
+			titleParts: toolTitleParts("bash", {
+				command: "\n  \nadb devices\nsleep 1\n\n",
+				timeout: 10,
+			}),
+		}),
+	);
+	assertStringExcludes(html, '<span class="shell-line"></span>');
+	assertEquals(html.match(/class="shell-line"/g)?.length, 2);
+	assertStringIncludes(html, 'adb devices</span>\n<span class="shell-line"');
+	assertStringIncludes(
+		html,
+		'sleep 1<span class="tool-title-mono tool-title-muted"> timeout\u00A010s</span></span>',
+	);
+});
+
 test("codemode shows nested calls inline in default mode and full script/output when expanded", async () => {
 	await loadHighlighter();
 	const code = '// preserve comments\ntext("<script>");';

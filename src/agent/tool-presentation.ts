@@ -25,13 +25,14 @@ export function toolTitleParts(
 ): TranscriptMessageTitlePart[] {
 	const record = asRecord(args);
 	if (toolName === "bash" && record) {
+		const command = stringValue(record.command).trim() || "…";
 		const timeout = isNumber(record.timeout)
 			? ` timeout\u00A0${record.timeout}s`
 			: "";
 		return [
 			{ text: "$ ", tone: "accent", mono: true },
 			{
-				text: stringValue(record.command) || "…",
+				text: command,
 				mono: true,
 				highlight: "bash",
 			},
@@ -86,8 +87,9 @@ export function toolTitle(
 ): string {
 	const record = asRecord(args);
 	if (toolName === "bash" && record) {
+		const command = stringValue(record.command).trim() || "…";
 		const timeout = isNumber(record.timeout) ? ` timeout ${record.timeout}s` : "";
-		return `$ ${stringValue(record.command) || "…"}${timeout}`;
+		return `$ ${command}${timeout}`;
 	}
 
 	const mcpTool = mcpToolLabel(toolName);
