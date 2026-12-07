@@ -61,9 +61,12 @@ export function htmlExtension(pi: ExtensionAPI) {
 	pi.registerTool({
 		name: htmlToolName,
 		label: "Render HTML",
-		promptSnippet: "Render an interactive HTML page inline in the transcript",
+		promptSnippet: "Show a self-contained HTML page inline",
+		promptGuidelines: [
+			"Use render_html for data with a trend or comparison (charts), mockups, and any visual the user asks to see inline",
+		],
 		description:
-			"Render an interactive HTML page inline (~760px desktop, fluid 100% width). Sit flat on the chat background (no outer card/border/filled boxes; use spacing and hairlines). Sandbox allows inline JS, clipboard, and HTTPS assets; blocks fetch. Use theme vars (--text, --text-muted, --surface, --border, --accent, --chart-1..8, --radius, --font-sans, --font-mono) and fixed px heights for charts (no vh units).",
+			"Show a self-contained HTML page inline (~760px desktop, fluid 100% width). Sit flat on the chat background (no outer card/border/filled boxes; use spacing and hairlines). Sandbox allows inline JS, clipboard, and HTTPS assets; blocks fetch. Use theme vars (--text, --text-muted, --surface, --border, --accent, --chart-1..8, --radius, --font-sans, --font-mono) and fixed px heights for charts (no vh units).",
 		parameters,
 		async execute(_toolCallId, params, _signal, _onUpdate, ctx) {
 			const record = asRecord(params);
