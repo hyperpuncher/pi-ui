@@ -62,7 +62,17 @@ type StreamingMarkdownState = {
 	features: RendererFeatures;
 	markdown: string;
 	stableHtml: string;
+	pendingHtml: string;
 	html: string;
+};
+
+export type StreamingMarkdownParts = {
+	html: string;
+	stableHtml: string;
+	pendingHtml: string;
+	additionHtml: string;
+	reset: boolean;
+	hasMermaid: boolean;
 };
 
 const streamingCache = new BoundedCache<string, StreamingMarkdownState>(
@@ -166,18 +176,80 @@ function applyStreamingUpdate(
 	markdown: string,
 	incomplete: boolean,
 	active: boolean,
-): string {
+	recreated: boolean,
+): StreamingMarkdownParts {
 	const update = state.renderer.render(markdown, incomplete, active);
+	const reset = recreated || update.reset;
+	let additionHtml = "";
 	if (update.reset) {
 		state.stableHtml = postProcessHtml(update.stable, state.workspacePath);
 	} else if (update.addition) {
-		state.stableHtml += postProcessHtml(update.addition, state.workspacePath);
+		additionHtml = postProcessHtml(update.addition, state.workspacePath);
+		state.stableHtml += additionHtml;
 	}
-	state.html = dedupeMermaidIds(
-		state.stableHtml + postProcessHtml(update.pending, state.workspacePath),
-	);
+	state.pendingHtml = postProcessHtml(update.pending, state.workspacePath);
+	state.html = state.features.mermaid
+		? dedupeMermaidIds(state.stableHtml + state.pendingHtml)
+		: state.stableHtml + state.pendingHtml;
 	state.markdown = markdown;
-	return state.html;
+	return {
+		html: state.html,
+		stableHtml: state.stableHtml,
+		pendingHtml: state.pendingHtml,
+		additionHtml: reset ? "" : additionHtml,
+		reset,
+		hasMermaid: state.features.mermaid,
+	};
+}
+
+export function renderMarkdownStreamingParts(
+	markdown: string,
+	options: { cacheKey: string; workspacePath?: string },
+): StreamingMarkdownParts {
+	const cacheKey = options.cacheKey;
+	const workspacePath = options.workspacePath ?? "";
+	const themeKey = codeThemeKey();
+	const cached = streamingCache.get(cacheKey);
+	if (
+		cached?.markdown === markdown &&
+		cached.themeKey === themeKey &&
+		cached.workspacePath === workspacePath
+	) {
+		return {
+			html: cached.html,
+			stableHtml: cached.stableHtml,
+			pendingHtml: cached.pendingHtml,
+			additionHtml: "",
+			reset: false,
+			hasMermaid: cached.features.mermaid,
+		};
+	}
+
+	const features = detectFeatures(markdown);
+	let state = cached;
+	let recreated = false;
+	if (
+		!state ||
+		state.themeKey !== themeKey ||
+		state.workspacePath !== workspacePath ||
+		!featuresMatch(state.features, features)
+	) {
+		state?.renderer.dispose();
+		recreated = true;
+		state = {
+			renderer: createRenderer(cacheKey, "", features),
+			themeKey,
+			workspacePath,
+			features,
+			markdown: "",
+			stableHtml: "",
+			pendingHtml: "",
+			html: "",
+		};
+		streamingCache.set(cacheKey, state);
+	}
+
+	return applyStreamingUpdate(state, markdown, true, true, recreated);
 }
 
 export function renderMarkdownStreaming(
@@ -186,23 +258,8 @@ export function renderMarkdownStreaming(
 ): string {
 	const cacheKey = options.cacheKey;
 	const workspacePath = options.workspacePath ?? "";
-	const themeKey = codeThemeKey();
-	const cached = cacheKey ? streamingCache.get(cacheKey) : undefined;
-	if (
-		cached?.markdown === markdown &&
-		cached.themeKey === themeKey &&
-		cached.workspacePath === workspacePath
-	) {
-		return cached.html;
-	}
-	// Restored messages can reuse their final HTML without starting a session.
-	if (!cached && cacheKey) {
-		const final = getCachedFinal(markdown, cacheKey, "", workspacePath);
-		if (final !== undefined) return final;
-	}
-
-	const features = detectFeatures(markdown);
 	if (!cacheKey) {
+		const features = detectFeatures(markdown);
 		const renderer = createRenderer(markdown, "", features);
 		try {
 			const update = renderer.render(markdown, true, true);
@@ -211,28 +268,12 @@ export function renderMarkdownStreaming(
 			renderer.dispose();
 		}
 	}
-
-	let state = cached;
-	if (
-		!state ||
-		state.themeKey !== themeKey ||
-		state.workspacePath !== workspacePath ||
-		!featuresMatch(state.features, features)
-	) {
-		state?.renderer.dispose();
-		state = {
-			renderer: createRenderer(cacheKey, "", features),
-			themeKey,
-			workspacePath,
-			features,
-			markdown: "",
-			stableHtml: "",
-			html: "",
-		};
-		streamingCache.set(cacheKey, state);
+	// Restored messages can reuse their final HTML without starting a session.
+	if (streamingCache.get(cacheKey) === undefined) {
+		const final = getCachedFinal(markdown, cacheKey, "", workspacePath);
+		if (final !== undefined) return final;
 	}
-
-	return applyStreamingUpdate(state, markdown, true, true);
+	return renderMarkdownStreamingParts(markdown, { cacheKey, workspacePath }).html;
 }
 
 export function releaseMarkdownStreamingState(cacheKey: string): void {
@@ -285,7 +326,13 @@ export function renderMarkdownFinal(
 		featuresMatch(streaming.features, features)
 	) {
 		try {
-			const html = applyStreamingUpdate(streaming, markdown, false, false);
+			const html = applyStreamingUpdate(
+				streaming,
+				markdown,
+				false,
+				false,
+				false,
+			).html;
 			finalCache.set(cacheKey, { markdown, html });
 			return html;
 		} finally {

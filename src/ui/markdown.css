@@ -131,11 +131,18 @@
 		cursor: pointer;
 	}
 
-	.markdown-content > :first-child {
+	.markdown-stream-pending:empty {
+		display: none;
+	}
+
+	.markdown-content > :first-child,
+	.markdown-content > .markdown-stream-pending:first-child > :first-child {
 		margin-block-start: 0;
 	}
 
-	.markdown-content > :last-child {
+	.markdown-content > :last-child,
+	.markdown-stream-pending > :last-child,
+	.markdown-content > :has(+ .markdown-stream-pending:empty) {
 		margin-block-end: 0;
 	}
 

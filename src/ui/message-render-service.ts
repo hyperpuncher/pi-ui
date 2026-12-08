@@ -1,4 +1,5 @@
 import { codeThemeKey } from "#src/pierre-theme.ts";
+import type { PatchElementsOptions } from "#src/server/datastar.ts";
 import type { AppStateSnapshot, AppStore } from "#src/state/app-store.ts";
 import type {
 	TranscriptMessage,
@@ -10,8 +11,13 @@ import {
 	renderCodeFinal,
 	renderMarkdownFinal,
 	renderMarkdownStreaming,
+	renderMarkdownStreamingParts,
 } from "#src/ui/markdown.tsx";
-import { renderMessage, renderMessages } from "#src/ui/messages.tsx";
+import {
+	renderMessage,
+	renderMessages,
+	renderStreamingPendingSlot,
+} from "#src/ui/messages.tsx";
 import { BoundedCache, deleteStringKeysWithPrefix } from "#src/ui/render-cache.ts";
 import { type AppMessage, isSignalTool } from "#src/ui/render-state.ts";
 import { formatElapsedSeconds } from "#src/utils/format.ts";
@@ -132,13 +138,17 @@ export class MessageRenderService {
 		string,
 		{ data: string; url: string; width?: number; height?: number }
 	>();
-	private readonly dirtyIds = new Set<string>();
+	private readonly dirtyIds = new Map<string, "full" | "stream">();
 	private readonly toolExpansionOverrides = new Map<string, boolean>();
 	private readonly expandedActivityIds = new Set<string>();
 
 	constructor(
 		private readonly store: AppStore,
-		private readonly patchMessage: (html: string, selector: string) => void,
+		private readonly patchMessage: (
+			html: string,
+			selector: string,
+			options?: PatchElementsOptions,
+		) => void,
 		private readonly options: MessageRenderServiceOptions = {},
 		private readonly frames = { schedule: () => {}, flush: () => {} },
 	) {}
@@ -185,16 +195,16 @@ export class MessageRenderService {
 		if (message?.role === "assistant") {
 			if (this.expandedActivityIds.has(id)) this.expandedActivityIds.delete(id);
 			else this.expandedActivityIds.add(id);
-			this.dirtyIds.add(id);
+			this.dirtyIds.set(id, "full");
 			for (const activityId of this.activityMessageIds(id)) {
-				this.dirtyIds.add(activityId);
+				this.dirtyIds.set(activityId, "full");
 			}
 			this.frames.flush();
 			return;
 		}
 		if (message?.role === "tool") {
 			this.toolExpansionOverrides.set(id, !this.isToolExpanded(message));
-			this.dirtyIds.add(id);
+			this.dirtyIds.set(id, "full");
 			this.frames.flush();
 			return;
 		}
@@ -202,23 +212,22 @@ export class MessageRenderService {
 		const parent = parentId ? this.store.transcript.getMessage(parentId) : undefined;
 		if (parent?.nestedCalls?.calls.some((call) => `${parent.id}-${call.id}` === id)) {
 			this.toolExpansionOverrides.set(id, !this.toolExpansionOverrides.get(id));
-			this.dirtyIds.add(parent.id);
+			this.dirtyIds.set(parent.id, "full");
 			this.frames.flush();
 		}
 	}
 	messageUpdated(id: string): void {
 		releaseMarkdownStreamingState(id);
-		this.dirtyIds.add(id);
+		this.dirtyIds.set(id, "full");
 		this.frames.schedule();
 	}
 	streamingMessageChanged(id: string): void {
-		this.dirtyIds.add(id);
+		if (!this.dirtyIds.has(id)) this.dirtyIds.set(id, "stream");
 		this.frames.schedule();
 	}
 	assistantFinished(ids: { assistantId?: string; thoughtId?: string }): void {
 		for (const id of [ids.thoughtId, ids.assistantId]) {
-			if (id === undefined) continue;
-			this.dirtyIds.add(id);
+			if (id !== undefined) this.dirtyIds.set(id, "full");
 		}
 		this.frames.flush();
 		for (const id of [ids.thoughtId, ids.assistantId]) {
@@ -245,13 +254,42 @@ export class MessageRenderService {
 	}
 	/** Renders messages changed since the last frame. The renderer calls this once per frame. */
 	patchChangedMessages(transcriptPatched: boolean): void {
-		const ids = [...this.dirtyIds];
+		const dirty = [...this.dirtyIds];
 		this.dirtyIds.clear();
 		if (transcriptPatched) return;
-		for (const id of ids) {
+		for (const [id, kind] of dirty) {
+			if (kind === "stream" && this.tryPatchStreamingIncrement(id)) continue;
 			const html = this.renderMessageElement(id);
 			if (html !== undefined) this.patchMessage(html, `#message-${id}`);
 		}
+	}
+	private canStreamIncrementally(message: TranscriptMessage): boolean {
+		if (!this.isStreamingMessage(message.id) || !message.text.trim()) return false;
+		if (message.role === "assistant") return true;
+		return (
+			message.role === "thought" &&
+			!this.store.thinkingHidden &&
+			!this.store.minimalMode
+		);
+	}
+	private tryPatchStreamingIncrement(id: string): boolean {
+		const message = this.store.transcript.getMessage(id);
+		if (!message || !this.canStreamIncrementally(message)) return false;
+		const parts = renderMarkdownStreamingParts(message.text, {
+			cacheKey: id,
+			workspacePath: this.store.workspacePath,
+		});
+		if (parts.reset || parts.hasMermaid) return false;
+		if (parts.additionHtml) {
+			this.patchMessage(parts.additionHtml, `#message-${id}-pending`, {
+				mode: "before",
+			});
+		}
+		this.patchMessage(
+			renderStreamingPendingSlot(id, parts.pendingHtml),
+			`#message-${id}-pending`,
+		);
+		return true;
 	}
 	private isStreamingMessage(id: string): boolean {
 		const { activeThoughtMessageId, activeAssistantMessageId } =
@@ -343,6 +381,13 @@ export class MessageRenderService {
 			cacheKey: message.id,
 			workspacePath: this.store.workspacePath,
 		};
+		if (this.canStreamIncrementally(message)) {
+			const parts = renderMarkdownStreamingParts(message.text, options);
+			return parts.hasMermaid
+				? parts.html
+				: parts.stableHtml +
+						renderStreamingPendingSlot(message.id, parts.pendingHtml);
+		}
 		return this.isStreamingMessage(message.id)
 			? renderMarkdownStreaming(message.text, options)
 			: renderMarkdownFinal(message.text, options);
@@ -359,9 +404,7 @@ export class MessageRenderService {
 			activitySummary: this.activitySummary(message, index),
 			activityStep: progress.step,
 			activityStartedAt: !minimalExpanded ? progress.startedAt : undefined,
-			streaming:
-				message.role === "thought" &&
-				this.store.transcript.activeThoughtMessageId === message.id,
+			streaming: this.isStreamingMessage(message.id),
 			thoughtDuration: this.thoughtDuration(message, index),
 			minimalExpanded: minimalExpanded || undefined,
 			toolExpanded: message.role === "tool" ? toolExpanded : undefined,

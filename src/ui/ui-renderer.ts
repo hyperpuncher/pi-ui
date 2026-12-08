@@ -88,9 +88,11 @@ export class UiRenderer implements AppStorePresentation {
 	) {
 		this.messages = new MessageRenderService(
 			store,
-			(html, selector) => {
+			(html, selector, patchOptions) => {
 				// The pending transcript includes the latest message presentation.
-				if (!this.transcriptPending) hub.patchElement(html, selector);
+				if (!this.transcriptPending) {
+					hub.patchElement(html, selector, patchOptions);
+				}
 			},
 			options,
 			{

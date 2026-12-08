@@ -306,18 +306,6 @@ test("skill and compaction instructions render Markdown", () => {
 	);
 });
 
-test("assistant completion immediately flushes newest streaming content", () => {
-	const state = createState();
-	connect(state);
-	state.appendMessage("assistant", "first");
-	state.syncStreamingText("assistant", "first **latest**");
-	state.finishAssistant();
-	assertIncludes(
-		projectedMessages(state)[0].renderedHtml ?? "",
-		'<strong data-markdown="strong">latest</strong>',
-	);
-});
-
 test("background activation resumes streaming and highlights completed messages", async () => {
 	await loadHighlighter();
 	const background = new TranscriptState({ keys: "N", description: "New" });
@@ -380,16 +368,23 @@ test("messages added while offline appear on reconnect", async () => {
 	assertIncludes(restored, "disconnected");
 });
 
-test("reconnecting during a turn resumes streaming", () => {
+test("reconnecting during a turn resumes incremental streaming", async () => {
 	const state = createState();
-	state.syncStreamingText("assistant", "before **connection** ");
-	connect(state);
-	state.syncStreamingText("assistant", "before **connection** and after");
-	state.finishAssistant();
-	assertIncludes(
-		projectedMessages(state)[0].renderedHtml ?? "",
-		'before <strong data-markdown="strong">connection</strong> and after',
+	state.syncStreamingText("assistant", "Before reconnect.\n\nPending");
+	const id = state.messages[0]!.id;
+	const reader = responseReader(state.createStream(connection().signal));
+	const initial = await readElementAndSignalPatches(reader);
+	assertIncludes(initial, "Before reconnect.");
+	assertIncludes(initial, `id="message-${id}-pending"`);
+
+	state.syncStreamingText(
+		"assistant",
+		"Before reconnect.\n\nPending closed.\n\nAfter reconnect",
 	);
+	const resumed = await readUntil(reader, (text) => text.includes("After reconnect"));
+	assertIncludes(resumed, "data: mode before");
+	assertIncludes(resumed, "Pending closed.");
+	assertNotIncludes(resumed, "Before reconnect.");
 });
 
 test("workspace switches stream prepared content and restore it on reconnect", async () => {
@@ -671,6 +666,48 @@ test("stream skips duplicate initial replay when revision matches and replays wh
 	);
 	assertIncludes(replay, 'id="messages"');
 	staleClient.abort();
+});
+
+test("streaming assistant inserts completed blocks before pending, falls back for mermaid, and cleans up on finish", async () => {
+	const state = createState();
+	const reader = await openInitializedStateStream(state, connection().signal);
+
+	state.syncStreamingText("assistant", "First paragraph.\n\nSecond");
+	const id = state.messages[0]!.id;
+	const firstPatch = await readUntil(reader, (text) =>
+		text.includes(`id="message-${id}-pending"`),
+	);
+	assertIncludes(firstPatch, "data-streaming");
+	assertIncludes(firstPatch, "data-ignore");
+	assertIncludes(firstPatch, "First paragraph.");
+	assertIncludes(firstPatch, "Second");
+
+	state.syncStreamingText(
+		"assistant",
+		"First paragraph.\n\nSecond paragraph.\n\nThird",
+	);
+	const incrementalPatch = await readUntil(reader, (text) => text.includes("Third"));
+	assertIncludes(incrementalPatch, `data: selector #message-${id}-pending`);
+	assertIncludes(incrementalPatch, "data: mode before");
+	assertIncludes(incrementalPatch, "Second paragraph.");
+	assertNotIncludes(incrementalPatch, "First paragraph.");
+
+	state.syncStreamingText(
+		"assistant",
+		"First paragraph.\n\nSecond paragraph.\n\n```mermaid\ngraph TD\nA-->B\n```",
+	);
+	const mermaidFallback = await readUntil(reader, (text) =>
+		text.includes(`data: selector #message-${id}\n`),
+	);
+	assertNotIncludes(mermaidFallback, `id="message-${id}-pending"`);
+
+	state.finishAssistant();
+	const finalPatch = await readUntil(reader, (text) =>
+		text.includes(`data: selector #message-${id}\n`),
+	);
+	assertIncludes(finalPatch, "First paragraph.");
+	assertNotIncludes(finalPatch, "data-streaming");
+	assertNotIncludes(finalPatch, `id="message-${id}-pending"`);
 });
 
 test("server-owned view signals are transport-private", () => {

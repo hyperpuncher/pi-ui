@@ -784,7 +784,9 @@ function renderNarrativeMessage(
 									)}
 						</summary>
 						<div class="thought-details-content">
-							<div class="markdown-content">{content}</div>
+							<div class="markdown-content" data-ignore>
+								{content}
+							</div>
 						</div>
 					</details>
 				</article>,
@@ -801,7 +803,13 @@ function renderNarrativeMessage(
 					label={message.streaming ? "Thinking" : "Thought"}
 				/>
 				<div class="thought-content">
-					<div class="markdown-content">{content}</div>
+					<div
+						class="markdown-content"
+						data-ignore
+						data-streaming={message.streaming || undefined}
+					>
+						{content}
+					</div>
 				</div>
 			</article>,
 		);
@@ -838,8 +846,22 @@ function renderNarrativeMessage(
 					</span>
 				</button>
 			)}
-			<div class="markdown-content">{content}</div>
+			<div
+				class="markdown-content"
+				data-ignore
+				data-streaming={message.streaming || undefined}
+			>
+				{content}
+			</div>
 		</article>,
+	);
+}
+
+export function renderStreamingPendingSlot(id: string, pendingHtml: string): string {
+	return syncHtml(
+		<div id={`message-${id}-pending`} class="markdown-stream-pending">
+			{pendingHtml}
+		</div>,
 	);
 }
 
@@ -941,7 +963,7 @@ function renderContextMessage(message: AppMessage): string {
 					</span>
 				</summary>
 				<div class="tool-output-surface context-output">
-					<div class="markdown-content">
+					<div class="markdown-content" data-ignore>
 						<div>
 							{message.renderedHtml ??
 								renderMarkdownStreaming(message.text)}
