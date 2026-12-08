@@ -50,14 +50,21 @@
 		scale: 0.75;
 	}
 
-	/* Without a status, the title takes the status slot and its gap. */
+	/* Without a status, the title takes the status slot and its gap.
+	   Animate translate instead of margin so status changes stay on the compositor. */
 	.session-status-transition
 		+ :is(.session-sidebar-title, .session-menu-title, .session-rename) {
-		transition: margin-inline-start 120ms ease-out;
+		--session-status-shift: calc(0.875rem + 0.375rem);
+
+		margin-inline-start: calc(var(--session-status-shift) * -1);
+		padding-inline-end: var(--session-status-shift);
+		translate: var(--session-status-shift) 0;
+		transition: translate 120ms ease-out;
 	}
 	.session-status-empty
 		+ :is(.session-sidebar-title, .session-menu-title, .session-rename) {
-		margin-inline-start: calc(-0.875rem - 0.375rem);
+		padding-inline-end: 0;
+		translate: 0 0;
 	}
 	@media (prefers-reduced-motion: reduce) {
 		.session-status-transition,
@@ -265,7 +272,10 @@
 		gap: 1px;
 	}
 
-	/* Keep snapshots inside the scroll viewport. Only row positions animate. */
+	/* Keep snapshots inside the scroll viewport and isolate names from outer transitions. */
+	#session-sidebar-viewport {
+		view-transition-scope: all;
+	}
 	#session-sidebar-viewport::view-transition-group(*) {
 		animation-duration: 150ms;
 		animation-timing-function: var(--ease-out);
