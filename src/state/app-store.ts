@@ -154,7 +154,7 @@ export type UiCommitEffect =
 
 export interface AppStorePresentation {
 	requestCommit(effect?: UiCommitEffect): void;
-	messageAppended(): void;
+	messageAppended(role: TranscriptMessage["role"]): void;
 	messagesRemoved(ids: readonly string[]): void;
 	messageUpdated(id: string): void;
 	streamingMessageChanged(id: string): void;
@@ -378,7 +378,7 @@ export class AppStore {
 		options: TranscriptMessageOptions = {},
 	): string {
 		const id = this.transcript.appendMessage(role, text, options);
-		this.presentation?.messageAppended();
+		this.presentation?.messageAppended(role);
 		return id;
 	}
 	getMessage(id: string): TranscriptMessage | undefined {
@@ -401,7 +401,7 @@ export class AppStore {
 			? this.transcript.getMessage(existingId)?.text
 			: undefined;
 		const id = this.transcript.syncStreamingText(role, text);
-		if (!existingId) this.presentation?.messageAppended();
+		if (!existingId) this.presentation?.messageAppended(role);
 		else if (previousText !== text) this.presentation?.streamingMessageChanged(id);
 	}
 	finishThought(): void {

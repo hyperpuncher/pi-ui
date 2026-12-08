@@ -289,9 +289,12 @@ export class UiRenderer implements AppStorePresentation {
 		}
 		this.transcriptPending = false;
 	}
-	messageAppended(): void {
+	messageAppended(role: TranscriptMessage["role"]): void {
 		if (this.hub.clientCount === 0) return;
 		this.requestCommit({ type: "render-transcript" });
+		if (role === "user" || role === "assistant" || role === "thought") {
+			this.frames.flush();
+		}
 	}
 	messagesRemoved(ids: readonly string[]): void {
 		this.revision += 1;
