@@ -259,9 +259,11 @@
 	.session-sidebar-nav > section {
 		min-height: 0;
 		flex: 1;
+		overflow-x: clip;
 		overflow-y: auto;
 	}
 	.session-sidebar-group {
+		overflow-x: clip;
 		padding: 0 0.5rem 0.5rem;
 	}
 
