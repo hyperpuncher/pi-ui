@@ -194,7 +194,7 @@ export function renderSessionSidebar(state: SessionSidebarState): string {
 								class="session-sidebar-group"
 								aria-label="Recent sessions"
 							>
-								{renderSessionSidebarContent(state)}
+								{sessionSidebarContent(state).html}
 							</div>
 						</section>
 					</nav>
@@ -207,32 +207,37 @@ export function renderSessionSidebar(state: SessionSidebarState): string {
 	);
 }
 
-/** The sidebar HTML, and a key that changes only when row order or grouping does. */
+/** The sidebar HTML, and a key that changes only when rendered headings or row order change. */
 export function sessionSidebarContent(state: SessionSidebarState) {
 	const groups = groupSessionsByDate(state);
-	return {
-		html: renderGroups(state, groups),
-		layout: JSON.stringify(
-			groups.map((group) => [
-				group.key,
-				Boolean(group.label),
-				state.sessionSidebar.archive && group.archived,
-				group.sessions.map(({ session }) => session.path),
-			]),
-		),
-	};
-}
-
-function renderSessionSidebarContent(state: SessionSidebarState): string {
-	return renderGroups(state, groupSessionsByDate(state));
-}
-
-function renderGroups(state: SessionSidebarState, groups: SessionDateGroup[]): string {
 	const archiveGroups = state.sessionSidebar.archive
 		? groups.filter((group) => group.archived)
 		: [];
 	const inlineGroups =
 		archiveGroups.length > 0 ? groups.filter((group) => !group.archived) : groups;
+	return {
+		html: renderGroups(state, inlineGroups, archiveGroups),
+		layout: sidebarLayoutKey(inlineGroups, archiveGroups),
+	};
+}
+
+function sidebarLayoutKey(
+	inlineGroups: readonly SessionDateGroup[],
+	archiveGroups: readonly SessionDateGroup[],
+): string {
+	const describe = (groups: readonly SessionDateGroup[]) =>
+		groups.flatMap((group) => [
+			...(group.label ? [`h:${group.label}`] : []),
+			...group.sessions.map(({ session }) => `s:${session.path}`),
+		]);
+	return JSON.stringify([describe(inlineGroups), describe(archiveGroups)]);
+}
+
+function renderGroups(
+	state: SessionSidebarState,
+	inlineGroups: SessionDateGroup[],
+	archiveGroups: SessionDateGroup[],
+): string {
 	const pageTrigger = state.sessionsHasMore
 		? renderSessionPageTrigger(`session-sidebar-page-${state.sessions.length}`)
 		: undefined;

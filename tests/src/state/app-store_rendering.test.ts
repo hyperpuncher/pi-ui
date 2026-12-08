@@ -440,12 +440,14 @@ test("title changes render escaped HTML on updates and reconnect, never executab
 test("app stream refreshes current and background session statuses", async () => {
 	const state = createState();
 	const controller = connection();
+	const nowIso = new Date().toISOString();
 	const first = {
 		path: "/sessions/first.jsonl",
 		cwd: "/workspace",
 		title: "First session",
 		messageCount: 1,
 		modified: "now",
+		modifiedAt: nowIso,
 	};
 	const second = {
 		path: "/sessions/second.jsonl",
@@ -453,6 +455,7 @@ test("app stream refreshes current and background session statuses", async () =>
 		title: "Second session",
 		messageCount: 2,
 		modified: "earlier",
+		modifiedAt: nowIso,
 	};
 	const response = state.renderer.createStream(controller.signal);
 	const reader = responseReader(response);
@@ -483,6 +486,7 @@ test("app stream refreshes current and background session statuses", async () =>
 	assertIncludes(renamed, "Renamed session");
 	assertNotIncludes(renamed, "data: useViewTransition true");
 
+	// Ending the stream without changing visual row order skips the view transition.
 	state.update(() => {
 		state.setCurrentSessionPath(second.path);
 		state.setActivityText(undefined);
@@ -495,6 +499,17 @@ test("app stream refreshes current and background session statuses", async () =>
 	assertIncludes(completed, 'id="session-sidebar-content"');
 	assertIncludes(completed, 'aria-current="true"');
 	assertNotIncludes(completed, 'aria-label="Current session running"');
+	assertNotIncludes(completed, "data: useViewTransition true");
+
+	// Reordering rows still triggers the scoped view transition.
+	state.update(() => {
+		state.setActivityText("Working…");
+		state.setSessionCatalog([second, first]);
+	});
+	const reordered = await readUntil(reader, (text) =>
+		text.includes("event: datastar-patch-signals"),
+	);
+	assertIncludes(reordered, "data: useViewTransition true");
 });
 
 test("slash search is shared across connections and survives reconnect", async () => {
