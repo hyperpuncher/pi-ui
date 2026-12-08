@@ -169,19 +169,15 @@ export function renderPage(
 							payload: { workspaceReviewPreferences: evt.detail },
 						});
 					`}
-					data-on:pi-ui-workspace-review-submit={`
-						$workspaceReviewComments = evt.detail;
-						@post('${endpoints.workspaceReviewSubmit}', {
-							retry: 'never',
-							filterSignals: { include: /^workspaceReviewComments\\./ },
-						});
-					`}
+					data-on:pi-ui-workspace-review-submit={`@post('${endpoints.workspaceReviewSubmit}', {
+						payload: { workspaceReviewComments: evt.detail },
+						retry: 'never',
+					})`}
 					data-signals__ifmissing={JSON.stringify({
 						_isDraggingFile: false,
 						sessionSearch: "",
 						modelSearch: "",
 						workspaceDraft: "",
-						workspaceReviewComments: { comments: [] },
 						workspaceReviewPreferences: state.workspaceReviewPreferences,
 						sessionDeletePath: "",
 						sessionDeleteTitle: "",
