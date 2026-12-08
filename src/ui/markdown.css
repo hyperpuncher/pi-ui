@@ -134,15 +134,23 @@
 	.markdown-stream-pending:empty {
 		display: none;
 	}
+	.markdown-content[data-streaming] > :not(:last-child) {
+		content-visibility: auto;
+		contain-intrinsic-block-size: auto 3rem;
+	}
 
 	.markdown-content > :first-child,
-	.markdown-content > .markdown-stream-pending:first-child > :first-child {
+	.markdown-content > .markdown-stream-pending:first-child > :first-child,
+	.markdown-content blockquote > :first-child,
+	.markdown-content :where(ul, ol) > li:first-child {
 		margin-block-start: 0;
 	}
 
 	.markdown-content > :last-child,
 	.markdown-stream-pending > :last-child,
-	.markdown-content > :has(+ .markdown-stream-pending:empty) {
+	.markdown-content > :has(+ .markdown-stream-pending:empty),
+	.markdown-content blockquote > :last-child,
+	.markdown-content :where(ul, ol) > li:last-child {
 		margin-block-end: 0;
 	}
 
