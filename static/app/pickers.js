@@ -16,8 +16,13 @@ export function extractSlashPrefix(value, cursor) {
 
 export function currentSlashQuery() {
 	const input = promptInput();
-	if (!input) return null;
+	if (!input || input.selectionStart !== input.selectionEnd) return null;
 	return extractSlashPrefix(input.value, input.selectionStart)?.query ?? null;
+}
+
+function filePrefixAtCaret(input) {
+	if (input.selectionStart !== input.selectionEnd) return undefined;
+	return extractFilePrefix(input.value, input.selectionStart);
 }
 
 export function extractFilePrefix(value, cursor) {
@@ -73,9 +78,20 @@ function syncFromPrompt(event) {
 	queueFileSearch(event.target);
 }
 
+export function syncFileSelection() {
+	const input = promptInput();
+	if (!input || (!activeFilePrefix && !isFileOpen())) return;
+	const match = filePrefixAtCaret(input);
+	if (!match || !activeFilePrefix || match.start !== activeFilePrefix.start) {
+		closeFilePicker();
+	} else {
+		queueFileSearch(input);
+	}
+}
+
 function queueFileSearch(input) {
 	if (filePickerSuppressUntilInput || document.activeElement !== input) return;
-	const match = extractFilePrefix(input.value, input.selectionStart);
+	const match = filePrefixAtCaret(input);
 	if (!match) {
 		closeFilePicker();
 		return;

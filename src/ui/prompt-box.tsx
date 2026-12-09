@@ -117,6 +117,11 @@ export function renderPromptBox(state: AppStateSnapshot): string {
 								window.piUi.promptHistory.handleInput();
 								$_slashPickerOpen = window.piUi.pickers.slashQuery() !== null;
 							"
+							data-on:selectionchange="
+								window.piUi.pickers.syncSelection();
+								if ($_slashPickerOpen && window.piUi.pickers.slashQuery() === null)
+									$_slashPickerOpen = false;
+							"
 							data-on:pi-ui-picker-close="$_slashPickerOpen = false"
 							data-on:pi-ui-file-close={`
 								$_fileSearchController?.abort?.();

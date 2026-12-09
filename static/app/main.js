@@ -32,6 +32,7 @@ import {
 	currentSlashQuery,
 	isFileOpen,
 	isOpen as isPickerOpen,
+	syncFileSelection,
 	syncPickerSelection,
 } from "#static/app/pickers.js";
 import { PromptDrafts } from "#static/app/prompt-drafts.js";
@@ -79,6 +80,7 @@ window.piUi = {
 		isFileOpen,
 		isOpen: isPickerOpen,
 		sync: syncPickerSelection,
+		syncSelection: syncFileSelection,
 	},
 	prompt: {
 		autofocus: autofocusPrompt,
