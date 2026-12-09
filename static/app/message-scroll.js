@@ -61,7 +61,7 @@ function setFollowMode(messages, enabled) {
 	if (enabled) {
 		if (messages.style.overflowAnchor !== "none")
 			messages.style.overflowAnchor = "none";
-	} else if (messages.style.overflowAnchor) {
+	} else if (!heldRow && messages.style.overflowAnchor) {
 		messages.style.removeProperty("overflow-anchor");
 	}
 }
@@ -143,42 +143,78 @@ function followBottom(messages) {
 	followFrame = requestAnimationFrame(step);
 }
 
-// Hold the latest visible user or assistant text before older-page or display-mode patches.
+function findHoldAnchor(messages) {
+	const { top, bottom } = messages.getBoundingClientRect();
+	// Prefer user/assistant text so display-mode toggles (hiding tool rows) keep a valid anchor.
+	const preferred = messages.querySelectorAll(
+		"#message-list > .message-user > .message-user-text, #message-list > .message-assistant > .markdown-content",
+	);
+	let aboveBottom;
+	for (let i = preferred.length - 1; i >= 0; i -= 1) {
+		const rect = preferred[i].getBoundingClientRect();
+		if (rect.height === 0) continue;
+		if (rect.bottom > top && rect.top < bottom)
+			return { row: preferred[i], top: rect.top };
+		if (!aboveBottom && rect.top < bottom)
+			aboveBottom = { row: preferred[i], top: rect.top };
+		if (rect.bottom <= top && aboveBottom) break;
+	}
+	const rows = messages.querySelectorAll("#message-list > .message");
+	for (let i = rows.length - 1; i >= 0; i -= 1) {
+		const rect = rows[i].getBoundingClientRect();
+		if (rect.height === 0) continue;
+		if (rect.bottom > top && rect.top < bottom)
+			return { row: rows[i], top: rect.top };
+		if (rect.bottom <= top) break;
+	}
+	return aboveBottom;
+}
+
+// Hold the latest visible row before older-page or display-mode patches.
 export function holdPosition() {
 	const messages = messagesEl();
 	if (!messages || state.pinnedToBottom || heldRow) return;
+	const anchor = findHoldAnchor(messages);
+	if (!anchor) return;
 	messages.style.overflowAnchor = "none";
-	const bottom = messages.getBoundingClientRect().bottom;
-	const row = [
-		...messages.querySelectorAll(
-			"#message-list > .message-user > .message-user-text, #message-list > .message-assistant > .markdown-content",
-		),
-	].findLast((element) => element.getBoundingClientRect().top < bottom);
-	heldRow = row && { row, top: row.getBoundingClientRect().top };
+	heldRow = { ...anchor, scrollTop: messages.scrollTop };
 }
 
-// Restore in the next frame: diffs hydrate after the patch, before paint.
+// Hydrate any newly patched diffs and restore scroll synchronously before paint.
 export function restorePosition() {
-	requestAnimationFrame(() => {
-		const saved = heldRow;
-		heldRow = undefined;
-		const messages = messagesEl();
-		if (!messages) return;
-		restorePageHeights(messages);
-		if (state.pinnedToBottom) {
-			snapBottom(messages);
-		} else if (saved && messages.contains(saved.row)) {
-			messages.scrollTop += saved.row.getBoundingClientRect().top - saved.top;
+	const saved = heldRow;
+	heldRow = undefined;
+	const messages = messagesEl();
+	if (!messages) return;
+	restorePageHeights(messages);
+	const hydrateDiff = window.piUi?.hydratePierreDiff;
+	if (hydrateDiff) {
+		for (const template of messages.querySelectorAll(
+			'[data-pierre-diff] > template[shadowrootmode="open"]',
+		)) {
+			if (template.parentElement instanceof HTMLElement)
+				hydrateDiff(template.parentElement);
+		}
+	}
+	if (state.pinnedToBottom) {
+		snapBottom(messages);
+	} else if (saved && messages.contains(saved.row)) {
+		// Preserve any user scroll that happened between holdPosition and restorePosition.
+		const delta =
+			saved.row.getBoundingClientRect().top -
+			saved.top +
+			(messages.scrollTop - saved.scrollTop);
+		if (delta !== 0) {
+			messages.scrollTop += delta;
 			state.scrollTop = messages.scrollTop;
 		}
-		setFollowMode(messages, state.pinnedToBottom);
-		updateScrollControl(messages);
-		if (previousUserPending) {
-			previousUserPending = false;
-			scrollPreviousUser();
-		}
-		checkOlderMessages(messages);
-	});
+	}
+	setFollowMode(messages, state.pinnedToBottom);
+	if (previousUserPending) {
+		previousUserPending = false;
+		scrollPreviousUser();
+	}
+	scheduleScrollSync();
 }
 
 function checkOlderMessages(messages) {
@@ -440,6 +476,7 @@ export function scrollBottom() {
 }
 
 export function markUnpinned() {
+	if (!state.pinnedToBottom && followFrame === undefined && !sessionSettling) return;
 	cancelFollow();
 	cancelSessionSettle();
 	state.pinnedToBottom = false;
