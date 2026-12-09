@@ -5,7 +5,11 @@ const scrollControlThresholdPx = 48;
 // Space left above a user message after a jump to it (matches --message-gap).
 const userRowOffsetPx = 32;
 const trimmedMessageLimit = 50;
-const followTimeConstantMs = 60;
+// Critically damped spring angular frequency (rad/s) for live-edge following.
+const followSpringOmega = 24;
+const followSnapDistancePx = 0.75;
+const followSnapVelocityPx = 40;
+const minFirstFollowFrameMs = 1000 / 60;
 // Count at most one 30 fps frame per step so a main-thread stall slows follow
 // down instead of turning it into a jump.
 const maxFollowFrameMs = 1000 / 30;
@@ -24,7 +28,6 @@ let pointerStart;
 let heldRow;
 let previousUserPending = false;
 let followFrame;
-let followTarget = 0;
 let sessionSettling = false;
 let sessionSettleFrame;
 let scrollSyncFrame;
@@ -55,8 +58,12 @@ function cancelSessionSettle() {
 // Follow mode drives scrollTop itself; native anchoring would fight it, so
 // overflow-anchor is off while pinned and back on while reading.
 function setFollowMode(messages, enabled) {
-	if (enabled) messages.style.overflowAnchor = "none";
-	else messages.style.removeProperty("overflow-anchor");
+	if (enabled) {
+		if (messages.style.overflowAnchor !== "none")
+			messages.style.overflowAnchor = "none";
+	} else if (messages.style.overflowAnchor) {
+		messages.style.removeProperty("overflow-anchor");
+	}
 }
 
 function snapBottom(messages) {
@@ -70,34 +77,68 @@ export function snapIfPinned() {
 	if (messages && state.pinnedToBottom) snapBottom(messages);
 }
 
-// The target is measured by the resize observer, not each frame: reading
-// scrollHeight after a streamed DOM update would force layout every frame.
-function followBottom(messages, target) {
-	followTarget = target;
+export function stepFollowSpring(position, velocity, target, elapsedMs) {
+	if (elapsedMs <= 0) return { position, velocity, done: false };
+	if (target <= position) return { position: target, velocity: 0, done: true };
+	const dt = elapsedMs / 1000;
+	const offset = position - target;
+	const decay = Math.exp(-followSpringOmega * dt);
+	const factor = velocity + followSpringOmega * offset;
+	const nextOffset = (offset + factor * dt) * decay;
+	const nextVelocity = (velocity - factor * followSpringOmega * dt) * decay;
+	const nextPosition = target + nextOffset;
+	if (
+		nextPosition >= target - followSnapDistancePx &&
+		Math.abs(nextVelocity) <= followSnapVelocityPx
+	) {
+		return { position: target, velocity: 0, done: true };
+	}
+	return { position: nextPosition, velocity: nextVelocity, done: false };
+}
+
+function followBottom(messages) {
 	if (followFrame !== undefined || document.hidden) return;
 	reducedMotion ??= window.matchMedia("(prefers-reduced-motion: reduce)");
-	const distance = Math.abs(target - messages.scrollTop);
-	if (reducedMotion.matches || distance <= 1 || distance > messages.clientHeight) {
+	const target = bottomOffset(messages);
+	const distance = target - messages.scrollTop;
+	if (
+		reducedMotion.matches ||
+		distance <= followSnapDistancePx ||
+		distance > messages.clientHeight * 1.5
+	) {
 		messages.scrollTop = target;
-		state.scrollTop = messages.scrollTop;
+		state.scrollTop = target;
+		scheduleScrollSync();
 		trimOldMessages();
 		return;
 	}
-	let previousTime = performance.now();
 	let position = messages.scrollTop;
+	let velocity = 0;
+	let lastTime;
 	const step = (time) => {
 		followFrame = undefined;
 		if (!state.pinnedToBottom || document.hidden || !messages.isConnected) return;
-		const elapsed = Math.min(maxFollowFrameMs, Math.max(0, time - previousTime));
-		position +=
-			(followTarget - position) * (1 - Math.exp(-elapsed / followTimeConstantMs));
-		if (reducedMotion.matches || followTarget - position <= 1)
-			position = followTarget;
-		messages.scrollTo({ top: Math.round(position), behavior: "instant" });
-		state.scrollTop = messages.scrollTop;
-		previousTime = time;
-		if (position !== followTarget) followFrame = requestAnimationFrame(step);
-		else trimOldMessages();
+		// Read latest target before writing scrollTop so mid-animation DOM growth
+		// starts smoothly on this frame instead of waiting a frame for ResizeObserver.
+		const currentTarget = bottomOffset(messages);
+		const elapsed =
+			lastTime === undefined
+				? minFirstFollowFrameMs
+				: Math.min(maxFollowFrameMs, Math.max(0, time - lastTime));
+		lastTime = time;
+		const next = reducedMotion.matches
+			? { position: currentTarget, velocity: 0, done: true }
+			: stepFollowSpring(position, velocity, currentTarget, elapsed);
+		position = next.position;
+		velocity = next.velocity;
+		messages.scrollTo({ top: next.position, behavior: "instant" });
+		state.scrollTop = next.position;
+		if (!next.done) {
+			followFrame = requestAnimationFrame(step);
+		} else {
+			scheduleScrollSync();
+			trimOldMessages();
+		}
 	};
 	followFrame = requestAnimationFrame(step);
 }
@@ -183,6 +224,14 @@ export function bindMessageScroll() {
 			const messages = messagesEl();
 			if (!messages || event.target !== messages) return;
 			if (
+				state.pinnedToBottom &&
+				followFrame !== undefined &&
+				!state.middleScrolling &&
+				!state.pointerScrolling
+			) {
+				return;
+			}
+			if (
 				(state.middleScrolling || state.pointerScrolling) &&
 				messages.scrollTop < state.scrollTop
 			) {
@@ -201,7 +250,7 @@ export function bindMessageScroll() {
 				messages.scrollTop = messages.scrollHeight;
 			}
 			state.scrollTop = messages.scrollTop;
-			scheduleScrollSync();
+			if (followFrame === undefined) scheduleScrollSync();
 		},
 		{ capture: true, passive: true },
 	);
@@ -303,8 +352,7 @@ export function bindMessageScroll() {
 	document.addEventListener("visibilitychange", () => {
 		cancelFollow();
 		const messages = messagesEl();
-		if (!document.hidden && state.pinnedToBottom && messages)
-			followBottom(messages, bottomOffset(messages));
+		if (!document.hidden && state.pinnedToBottom && messages) followBottom(messages);
 	});
 
 	bindMessageResize();
@@ -387,7 +435,7 @@ export function scrollBottom() {
 	const messages = messagesEl();
 	if (!messages) return;
 	setFollowMode(messages, true);
-	followBottom(messages, bottomOffset(messages));
+	followBottom(messages);
 	updateScrollControl();
 }
 
@@ -423,15 +471,21 @@ export function bindMessageResize() {
 	const messages = messagesEl();
 	if (!stack || !prompt || !messages) return;
 	if (stack === observedStack && prompt === observedPrompt) return;
-	resizeObserver ??= new ResizeObserver(() => {
-		syncPromptHeight();
+	resizeObserver ??= new ResizeObserver((entries) => {
+		for (const entry of entries) {
+			if (entry.target === observedPrompt) syncPromptHeight(entry);
+		}
 		const current = messagesEl();
 		if (current && state.pinnedToBottom) {
-			setFollowMode(current, true);
-			if (sessionSettling) snapBottom(current);
-			else followBottom(current, bottomOffset(current));
+			if (sessionSettling) {
+				setFollowMode(current, true);
+				snapBottom(current);
+			} else if (followFrame === undefined) {
+				setFollowMode(current, true);
+				followBottom(current);
+			}
 		}
-		scheduleScrollSync();
+		if (followFrame === undefined) scheduleScrollSync();
 	});
 	resizeObserver.disconnect();
 	observedStack = stack;
@@ -441,11 +495,13 @@ export function bindMessageResize() {
 	resizeObserver.observe(messages);
 }
 
-function syncPromptHeight() {
+function syncPromptHeight(entry) {
 	const prompt = document.getElementById("prompt-box");
 	const spacer = document.getElementById("messages-prompt-spacer");
 	if (!(prompt instanceof HTMLElement) || !(spacer instanceof HTMLElement)) return;
-	const value = `${prompt.offsetHeight}px`;
+	const blockSize = entry?.borderBoxSize?.[0]?.blockSize;
+	const height = blockSize > 0 ? Math.round(blockSize) : prompt.offsetHeight;
+	const value = `${height}px`;
 	if (spacer.style.getPropertyValue("--prompt-height") !== value)
 		spacer.style.setProperty("--prompt-height", value);
 }
@@ -477,6 +533,7 @@ function updateScrollControl(messages = messagesEl()) {
 }
 
 function previousUserRow(messages) {
+	if (messages.scrollTop <= 0) return undefined;
 	const top = messages.getBoundingClientRect().top;
 	const rows = messages.querySelectorAll("#message-list > .message-user");
 	for (let index = rows.length - 1; index >= 0; index -= 1) {
