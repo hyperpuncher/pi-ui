@@ -1,7 +1,13 @@
 const styles = new Map();
 const activeLines = new Map();
+const containers = new Map();
+
+const highlightSelector = "[data-hl-palette]";
+const highlightRootMargin = "300px 0px";
+const eagerHighlightLimit = 4;
+
 let sheet;
-let scheduled = false;
+let intersectionObserver;
 
 function ensureHighlight(declaration) {
 	let highlight = styles.get(declaration);
@@ -12,7 +18,7 @@ function ensureHighlight(declaration) {
 	}
 	const name = `pi-hl-${styles.size}`;
 	try {
-		sheet.insertRule(`::highlight(${name}) { ${declaration} }`);
+		sheet.insertRule(`[data-hl]::highlight(${name}) { ${declaration} }`);
 	} catch {
 		return undefined;
 	}
@@ -25,10 +31,13 @@ function ensureHighlight(declaration) {
 function clearLine(line) {
 	const prev = activeLines.get(line);
 	if (!prev) return;
-	for (const [highlight, range] of prev.ranges) {
-		highlight.delete(range);
-	}
+	for (const [highlight, range] of prev.ranges) highlight.delete(range);
 	activeLines.delete(line);
+}
+
+function clearContainerLines(state) {
+	for (const line of state.lines) clearLine(line);
+	state.lines.clear();
 }
 
 function buildRanges(hl, textNode, paletteList) {
@@ -64,7 +73,7 @@ function applyLine(line, palette, paletteList) {
 	const textNode = line.firstChild;
 	if (!hl || !(textNode instanceof Text)) {
 		clearLine(line);
-		return;
+		return false;
 	}
 	const length = textNode.length;
 	const prev = activeLines.get(line);
@@ -75,90 +84,146 @@ function applyLine(line, palette, paletteList) {
 		prev.textNode === textNode &&
 		prev.length === length
 	) {
-		return;
+		return true;
 	}
 	clearLine(line);
 	const ranges = buildRanges(hl, textNode, paletteList);
-	if (ranges.length) activeLines.set(line, { hl, palette, textNode, length, ranges });
+	if (!ranges.length) return false;
+	activeLines.set(line, { hl, palette, textNode, length, ranges });
+	return true;
 }
 
-function syncContainer(container) {
+function syncContainer(container, state) {
 	const palette = container.getAttribute("data-hl-palette");
-	if (!palette) return;
-	const paletteList = palette.split("|");
-	if (container.hasAttribute("data-hl")) {
-		applyLine(container, palette, paletteList);
+	if (!palette) {
+		clearContainerLines(state);
 		return;
 	}
-	for (const line of container.querySelectorAll("[data-hl]")) {
-		applyLine(line, palette, paletteList);
+	const paletteList = palette.split("|");
+	const nextLines = new Set();
+	if (container.hasAttribute("data-hl")) {
+		if (applyLine(container, palette, paletteList)) nextLines.add(container);
+	} else {
+		for (const line of container.querySelectorAll("[data-hl]")) {
+			if (applyLine(line, palette, paletteList)) nextLines.add(line);
+		}
 	}
+	for (const line of state.lines) {
+		if (!nextLines.has(line)) clearLine(line);
+	}
+	state.lines = nextLines;
 }
 
-function syncCodeHighlights() {
-	if (typeof CSS === "undefined" || !("highlights" in CSS)) return;
-	for (const line of activeLines.keys()) {
-		if (!line.isConnected || !line.hasAttribute("data-hl")) clearLine(line);
-	}
-	const root = document.getElementById("app") ?? document.body;
-	if (!root) return;
-	for (const container of root.querySelectorAll("[data-hl-palette]")) {
-		syncContainer(container);
-	}
+function observeContainer(container) {
+	if (containers.has(container)) return undefined;
+	const state = { visible: false, lines: new Set() };
+	containers.set(container, state);
+	intersectionObserver.observe(container);
+	return state;
 }
 
-function hasHighlightNode(nodes) {
+function unobserveContainer(container, state) {
+	intersectionObserver.unobserve(container);
+	clearContainerLines(state);
+	containers.delete(container);
+}
+
+function collectContainers(nodes, target) {
 	for (const node of nodes) {
 		if (!(node instanceof Element)) continue;
-		if (
-			node.hasAttribute("data-hl") ||
-			node.hasAttribute("data-hl-palette") ||
-			node.querySelector("[data-hl], [data-hl-palette]")
-		) {
-			return true;
+		if (node.hasAttribute("data-hl-palette")) target.add(node);
+		for (const child of node.querySelectorAll(highlightSelector)) {
+			target.add(child);
 		}
 	}
-	return false;
 }
 
-function isRelevantMutation(records) {
+function handleMutations(records) {
+	const added = new Set();
+	const dirty = new Set();
+	let prune = false;
 	for (const record of records) {
-		if (record.type === "attributes") return true;
-		if (
-			record.target instanceof Element &&
-			record.target.closest("[data-hl], [data-hl-palette]")
-		) {
-			return true;
+		const element =
+			record.target instanceof Element
+				? record.target
+				: record.target.parentElement;
+		const container = element?.closest(highlightSelector);
+		if (container) dirty.add(container);
+		if (record.type === "attributes") {
+			if (record.attributeName === "data-hl-palette" && containers.size) {
+				prune = true;
+			}
+			continue;
 		}
-		if (
-			hasHighlightNode(record.addedNodes) ||
-			hasHighlightNode(record.removedNodes)
-		) {
-			return true;
+		if (record.type !== "childList") continue;
+		collectContainers(record.addedNodes, added);
+		if (!prune && containers.size) {
+			for (const node of record.removedNodes) {
+				if (node instanceof Element) {
+					prune = true;
+					break;
+				}
+			}
 		}
 	}
-	return false;
-}
-
-function scheduleSync(records) {
-	if (scheduled || (records && !isRelevantMutation(records))) return;
-	scheduled = true;
-	queueMicrotask(() => {
-		scheduled = false;
-		syncCodeHighlights();
-	});
+	if (prune) {
+		for (const [container, state] of containers) {
+			if (!container.isConnected || !container.hasAttribute("data-hl-palette")) {
+				unobserveContainer(container, state);
+			}
+		}
+	}
+	if (added.size) {
+		const fresh = [];
+		for (const container of added) {
+			if (!container.isConnected) continue;
+			const state = observeContainer(container);
+			if (state) fresh.push([container, state]);
+		}
+		// Highlight small live additions immediately so streaming code does not flash.
+		if (fresh.length <= eagerHighlightLimit) {
+			for (const [container, state] of fresh) {
+				state.visible = true;
+				syncContainer(container, state);
+				dirty.delete(container);
+			}
+		}
+	}
+	for (const container of dirty) {
+		if (!container.isConnected) continue;
+		const state =
+			containers.get(container) ??
+			(container.hasAttribute("data-hl-palette")
+				? observeContainer(container)
+				: undefined);
+		if (state?.visible) syncContainer(container, state);
+	}
 }
 
 export function bindCodeHighlights() {
 	if (typeof CSS === "undefined" || !("highlights" in CSS)) return;
-	syncCodeHighlights();
 	const root = document.getElementById("app") ?? document.body;
 	if (!root) return;
-	const observer = new MutationObserver(scheduleSync);
-	observer.observe(root, {
+	intersectionObserver = new IntersectionObserver(
+		(entries) => {
+			for (const entry of entries) {
+				const state = containers.get(entry.target);
+				if (!state) continue;
+				state.visible = entry.isIntersecting;
+				if (state.visible) syncContainer(entry.target, state);
+				else clearContainerLines(state);
+			}
+		},
+		{ rootMargin: highlightRootMargin },
+	);
+	for (const container of root.querySelectorAll(highlightSelector)) {
+		observeContainer(container);
+	}
+	new MutationObserver(handleMutations).observe(root, {
 		childList: true,
 		subtree: true,
 		attributes: true,
 		attributeFilter: ["data-hl", "data-hl-palette"],
+		characterData: true,
 	});
 }
