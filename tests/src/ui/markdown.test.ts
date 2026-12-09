@@ -155,6 +155,26 @@ test.each([
 	},
 );
 
+test("incremental LiveTokenizer streaming matches final highlight output and splits 64-line groups", () => {
+	const lines = [
+		"/* multi-line",
+		"   comment */",
+		...Array.from({ length: 68 }, (_, i) => `export const n${i}: number = ${i};`),
+	];
+	const markdown = `\`\`\`ts\n${lines.join("\n")}\n\`\`\``;
+	const cacheKey = "live-tok-parity";
+	for (let end = 20; end < markdown.length; end += 90) {
+		renderMarkdownStreaming(markdown.slice(0, end), { cacheKey });
+	}
+	const streamed = renderMarkdownStreaming(markdown, { cacheKey });
+	const finalized = renderMarkdownFinal(markdown, { cacheKey });
+	const freshFinal = renderMarkdownFinal(markdown);
+	assertEqual(streamed, freshFinal);
+	assertEqual(finalized, freshFinal);
+	// 70 lines split into two 64-line code-lines groups (+ two line-number groups).
+	assertEqual((finalized.match(/data-markdown="code-lines"/g) ?? []).length, 4);
+});
+
 test("markdown linkifies only existing @file mentions and skips code spans", async () => {
 	const workspace = await makeTempDir();
 	try {

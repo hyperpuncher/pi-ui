@@ -2,17 +2,23 @@ import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { resolve } from "node:path";
 
-import { codeToTokens, isSupportedLanguage, type ThemedToken } from "@pierre/highlights";
+import {
+	codeToTokens,
+	isSupportedLanguage,
+	LiveTokenizer,
+	type ThemedToken,
+} from "@pierre/highlights";
 import {
 	type CodeHighlighterPlugin,
+	type CodeHighlightUpdate,
 	type CodeOptions,
 	createHtmlRenderer,
 	escapeHtml,
 	type HtmlOptions,
 } from "@pierre/words/html";
 
-import { codeThemeObject } from "#src/code-themes.ts";
-import { activeCodeThemes, codeThemeKey } from "#src/pierre-theme.ts";
+import { activeCodeThemeObjects } from "#src/code-themes.ts";
+import { codeThemeKey } from "#src/pierre-theme.ts";
 import { filePreviewUrl } from "#src/server/routes/endpoints.ts";
 import { createHighlightPalette, encodeHighlightLines } from "#src/ui/code-highlights.ts";
 import { Icon } from "#src/ui/icon.tsx";
@@ -66,7 +72,7 @@ type StreamingMarkdownState = {
 	html: string;
 };
 
-export type StreamingMarkdownParts = {
+type StreamingMarkdownParts = {
 	html: string;
 	stableHtml: string;
 	pendingHtml: string;
@@ -101,23 +107,205 @@ let plainFinalRenderer: WordsHtmlRenderer | undefined;
 let codeFinalRendererKey = "";
 let codeFinalRenderer: WordsHtmlRenderer | undefined;
 
+type ThemePair = NonNullable<ReturnType<typeof activeCodeThemeObjects>>;
+
+function contentLineIndex(lineCount: number, code: string): number {
+	return Math.max(0, lineCount - (code.endsWith("\n") ? 2 : 1));
+}
+
+function advanceLiveTokenizer(
+	tokenizer: LiveTokenizer,
+	previous: string,
+	code: string,
+	previousContentLine: number,
+): number {
+	if (code.slice(0, previous.length) === previous) {
+		const line = tokenizer.lineCount - 1;
+		const end = { line, character: tokenizer.getLineLength(line) };
+		const update = tokenizer.applyEdits([
+			{ range: { start: end, end }, newText: code.slice(previous.length) },
+		]);
+		return Math.min(
+			update.lineChanges[0]?.newStartLine ?? tokenizer.lineCount,
+			previousContentLine,
+		);
+	}
+	// Wasm appends a final LF while the open fence's last line is still growing.
+	if (
+		previous.endsWith("\n") &&
+		code.slice(0, previous.length - 1) === previous.slice(0, -1)
+	) {
+		const line = tokenizer.lineCount - 2;
+		const update = tokenizer.applyEdits([
+			{
+				range: {
+					start: { line, character: tokenizer.getLineLength(line) },
+					end: { line: line + 1, character: 0 },
+				},
+				newText: code.slice(previous.length - 1),
+			},
+		]);
+		return Math.min(
+			update.lineChanges[0]?.newStartLine ?? tokenizer.lineCount,
+			previousContentLine,
+		);
+	}
+	tokenizer.reset(code);
+	return 0;
+}
+
+function createLiveCodeSession(
+	themes: ThemePair,
+	highlight: (options: CodeOptions) => string | null,
+) {
+	let tokenizer: LiveTokenizer | undefined;
+	let previous = "";
+	let language = "";
+	let lines: string[] = [];
+	let prefixHtml = "";
+	let prefixLineCount = 0;
+	let result: CodeHighlightUpdate | undefined;
+
+	const dispose = (): void => {
+		tokenizer?.dispose();
+		tokenizer = undefined;
+		previous = "";
+		lines = [];
+		prefixHtml = "";
+		prefixLineCount = 0;
+		result = undefined;
+	};
+
+	const renderTail = (
+		first: number,
+		lineCount: number,
+		lastContentLine: number,
+		lineAt: (index: number) => string,
+	) => {
+		if (first < prefixLineCount) {
+			prefixHtml = "";
+			prefixLineCount = 0;
+		}
+		for (let i = prefixLineCount; i < first; i += 1) prefixHtml += `${lines[i]}\n`;
+		prefixLineCount = first;
+		lines.length = first;
+		let html = "";
+		let lastLineOffset = 0;
+		for (let i = first; i < lineCount; i += 1) {
+			const value = lineAt(i);
+			lines.push(value);
+			if (i > first) html += "\n";
+			if (i === lastContentLine) lastLineOffset = html.length;
+			html += value;
+		}
+		return { html, lastLineOffset };
+	};
+
+	const highlightLines = (options: CodeOptions): CodeHighlightUpdate | null => {
+		if (!isSupportedLanguage(options.language)) {
+			dispose();
+			return null;
+		}
+		const code = options.code.includes("\r")
+			? options.code.replace(/\r\n?/g, "\n")
+			: options.code;
+		if (language !== options.language) {
+			dispose();
+			language = options.language;
+		}
+		if (code === previous && result !== undefined) {
+			const unchanged = result;
+			return {
+				firstLine: lines.length,
+				lineCount: lines.length,
+				html: "",
+				lastLineOffset: 0,
+				get fullHtml() {
+					return unchanged.fullHtml;
+				},
+			};
+		}
+		const previousContentLine = contentLineIndex(lines.length, previous);
+		let first = 0;
+		let lineCount: number;
+		let lineAt: (index: number) => string;
+		if (options.language.toLowerCase() === "ansi") {
+			// LiveTokenizer keeps ANSI escape sequences as text, so tokenize the full fence.
+			const ansiLines = highlight({ ...options, code, meta: "" })!.split("\n");
+			const head = previous.endsWith("\n") ? previous.slice(0, -1) : previous;
+			if (code.slice(0, head.length) === head) first = previousContentLine;
+			lineCount = ansiLines.length;
+			lineAt = (i) => ansiLines[i]!;
+		} else {
+			if (tokenizer === undefined) {
+				tokenizer = new LiveTokenizer({
+					themes,
+					defaultColor: "light-dark()",
+					lang: options.language,
+					code,
+				});
+			} else {
+				first = advanceLiveTokenizer(
+					tokenizer,
+					previous,
+					code,
+					previousContentLine,
+				);
+			}
+			const active = tokenizer;
+			lineCount = active.lineCount;
+			lineAt = (i) => encodeHighlightLine(active.getLineTokens(i).tokens);
+		}
+		const lastContentLine = contentLineIndex(lineCount, code);
+		first = Math.min(first, lastContentLine);
+		const { html, lastLineOffset } = renderTail(
+			first,
+			lineCount,
+			lastContentLine,
+			lineAt,
+		);
+		previous = code;
+		const prefix = prefixHtml;
+		let fullHtml: string | undefined;
+		result = {
+			firstLine: first,
+			lineCount,
+			html,
+			lastLineOffset,
+			get fullHtml() {
+				return (fullHtml ??= prefix + html);
+			},
+		};
+		return result;
+	};
+
+	return {
+		dispose,
+		highlightLines,
+		highlight(options: CodeOptions) {
+			return highlightLines(options)?.fullHtml ?? null;
+		},
+	};
+}
+
 function getCodePlugin(): CodeHighlighterPlugin | undefined {
 	const key = codeThemeKey();
 	if (key === cachedPluginKey && cachedCodePlugin) return cachedCodePlugin;
-	const light = codeThemeObject(activeCodeThemes.light);
-	const dark = codeThemeObject(activeCodeThemes.dark);
-	if (!light || !dark) return undefined;
+	const themes = activeCodeThemeObjects();
+	if (!themes) return undefined;
+	const highlight = ({ code, language }: CodeOptions): string | null => {
+		if (!isSupportedLanguage(language)) return null;
+		const result = codeToTokens(code, {
+			themes,
+			defaultColor: "light-dark()",
+			lang: language,
+		});
+		return result.tokens.map(encodeHighlightLine).join("\n");
+	};
 	cachedPluginKey = key;
 	cachedCodePlugin = {
-		highlight({ code, language }: CodeOptions) {
-			if (!isSupportedLanguage(language)) return null;
-			const result = codeToTokens(code, {
-				themes: { light, dark },
-				defaultColor: "light-dark()",
-				lang: language,
-			});
-			return encodeMarkdownHighlight(result.tokens);
-		},
+		highlight,
+		createSession: () => createLiveCodeSession(themes, highlight),
 	};
 	return cachedCodePlugin;
 }
@@ -130,9 +318,9 @@ function highlightTokenStyle(token: ThemedToken): string {
 	return bg ? `background-color:${bg}` : "";
 }
 
-function encodeMarkdownHighlight(tokens: readonly (readonly ThemedToken[])[]): string {
+function encodeHighlightLine(tokens: readonly ThemedToken[]): string {
 	const palette = createHighlightPalette();
-	const { text, runs } = encodeHighlightLines(tokens, palette, highlightTokenStyle);
+	const { text, runs } = encodeHighlightLines([tokens], palette, highlightTokenStyle);
 	if (!runs) return Bun.escapeHTML(text);
 	return `<span data-hl-palette="${Bun.escapeHTML(palette.styles.join("|"))}" data-hl="${runs}">${Bun.escapeHTML(text)}</span>`;
 }

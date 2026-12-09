@@ -1,7 +1,11 @@
 import type { Theme } from "@pierre/highlights";
 import { themes } from "@pierre/highlights/themes/loader";
 
-import { type CodeThemes, DEFAULT_CODE_THEMES } from "#src/pierre-theme.ts";
+import {
+	activeCodeThemes,
+	type CodeThemes,
+	DEFAULT_CODE_THEMES,
+} from "#src/pierre-theme.ts";
 import { isRecord, isString } from "#src/utils/type-guards.ts";
 
 export type CodeThemeAppearance = keyof CodeThemes;
@@ -29,8 +33,10 @@ const CODE_THEMES: readonly CodeThemeOption[] = (
 	)
 ).toSorted((a, b) => a.label.localeCompare(b.label));
 
-export function codeThemeObject(name: string): Theme | undefined {
-	return CODE_THEME_OBJECTS.get(name);
+export function activeCodeThemeObjects(): { light: Theme; dark: Theme } | undefined {
+	const light = CODE_THEME_OBJECTS.get(activeCodeThemes.light);
+	const dark = CODE_THEME_OBJECTS.get(activeCodeThemes.dark);
+	return light && dark ? { light, dark } : undefined;
 }
 
 export function codeThemesFor(
