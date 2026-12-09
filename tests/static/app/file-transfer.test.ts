@@ -1,5 +1,6 @@
 import { test } from "bun:test";
 
+import { isString } from "#src/utils/type-guards.ts";
 import { attachmentFileKind } from "#static/app/attachment-file.js";
 import { assertEquals, assertRejects } from "#testing/assertions";
 
@@ -20,12 +21,12 @@ const {
 	composePrompt,
 	convertAvifToJpeg,
 	extractTransferredFilePaths,
-	fileWithDetectedMimeType,
 	hasAttachments,
 	insert,
 	isAvifImageFile,
 	isHeicImageFile,
 	jpegFileName,
+	resolveAttachmentMimeType,
 	submit,
 	syncSession,
 } = await import("#static/app/file-transfer.js");
@@ -64,18 +65,14 @@ test("attachment file kinds use MIME types and extensions", () => {
 	assertEquals(attachmentFileKind("unknown.bin", ""), "file");
 });
 
-test("server-detected MIME types replace untrusted browser metadata", async () => {
-	const original = new File(["image"], "screenshot.bin", {
-		type: "application/octet-stream",
-		lastModified: 42,
-	});
-	const detected = fileWithDetectedMimeType(original, "image/png");
-	assertEquals(detected.name, original.name);
-	assertEquals(detected.type, "image/png");
-	assertEquals(detected.lastModified, 42);
-	assertEquals(await detected.text(), "image");
-	assertEquals(fileWithDetectedMimeType(detected, null).type, "");
-	assertEquals(fileWithDetectedMimeType(detected, undefined).type, "image/png");
+test("server-detected MIME types replace untrusted image metadata without wiping non-image types", () => {
+	assertEquals(
+		resolveAttachmentMimeType("application/octet-stream", "image/png"),
+		"image/png",
+	);
+	assertEquals(resolveAttachmentMimeType("image/png", null), "");
+	assertEquals(resolveAttachmentMimeType("video/mp4", null), "video/mp4");
+	assertEquals(resolveAttachmentMimeType("image/png", undefined), "image/png");
 });
 
 test("AVIF images are detected and renamed for JPEG conversion", () => {
@@ -205,6 +202,12 @@ function createAttachmentDomHarness() {
 		textContent = "";
 		type = "";
 		attrs = new Map<string, string>();
+		listeners = new Map<string, Array<() => void>>();
+		src = "";
+		muted = false;
+		playsInline = false;
+		preload = "";
+		tabIndex = 0;
 		append(...nodes: FakeElement[]) {
 			this.children.push(...nodes);
 		}
@@ -214,8 +217,15 @@ function createAttachmentDomHarness() {
 		setAttribute(name: string, value: string) {
 			this.attrs.set(name, value);
 		}
-		addEventListener() {}
-		dispatchEvent() {
+		addEventListener(type: string, listener: () => void) {
+			const list = this.listeners.get(type) ?? [];
+			list.push(listener);
+			this.listeners.set(type, list);
+		}
+		dispatchEvent(event: { type?: string }) {
+			for (const listener of this.listeners.get(event.type ?? "") ?? []) {
+				listener();
+			}
 			return true;
 		}
 	}
@@ -257,7 +267,12 @@ function createAttachmentDomHarness() {
 		document: {
 			configurable: true,
 			value: {
-				body: { dataset: { filesImportEndpoint: "/files/import" } },
+				body: {
+					dataset: {
+						filesImportEndpoint: "/files/import",
+						workspaceFilesEndpoint: "/workspace/files",
+					},
+				},
 				getElementById: (id: string) => elementsById.get(id) ?? null,
 				querySelector: (selector: string) =>
 					selector === "[data-send-trigger]" ? sendButton : null,
@@ -283,6 +298,7 @@ function createAttachmentDomHarness() {
 	return {
 		tray,
 		sendButton,
+		errorEl,
 		restoredDrafts,
 		restore() {
 			for (const key of [
@@ -334,29 +350,24 @@ test("attachments stay separate per session and update submit readiness", async 
 
 test("in-flight uploads and submits stay scoped to the session that started them", async () => {
 	const harness = createAttachmentDomHarness();
+	const importStarted = Promise.withResolvers<void>();
 	let resolveImport!: (response: Response) => void;
 	let resolveSubmit!: (response: Response) => void;
-	let importStartedResolve!: () => void;
-	const importStarted = new Promise<void>((resolve) => {
-		importStartedResolve = resolve;
-	});
-	let submittedPrompt = "";
+	let submittedBody: { prompt?: string } | undefined;
 
 	Object.defineProperty(globalThis, "fetch", {
 		configurable: true,
 		value: (url: string, init?: RequestInit) => {
 			if (url === "/files/import") {
-				importStartedResolve();
-				return new Promise<Response>((resolve) => {
-					resolveImport = resolve;
-				});
+				importStarted.resolve();
+				const deferred = Promise.withResolvers<Response>();
+				resolveImport = deferred.resolve;
+				return deferred.promise;
 			}
-			const body = init?.body;
-			if (body instanceof FormData)
-				submittedPrompt = String(body.get("prompt") ?? "");
-			return new Promise<Response>((resolve) => {
-				resolveSubmit = resolve;
-			});
+			if (isString(init?.body)) submittedBody = JSON.parse(init.body);
+			const deferred = Promise.withResolvers<Response>();
+			resolveSubmit = deferred.resolve;
+			return deferred.promise;
 		},
 	});
 
@@ -365,16 +376,9 @@ test("in-flight uploads and submits stay scoped to the session that started them
 		const uploadPromise = insert([
 			new File(["hello"], "note.txt", { type: "text/plain" }),
 		]);
-		await importStarted;
+		await importStarted.promise;
 		syncSession("upload-b");
-		resolveImport(
-			new Response(
-				JSON.stringify({
-					imports: [{ path: "/tmp/imported-note.txt", mimeType: null }],
-				}),
-				{ status: 200, headers: { "content-type": "application/json" } },
-			),
-		);
+		resolveImport(Response.json({ path: "/tmp/imported-note.txt", mimeType: null }));
 		await uploadPromise;
 
 		assertEquals(hasAttachments(), false);
@@ -387,9 +391,9 @@ test("in-flight uploads and submits stay scoped to the session that started them
 		const submitPromise = submit("/prompt", "check note");
 		syncSession("upload-b");
 		await insert({ files: [{ path: "/tmp/b-only.txt", name: "b-only.txt" }] });
-		resolveSubmit(new Response("", { status: 200 }));
+		resolveSubmit(new Response(null, { status: 204 }));
 		assertEquals(await submitPromise, true);
-		assertEquals(submittedPrompt, "@/tmp/imported-note.txt\ncheck note");
+		assertEquals(submittedBody?.prompt, "@/tmp/imported-note.txt\ncheck note");
 
 		assertEquals(hasAttachments(), true);
 		assertEquals(
@@ -411,3 +415,71 @@ test("in-flight uploads and submits stay scoped to the session that started them
 		harness.restore();
 	}
 });
+
+test("uploads stream raw files, submit staged image paths as JSON, and surface server errors", async () => {
+	const harness = createAttachmentDomHarness();
+	const importRequests: Array<{
+		body: BodyInit | null | undefined;
+		fileName: string | null;
+	}> = [];
+	let submittedBody: { prompt?: string; imagePaths?: string[] } | undefined;
+	let failPrompt = false;
+
+	Object.defineProperty(globalThis, "fetch", {
+		configurable: true,
+		value: (url: string, init?: RequestInit) => {
+			if (url === "/files/import") {
+				const headers = new Headers(init?.headers);
+				importRequests.push({
+					body: init?.body,
+					fileName: headers.get("x-file-name"),
+				});
+				return Promise.resolve(
+					Response.json({
+						path: "/tmp/pi-ui-transfers/file-1-shot.png",
+						mimeType: "image/png",
+					}),
+				);
+			}
+			if (isString(init?.body)) submittedBody = JSON.parse(init.body);
+			return Promise.resolve(
+				failPrompt
+					? Response.json(
+							{ error: "Custom server rejection." },
+							{ status: 400 },
+						)
+					: new Response(null, { status: 204 }),
+			);
+		},
+	});
+
+	try {
+		syncSession("stream-session");
+		await insert([
+			{ name: "huge.mp4", size: 50 * 1024 * 1024 + 1, type: "video/mp4" },
+		]);
+		assertEquals(
+			harness.errorEl.textContent,
+			"Each file must be 50 MiB or smaller. Use @path for larger local files.",
+		);
+		assertEquals(importRequests.length, 0);
+
+		const png = new File(["png"], "screen shot.png", { type: "image/png" });
+		await insert([png]);
+		assertEquals(importRequests.length, 1);
+		assertEquals(importRequests[0]?.body === png, true);
+		assertEquals(importRequests[0]?.fileName, "screen%20shot.png");
+
+		failPrompt = true;
+		assertEquals(await submit("/prompt", "look"), false);
+		assertEquals(harness.errorEl.textContent, "Custom server rejection.");
+		assertEquals(submittedBody?.imagePaths, ["/tmp/pi-ui-transfers/file-1-shot.png"]);
+
+		failPrompt = false;
+		assertEquals(await submit("/prompt", "look"), true);
+		assertEquals(harness.errorEl.textContent, "");
+	} finally {
+		harness.restore();
+	}
+});
+

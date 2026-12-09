@@ -1,6 +1,7 @@
 import { importLoginShellEnvironment } from "#src/login-shell-environment.ts";
 import { disableServerAutostart, enableServerAutostart } from "#src/server-autostart.ts";
 import { parseServerOptions, serverUsage } from "#src/server-options.ts";
+import { MAX_TRANSFER_FILE_BYTES } from "#src/utils/transfer-limits.ts";
 import { isVersionRequest, version } from "#src/version.ts";
 
 async function main(): Promise<void> {
@@ -39,6 +40,7 @@ async function main(): Promise<void> {
 				hostname: options.hostname,
 				port: options.port,
 				idleTimeout: 0,
+				maxRequestBodySize: MAX_TRANSFER_FILE_BYTES,
 				routes,
 				fetch: fallback,
 			});

@@ -18,6 +18,7 @@ import {
 } from "#src/server/routes/endpoints.ts";
 import { fileRoutes } from "#src/server/routes/files.ts";
 import { SessionImageStore } from "#src/server/session-image-store.ts";
+import { TransferredFileStore } from "#src/server/transferred-files.ts";
 import { AppStore } from "#src/state/app-store.ts";
 import { UiRenderer } from "#src/ui/ui-renderer.ts";
 import { outputCommand } from "#src/utils/command.ts";
@@ -595,42 +596,11 @@ test("host-dependent actions return 503 when runtime is absent", async () => {
 	assertEquals(response.status, 503);
 });
 
-test("file imports report content-detected image MIME types", async () => {
-	const tempDir = await makeTempDir({ prefix: "pi-ui-image-mime-test-" });
-	const path = `${tempDir}/screenshot.bin`;
+test("streamed file imports detect MIME types, enforce size limits, and feed staged images into prompts", async () => {
+	const tempRoot = await makeTempDir({ prefix: "pi-ui-import-route-test-" });
+	const transferredFiles = await TransferredFileStore.create({ tempRoot });
 	const imageData =
 		"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
-	await Bun.write(path, Uint8Array.fromBase64(imageData));
-	try {
-		const formData = new FormData();
-		formData.set("file", new File(["ignored"], "screenshot.bin"));
-		const response = await createRouter(
-			fakeContext({ transferredFiles: { importFiles: async () => [path] } }),
-		).fetch(
-			new Request("http://localhost/files/import", {
-				method: "POST",
-				body: formData,
-			}),
-		);
-		assertEquals(response.status, 200);
-		assertEquals(await response.json(), {
-			imports: [{ path, mimeType: "image/png" }],
-		});
-	} finally {
-		await rm(tempDir, { recursive: true });
-	}
-});
-
-test("accepted prompt responses do not contain editor patches", async () => {
-	const router = createRouter(fakeContext());
-	for (const path of ["/prompt", "/prompt/follow-up"]) {
-		const response = await router.fetch(signalRequest(path, { prompt: "hello" }));
-		assertEquals(response.status, 204);
-		assertEquals(await response.text(), "");
-	}
-});
-
-test("multipart prompts resize valid image attachments before passing them to pi", async () => {
 	let submitted:
 		| {
 				text: string;
@@ -646,51 +616,95 @@ test("multipart prompts resize valid image attachments before passing them to pi
 			return true;
 		},
 	});
-	const formData = new FormData();
-	formData.set("prompt", "@/tmp/screenshot.png\ninspect this");
-	const imageData =
-		"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
-	formData.append(
-		"image",
-		new File([Uint8Array.fromBase64(imageData)], "screenshot.png", {
-			type: "image/png",
-		}),
-	);
-	formData.append(
-		"image",
-		new File([Uint8Array.fromBase64(imageData)], "second.png", {
-			type: "image/png",
-		}),
-	);
-	const response = await createRouter(fakeContext({ host })).fetch(
-		new Request("http://localhost/prompt", { method: "POST", body: formData }),
-	);
-	assertEquals(response.status, 204);
-	assertEquals(submitted?.text, "@/tmp/screenshot.png\ninspect this");
-	assertEquals(submitted?.options.images?.length, 2);
-	for (const image of submitted?.options.images ?? []) {
-		assertEquals(image.type, "image");
-		assertEquals(image.mimeType, "image/webp");
+	const router = createRouter(fakeContext({ host, transferredFiles }));
+	try {
+		const oversized = await router.fetch(
+			new Request("http://localhost/files/import", {
+				method: "POST",
+				body: "x",
+				headers: {
+					"x-file-name": "huge.mp4",
+					"content-length": String(100 * 1024 * 1024),
+				},
+			}),
+		);
+		assertEquals(oversized.status, 413);
+		assertStringIncludes(await oversized.text(), "Use @path for larger local files.");
+
+		const importImage = await router.fetch(
+			new Request("http://localhost/files/import", {
+				method: "POST",
+				body: Uint8Array.fromBase64(imageData),
+				headers: { "x-file-name": encodeURIComponent("photo shot.bin") },
+			}),
+		);
+		assertEquals(importImage.status, 200);
+		const imported = (await importImage.json()) as {
+			path: string;
+			mimeType: string | null;
+		};
+		assertEquals(imported.mimeType, "image/png");
+		assertEquals(imported.path.endsWith("-photo-shot.bin"), true);
+
+		const importText = await router.fetch(
+			new Request("http://localhost/files/import", {
+				method: "POST",
+				body: "not an image",
+				headers: { "x-file-name": "fake.png" },
+			}),
+		);
+		const importedText = (await importText.json()) as {
+			path: string;
+			mimeType: string | null;
+		};
+		assertEquals(importedText.mimeType, null);
+
+		const promptRes = await router.fetch(
+			signalRequest("/prompt", {
+				prompt: `@${imported.path}\ninspect this`,
+				imagePaths: [imported.path],
+			}),
+		);
+		assertEquals(promptRes.status, 204);
+		assertEquals(submitted?.text, `@${imported.path}\ninspect this`);
+		assertEquals(submitted?.options.images?.length, 1);
+		assertEquals(submitted?.options.images?.[0]?.mimeType, "image/webp");
 		const metadata = await new Bun.Image(
-			Buffer.from(image.data, "base64"),
+			Buffer.from(submitted!.options.images![0]!.data, "base64"),
 		).metadata();
 		assertEquals(metadata.width, 1);
 		assertEquals(metadata.height, 1);
+
+		const unowned = await router.fetch(
+			signalRequest("/prompt", { prompt: "inspect", imagePaths: ["/etc/passwd"] }),
+		);
+		assertEquals(unowned.status, 400);
+		assertStringIncludes(await unowned.text(), "Invalid image attachment path.");
+
+		const nonImage = await router.fetch(
+			signalRequest("/prompt", {
+				prompt: "inspect",
+				imagePaths: [importedText.path],
+			}),
+		);
+		assertEquals(nonImage.status, 400);
+		assertStringIncludes(
+			await nonImage.text(),
+			"Prompt attachments must be JPEG, PNG, GIF, WebP, or BMP images.",
+		);
+	} finally {
+		await transferredFiles.dispose();
+		await rm(tempRoot, { recursive: true, force: true });
 	}
 });
 
-test("multipart prompts reject HEIC images before provider submission", async () => {
-	const formData = new FormData();
-	formData.set("prompt", "inspect this");
-	formData.set(
-		"image",
-		new File(["image bytes"], "screenshot.heic", { type: "image/heic" }),
-	);
-	const response = await createRouter(fakeContext()).fetch(
-		new Request("http://localhost/prompt", { method: "POST", body: formData }),
-	);
-	assertEquals(response.status, 400);
-	assertStringIncludes(await response.text(), "HEIC and HEIF images are not supported");
+test("accepted prompt responses do not contain editor patches", async () => {
+	const router = createRouter(fakeContext());
+	for (const path of ["/prompt", "/prompt/follow-up"]) {
+		const response = await router.fetch(signalRequest(path, { prompt: "hello" }));
+		assertEquals(response.status, 204);
+		assertEquals(await response.text(), "");
+	}
 });
 
 test("extension UI tracks the browser editor for synchronous extension reads", async () => {
@@ -1300,7 +1314,10 @@ function fakeContext(
 			sessionImages: new SessionImageStore(),
 			htmlPages: new HtmlPageStore(),
 		},
-		transferredFiles: overrides.transferredFiles ?? { importFiles: async () => [] },
+		transferredFiles: overrides.transferredFiles ?? {
+			hasOwnedPath: () => false,
+			importStream: async () => "",
+		},
 		openWorkspace: async () => true,
 		serveStatic: async () => new Response("static"),
 	};

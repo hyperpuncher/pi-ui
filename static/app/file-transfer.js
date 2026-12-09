@@ -1,4 +1,5 @@
 import { formatBytes } from "#src/utils/format.ts";
+import { validateTransferredFiles } from "#src/utils/transfer-limits.ts";
 import { isString } from "#src/utils/type-guards.ts";
 import {
 	attachmentFileExtension,
@@ -14,9 +15,6 @@ const FILE_REFERENCE_TYPES = [
 	"x-special/gnome-copied-files",
 	"text/plain",
 ];
-const MAX_TRANSFER_FILES = 10;
-const MAX_TRANSFER_FILE_BYTES = 20 * 1024 * 1024;
-const MAX_TRANSFER_TOTAL_BYTES = 50 * 1024 * 1024;
 const AVIF_JPEG_QUALITY = 0.85;
 let dragDepth = 0;
 let submitting = false;
@@ -59,7 +57,10 @@ export function syncSession(key) {
 export function hasFiles(data) {
 	if (!data) return false;
 	if (data.files?.length) return true;
-	return data.types.includes("Files") || data.types.includes("text/uri-list");
+	return (
+		Boolean(data.types?.includes("Files")) ||
+		Boolean(data.types?.includes("text/uri-list"))
+	);
 }
 
 export function pick() {
@@ -112,7 +113,7 @@ export async function insert(data) {
 	if (transferred.length === 0) return;
 	const validationError = validateTransferredFiles(transferred);
 	if (validationError) {
-		showTransferError(validationError, targetKey);
+		showTransferError(validationError.message, targetKey);
 		return;
 	}
 	let files;
@@ -128,15 +129,21 @@ export async function insert(data) {
 	}
 	const preparedValidationError = validateTransferredFiles(files);
 	if (preparedValidationError) {
-		showTransferError(preparedValidationError, targetKey);
+		showTransferError(preparedValidationError.message, targetKey);
 		return;
 	}
 	const uploaded = await uploadTransferredFiles(files, targetKey);
 	for (let index = 0; index < uploaded.length; index += 1) {
+		const file = files[index];
+		const mimeType = resolveAttachmentMimeType(file.type, uploaded[index].mimeType);
 		addAttachment(
 			{
 				path: uploaded[index].path,
-				file: fileWithDetectedMimeType(files[index], uploaded[index].mimeType),
+				name: file.name,
+				size: file.size,
+				mimeType,
+				staged: true,
+				previewUrl: createImagePreviewUrl(file, mimeType),
 			},
 			targetKey,
 		);
@@ -151,7 +158,7 @@ export function canSubmit(prompt) {
 	return !submitting && (prompt.trim() !== "" || hasAttachments());
 }
 
-export async function submit(endpoint, prompt, streamingBehavior) {
+export async function submit(endpoint, prompt) {
 	if (!canSubmit(prompt)) return false;
 	const targetKey = activeSessionKey();
 	const submittedAttachments = [...sessionAttachments(targetKey)];
@@ -159,19 +166,31 @@ export async function submit(endpoint, prompt, streamingBehavior) {
 		prompt,
 		submittedAttachments.map(({ path }) => path),
 	);
-	const formData = new FormData();
-	formData.set("prompt", submittedPrompt);
-	if (streamingBehavior) formData.set("streamingBehavior", streamingBehavior);
-	for (const { file } of submittedAttachments) {
-		if (file?.type.startsWith("image/"))
-			formData.append("image", file, file.name || "pasted-image");
-	}
+	const imagePaths = submittedAttachments.flatMap((attachment) =>
+		attachment.staged && attachment.mimeType?.startsWith("image/")
+			? [attachment.path]
+			: [],
+	);
 	submitting = true;
 	try {
-		const response = await fetch(endpoint, { method: "POST", body: formData });
-		await response.text();
-		if (!response.ok)
-			throw new Error(`Prompt was not accepted (${response.status}).`);
+		const response = await fetch(endpoint, {
+			method: "POST",
+			headers: { "content-type": "application/json" },
+			body: JSON.stringify(
+				imagePaths.length > 0
+					? { prompt: submittedPrompt, imagePaths }
+					: { prompt: submittedPrompt },
+			),
+		});
+		const responseText = await response.text();
+		if (!response.ok) {
+			throw new Error(
+				responseErrorMessage(
+					responseText,
+					`Prompt was not accepted (${response.status}).`,
+				),
+			);
+		}
 		removeSubmittedAttachments(targetKey, submittedAttachments);
 		showTransferError("", targetKey);
 		return true;
@@ -233,12 +252,23 @@ export function jpegFileName(name) {
 		: `${name || "image"}.jpg`;
 }
 
-export function fileWithDetectedMimeType(file, mimeType) {
-	if (mimeType === undefined || file.type === mimeType) return file;
-	return new File([file], file.name, {
-		type: mimeType ?? "",
-		lastModified: file.lastModified,
-	});
+export function resolveAttachmentMimeType(browserMimeType, detectedMimeType) {
+	if (detectedMimeType === undefined) return browserMimeType ?? "";
+	if (detectedMimeType) return detectedMimeType;
+	return browserMimeType?.toLowerCase().startsWith("image/")
+		? ""
+		: (browserMimeType ?? "");
+}
+
+function createImagePreviewUrl(file, mimeType) {
+	if (!mimeType.startsWith("image/")) return undefined;
+	const previewBlob =
+		file.type === mimeType ? file : file.slice(0, file.size, mimeType);
+	return URL.createObjectURL(previewBlob);
+}
+
+function revokePreviewUrl(previewUrl) {
+	if (previewUrl?.startsWith("blob:")) URL.revokeObjectURL(previewUrl);
 }
 
 function prepareTransferredImages(files) {
@@ -310,44 +340,52 @@ function fileReferenceToPath(value) {
 	return undefined;
 }
 
-function validateTransferredFiles(files) {
-	if (files.length > MAX_TRANSFER_FILES) {
-		return `Attach at most ${MAX_TRANSFER_FILES} files at a time.`;
+function responseErrorMessage(text, fallback) {
+	try {
+		const parsed = JSON.parse(text);
+		if (isString(parsed?.error) && parsed.error) return parsed.error;
+	} catch {
+		// Non-JSON response body.
 	}
-	let totalBytes = 0;
-	for (const file of files) {
-		if (file.size > MAX_TRANSFER_FILE_BYTES) {
-			return "Dropped or pasted files must be 20 MiB or smaller; use the Files button for larger files.";
-		}
-		totalBytes += file.size;
-	}
-	if (totalBytes > MAX_TRANSFER_TOTAL_BYTES) {
-		return "Dropped or pasted files must total 50 MiB or less.";
-	}
+	return fallback;
 }
 
 async function uploadTransferredFiles(files, targetKey) {
-	const formData = new FormData();
-	for (const file of files) formData.append("file", file, file.name || "pasted-file");
-	try {
-		const endpoint = document.body.dataset.filesImportEndpoint;
-		const response = await fetch(endpoint, { method: "POST", body: formData });
-		const result = await response.json().catch(() => ({}));
-		if (!response.ok) {
-			showTransferError(
-				isString(result.message)
-					? result.message
-					: "Could not transfer the selected files.",
-				targetKey,
-			);
-			return [];
+	const endpoint = document.body.dataset.filesImportEndpoint;
+	const imports = [];
+	for (const file of files) {
+		try {
+			const response = await fetch(endpoint, {
+				method: "POST",
+				body: file,
+				headers: {
+					"x-file-name": encodeURIComponent(file.name || "pasted-file"),
+				},
+			});
+			const responseText = await response.text();
+			if (!response.ok) {
+				showTransferError(
+					responseErrorMessage(
+						responseText,
+						"Could not transfer the selected files.",
+					),
+					targetKey,
+				);
+				return imports;
+			}
+			const result = JSON.parse(responseText);
+			if (!isString(result?.path) || !result.path) {
+				showTransferError("Could not transfer the selected files.", targetKey);
+				return imports;
+			}
+			imports.push(result);
+		} catch {
+			showTransferError("Could not transfer the selected files.", targetKey);
+			return imports;
 		}
-		showTransferError("", targetKey);
-		return Array.isArray(result.imports) ? result.imports : [];
-	} catch {
-		showTransferError("Could not transfer the selected files.", targetKey);
-		return [];
 	}
+	showTransferError("", targetKey);
+	return imports;
 }
 
 function showTransferError(message, targetKey = activeSessionKey()) {
@@ -380,16 +418,16 @@ function addPathAttachments(paths, targetKey) {
 	for (const path of paths) addAttachment({ path }, targetKey);
 }
 
-function addAttachment({ path, file }, targetKey) {
+function addAttachment(attachment, targetKey) {
 	const attachments = mutableSessionAttachments(targetKey);
-	if (!path || attachments.some((attachment) => attachment.path === path)) return;
-	attachments.push({
-		path,
-		file,
-		previewUrl: file?.type.startsWith("image/")
-			? URL.createObjectURL(file)
-			: undefined,
-	});
+	if (
+		!attachment.path ||
+		attachments.some((existing) => existing.path === attachment.path)
+	) {
+		revokePreviewUrl(attachment.previewUrl);
+		return;
+	}
+	attachments.push(attachment);
 	if (targetKey !== activeSessionKey()) return;
 	renderAttachments();
 	promptInput()?.focus();
@@ -410,7 +448,7 @@ function removeSubmittedAttachments(targetKey, submitted) {
 		const index = attachments.indexOf(attachment);
 		if (index < 0) continue;
 		attachments.splice(index, 1);
-		if (attachment.previewUrl) URL.revokeObjectURL(attachment.previewUrl);
+		revokePreviewUrl(attachment.previewUrl);
 	}
 	if (attachments.length === 0) attachmentsBySession.delete(targetKey);
 }
@@ -421,7 +459,7 @@ function removeAttachment(path, targetKey) {
 	const index = attachments.findIndex((attachment) => attachment.path === path);
 	if (index < 0) return;
 	const [attachment] = attachments.splice(index, 1);
-	if (attachment.previewUrl) URL.revokeObjectURL(attachment.previewUrl);
+	revokePreviewUrl(attachment.previewUrl);
 	if (attachments.length === 0) attachmentsBySession.delete(targetKey);
 	if (targetKey === activeSessionKey()) renderAttachments();
 }
@@ -441,7 +479,7 @@ function renderAttachments() {
 }
 
 function renderAttachment(attachment, targetKey) {
-	const name = attachment.file?.name || displayName(attachment.path);
+	const name = attachment.name || displayName(attachment.path);
 	const item = document.createElement("button");
 	item.type = "button";
 	item.className = `prompt-attachment prompt-attachment-${attachment.previewUrl ? "image" : "file"}`;
@@ -453,14 +491,14 @@ function renderAttachment(attachment, targetKey) {
 		const image = document.createElement("img");
 		image.className = "prompt-attachment-image-content";
 		image.src = attachment.previewUrl;
-		image.alt = name;
+		image.alt = "";
 		preview.append(image);
 		item.append(preview, removeBadge());
 		return item;
 	}
 
 	const extension = attachmentFileExtension(name);
-	const kind = attachmentFileKind(name, attachment.file?.type);
+	const kind = attachmentFileKind(name, attachment.mimeType);
 	const icon = document.createElement("span");
 	icon.className = "prompt-attachment-file-icon";
 	icon.dataset.fileKind = kind;
@@ -480,7 +518,8 @@ function renderAttachment(attachment, targetKey) {
 	details.append(nameElement);
 	const meta = document.createElement("span");
 	meta.className = "prompt-attachment-meta";
-	meta.textContent = attachment.file ? formatBytes(attachment.file.size) : "local file";
+	meta.textContent =
+		attachment.size !== undefined ? formatBytes(attachment.size) : "local file";
 	details.append(meta);
 	item.append(details, removeBadge());
 	return item;

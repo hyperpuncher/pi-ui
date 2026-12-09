@@ -21,7 +21,7 @@ export interface RouteContext {
 	renderer: UiRenderer;
 	notificationClients: DatastarClientHub;
 	resources: RouteResources;
-	transferredFiles: Pick<TransferredFileStore, "importFiles">;
+	transferredFiles: Pick<TransferredFileStore, "hasOwnedPath" | "importStream">;
 	openWorkspace(path: string): Promise<boolean>;
 	watchOpenFile?(path: string): void;
 	serveStatic(request: Request): Promise<Response>;

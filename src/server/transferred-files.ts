@@ -3,29 +3,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { isNotFound } from "#src/utils/fs-errors.ts";
-
-export const MAX_TRANSFER_FILES = 10;
-export const MAX_TRANSFER_FILE_BYTES = 20 * 1024 * 1024;
-export const MAX_TRANSFER_TOTAL_BYTES = 50 * 1024 * 1024;
-
-// Browser multipart framing is small, but Content-Length includes it. This early
-// bound is intentionally looser than the authoritative post-parse file limits.
-export const MAX_TRANSFER_REQUEST_BYTES = MAX_TRANSFER_TOTAL_BYTES + 1024 * 1024;
-
-export type TransferredFileErrorCode =
-	"too-many-files" | "file-too-large" | "total-too-large" | "request-too-large";
-
-export interface TransferredFileErrorDetails {
-	code: TransferredFileErrorCode;
-	message: string;
-	status: 400 | 413;
-}
-
-export interface TransferredFileLike {
-	readonly name: string;
-	readonly size: number;
-	arrayBuffer(): Promise<ArrayBuffer>;
-}
+import {
+	fileTooLargeError,
+	MAX_TRANSFER_FILE_BYTES,
+	type TransferredFileErrorCode,
+	type TransferredFileErrorDetails,
+	validateTransferContentLength,
+} from "#src/utils/transfer-limits.ts";
 
 export class TransferredFileError extends Error {
 	readonly code: TransferredFileErrorCode;
@@ -37,59 +21,6 @@ export class TransferredFileError extends Error {
 		this.code = details.code;
 		this.status = details.status;
 	}
-}
-
-export function validateTransferredFiles(
-	files: readonly Pick<TransferredFileLike, "name" | "size">[],
-): TransferredFileErrorDetails | undefined {
-	if (files.length > MAX_TRANSFER_FILES) {
-		return {
-			code: "too-many-files",
-			message: `Attach at most ${MAX_TRANSFER_FILES} files at a time.`,
-			status: 400,
-		};
-	}
-
-	let totalBytes = 0;
-	for (const file of files) {
-		if (file.size > MAX_TRANSFER_FILE_BYTES) {
-			return {
-				code: "file-too-large",
-				message: "Each transferred file must be 20 MiB or smaller.",
-				status: 413,
-			};
-		}
-		totalBytes += file.size;
-	}
-
-	if (totalBytes > MAX_TRANSFER_TOTAL_BYTES) {
-		return {
-			code: "total-too-large",
-			message: "Transferred files must total 50 MiB or less.",
-			status: 413,
-		};
-	}
-}
-
-export function validateTransferContentLength(
-	contentLength: string | null,
-): TransferredFileErrorDetails | undefined {
-	if (contentLength === null) return;
-	const bytes = Number(contentLength);
-	if (!Number.isFinite(bytes) || bytes < 0 || bytes <= MAX_TRANSFER_REQUEST_BYTES) {
-		return;
-	}
-	return {
-		code: "request-too-large",
-		message: "Transferred request is too large.",
-		status: 413,
-	};
-}
-
-export function getTransferredFiles(formData: FormData): File[] {
-	return formData
-		.getAll("file")
-		.filter((value): value is File => value instanceof File);
 }
 
 export class TransferredFileStore {
@@ -110,30 +41,46 @@ export class TransferredFileStore {
 		return new TransferredFileStore(rootPath);
 	}
 
-	async importFiles(files: readonly TransferredFileLike[]): Promise<string[]> {
-		if (this.#disposed) throw new Error("Transferred file store is disposed");
-		const validationError = validateTransferredFiles(files);
-		if (validationError) throw new TransferredFileError(validationError);
+	hasOwnedPath(path: string): boolean {
+		return !this.#disposed && this.#paths.has(path);
+	}
 
-		const importedPaths: string[] = [];
+	async importStream(
+		name: string,
+		body: ReadableStream<Uint8Array> | null,
+		contentLength: string | null = null,
+	): Promise<string> {
+		if (this.#disposed) throw new Error("Transferred file store is disposed");
+		const contentLengthError = validateTransferContentLength(contentLength);
+		if (contentLengthError) throw new TransferredFileError(contentLengthError);
+
+		const path = join(
+			this.rootPath,
+			`file-${crypto.randomUUID()}-${sanitizeFileName(name || "pasted-file")}`,
+		);
+		this.#paths.add(path);
+
+		const writer = Bun.file(path).writer({ highWaterMark: 1024 * 1024 });
+		let written = 0;
+		let ended = false;
 		try {
-			for (const file of files) {
-				const path = join(
-					this.rootPath,
-					`file-${crypto.randomUUID()}-${sanitizeFileName(file.name || "pasted-file")}`,
-				);
-				this.#paths.add(path);
-				importedPaths.push(path);
-				await Bun.write(
-					path,
-					file instanceof Blob ? file : await file.arrayBuffer(),
-				);
+			if (body) {
+				for await (const chunk of body) {
+					written += chunk.byteLength;
+					if (written > MAX_TRANSFER_FILE_BYTES) {
+						throw new TransferredFileError(fileTooLargeError());
+					}
+					writer.write(chunk);
+				}
 			}
-			return importedPaths;
+			ended = true;
+			await writer.end();
+			return path;
 		} catch (error) {
-			await Promise.allSettled(
-				importedPaths.map((path) => this.#removeOwnedFile(path)),
-			);
+			if (!ended) {
+				await Promise.resolve(writer.end()).catch(() => undefined);
+			}
+			await this.#removeOwnedFile(path);
 			throw error;
 		}
 	}

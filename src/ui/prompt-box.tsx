@@ -169,7 +169,6 @@ export function renderPromptBox(state: AppStateSnapshot): string {
 									window.piUi.fileTransfer.submit(
 										evt.altKey ? '${endpoints.promptFollowUp}' : '${endpoints.prompt}',
 										submittedPrompt,
-										evt.altKey ? 'followUp' : undefined,
 									);
 								}
 							`}

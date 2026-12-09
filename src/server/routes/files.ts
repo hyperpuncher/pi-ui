@@ -13,12 +13,6 @@ import { recordFileAccess, searchFiles } from "#src/server/file-search.ts";
 import { RouteError, type RouteMap } from "#src/server/route.ts";
 import type { RouteContext } from "#src/server/routes/context.ts";
 import { endpoints, filesPreviewBase } from "#src/server/routes/endpoints.ts";
-import {
-	getTransferredFiles,
-	TransferredFileError,
-	validateTransferContentLength,
-	validateTransferredFiles,
-} from "#src/server/transferred-files.ts";
 import { resolveFile, resolvePath } from "#src/server/workspace-files.ts";
 import { renderFilePickerResults } from "#src/ui/pickers.tsx";
 import { isString } from "#src/utils/type-guards.ts";
@@ -156,41 +150,22 @@ async function importTransferredFiles(
 	request: Request,
 	context: RouteContext,
 ): Promise<Response> {
-	const contentLengthError = validateTransferContentLength(
+	const path = await context.transferredFiles.importStream(
+		transferFileName(request.headers.get("x-file-name")),
+		request.body,
 		request.headers.get("content-length"),
 	);
-	if (contentLengthError) return transferredFileErrorResponse(contentLengthError);
-
-	const formData = await request.formData();
-	const files = getTransferredFiles(formData);
-	const validationError = validateTransferredFiles(files);
-	if (validationError) return transferredFileErrorResponse(validationError);
-
-	try {
-		const paths = await context.transferredFiles.importFiles(files);
-		return Response.json({
-			imports: await Promise.all(
-				paths.map(async (path) => ({
-					path,
-					mimeType: await detectSupportedImageMimeTypeFromFile(path),
-				})),
-			),
-		});
-	} catch (error) {
-		if (error instanceof TransferredFileError) {
-			return transferredFileErrorResponse(error);
-		}
-		throw error;
-	}
+	return Response.json({
+		path,
+		mimeType: await detectSupportedImageMimeTypeFromFile(path),
+	});
 }
 
-function transferredFileErrorResponse(error: {
-	code: string;
-	message: string;
-	status: number;
-}): Response {
-	return Response.json(
-		{ error: error.code, message: error.message },
-		{ status: error.status },
-	);
+function transferFileName(header: string | null): string {
+	if (!header) return "pasted-file";
+	try {
+		return decodeURIComponent(header) || "pasted-file";
+	} catch {
+		return header;
+	}
 }

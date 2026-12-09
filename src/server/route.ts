@@ -1,5 +1,6 @@
 import { ActionInputError } from "#src/server/action-input.ts";
 import { errorResponse } from "#src/server/datastar.ts";
+import { TransferredFileError } from "#src/server/transferred-files.ts";
 import { WorkspaceFileError } from "#src/server/workspace-files.ts";
 
 export type RouteHandler<Context> = (
@@ -41,6 +42,7 @@ export async function executeRoute<Context>(
 		if (
 			error instanceof ActionInputError ||
 			error instanceof RouteError ||
+			error instanceof TransferredFileError ||
 			error instanceof WorkspaceFileError
 		) {
 			return errorResponse(error.status, error.message);

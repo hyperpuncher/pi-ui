@@ -23,17 +23,13 @@ interface PiUiNamespace {
 		apply(mono: string, sans: string): void;
 	};
 	fileTransfer: {
-		pick(): Promise<void>;
+		pick(): void;
 		hasFiles(data?: FileTransferData): boolean;
 		insert(data?: FileTransferData | TransferFileCollection): Promise<void>;
 		hasAttachments(): boolean;
 		canSubmit(prompt: string): boolean;
 		syncSession(key: string): void;
-		submit(
-			endpoint: string,
-			prompt: string,
-			streamingBehavior?: "steer" | "followUp",
-		): Promise<boolean>;
+		submit(endpoint: string, prompt: string): Promise<boolean>;
 		enterDrag(): boolean;
 		leaveDrag(): boolean;
 		resetDrag(): void;

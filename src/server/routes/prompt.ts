@@ -1,8 +1,10 @@
 import type { ImageContent } from "@earendil-works/pi-ai";
+import { detectSupportedImageMimeTypeFromFile } from "@earendil-works/pi-coding-agent";
 
 import { resizeImage } from "#src/image-resize.ts";
 import {
 	ActionInputError,
+	type ActionSignals,
 	enumField,
 	nonnegativeIntegerField,
 	readActionSignals,
@@ -14,12 +16,10 @@ import { recordFileAccess } from "#src/server/file-search.ts";
 import { RouteError, type RouteMap } from "#src/server/route.ts";
 import { requireHost, type RouteContext } from "#src/server/routes/context.ts";
 import { endpoints } from "#src/server/routes/endpoints.ts";
-import {
-	TransferredFileError,
-	validateTransferContentLength,
-	validateTransferredFiles,
-} from "#src/server/transferred-files.ts";
+import { TransferredFileError } from "#src/server/transferred-files.ts";
 import { splitFileMentions } from "#src/utils/file-mentions.ts";
+import { MAX_TRANSFER_FILES, tooManyFilesError } from "#src/utils/transfer-limits.ts";
+import { isString } from "#src/utils/type-guards.ts";
 
 export const promptRoutes = {
 	[endpoints.slashSearch]: {
@@ -109,7 +109,7 @@ async function submitPrompt(
 	context: RouteContext,
 	streamingBehavior?: "followUp",
 ): Promise<Response> {
-	const { prompt, images } = await readPrompt(request);
+	const { prompt, images } = await readPrompt(request, context);
 	recordPromptFileMentions(context.store.workspacePath, prompt);
 	context.store.setPromptEditorText("", { broadcast: false });
 	const options = streamingBehavior ? { images, streamingBehavior } : { images };
@@ -128,63 +128,50 @@ function recordPromptFileMentions(workspacePath: string, prompt: string): void {
 
 async function readPrompt(
 	request: Request,
+	context: RouteContext,
 ): Promise<{ prompt: string; images?: ImageContent[] }> {
-	if (!request.headers.get("content-type")?.startsWith("multipart/form-data")) {
-		return { prompt: requiredString(await readActionSignals(request), "prompt") };
-	}
-	const contentLengthError = validateTransferContentLength(
-		request.headers.get("content-length"),
+	const signals = await readActionSignals(request);
+	const prompt = requiredString(signals, "prompt").replaceAll("\r\n", "\n");
+	const imagePaths = readImagePaths(signals);
+	if (imagePaths.length === 0) return { prompt };
+	const images = await Promise.all(
+		imagePaths.map((path) => readStagedImageAttachment(path, context)),
 	);
-	if (contentLengthError) throw new TransferredFileError(contentLengthError);
-	const formData = await request.formData();
-	const prompt = formData.get("prompt");
-	if (prompt === null || prompt instanceof File || prompt.trim() === "") {
-		throw new ActionInputError("Missing or invalid prompt.");
+	return { prompt, images };
+}
+
+function readImagePaths(signals: ActionSignals): string[] {
+	const value = signals.imagePaths;
+	if (value === undefined) return [];
+	if (!Array.isArray(value) || value.some((entry) => !isString(entry) || !entry)) {
+		throw new ActionInputError("Invalid image attachment path.");
 	}
-	const files = formData
-		.getAll("image")
-		.filter((value): value is File => value instanceof File);
-	const validationError = validateTransferredFiles(files);
-	if (validationError) throw new TransferredFileError(validationError);
-	if (
-		files.some(
-			(file) =>
-				/^(?:image\/)?hei[cf]$/i.test(file.type) || /\.hei[cf]$/i.test(file.name),
-		)
-	) {
-		throw new ActionInputError(
-			"HEIC and HEIF images are not supported. Convert them to JPEG or PNG first.",
-		);
+	if (value.length > MAX_TRANSFER_FILES) {
+		throw new TransferredFileError(tooManyFilesError());
 	}
-	const supportedTypes = new Set([
-		"image/jpeg",
-		"image/png",
-		"image/gif",
-		"image/webp",
-		"image/bmp",
-	]);
-	if (files.some((file) => !supportedTypes.has(file.type.toLowerCase()))) {
+	return value;
+}
+
+async function readStagedImageAttachment(
+	path: string,
+	context: RouteContext,
+): Promise<ImageContent> {
+	if (!context.transferredFiles.hasOwnedPath(path)) {
+		throw new ActionInputError("Invalid image attachment path.");
+	}
+	const mimeType = await detectSupportedImageMimeTypeFromFile(path);
+	if (!mimeType) {
 		throw new ActionInputError(
 			"Prompt attachments must be JPEG, PNG, GIF, WebP, or BMP images.",
 		);
 	}
-	const images: ImageContent[] = await Promise.all(
-		files.map(async (file) => {
-			const resized = await resizeImage(await file.bytes(), file.type);
-			if (!resized) {
-				throw new ActionInputError(
-					`Could not process image attachment: ${file.name}`,
-				);
-			}
-			return {
-				type: "image" as const,
-				data: resized.data,
-				mimeType: resized.mimeType,
-			};
-		}),
-	);
+	const resized = await resizeImage(await Bun.file(path).bytes(), mimeType);
+	if (!resized) {
+		throw new ActionInputError(`Could not process image attachment: ${path}`);
+	}
 	return {
-		prompt: prompt.replaceAll("\r\n", "\n"),
-		images: images.length > 0 ? images : undefined,
+		type: "image",
+		data: resized.data,
+		mimeType: resized.mimeType,
 	};
 }
