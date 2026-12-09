@@ -35,7 +35,7 @@ const missingImageSentinel = "/__pi_missing_img__";
 const localImagePattern = /\.(?:avif|bmp|gif|jpe?g|png|svg|webp)$/i;
 const dataImagePattern = /^data:image\/(?:png|jpeg|gif|webp);base64,/i;
 const customUrlPattern = /file:|!\[/i;
-const mermaidPattern = /mermaid/i;
+const mermaidPattern = /(?:`{3,}|~{3,})[ \t]*mermaid\b/i;
 const baseCodeOptions: HtmlOptions = {
 	controls: { code: { copy: true, download: false } },
 	lineNumbers: true,
@@ -418,31 +418,17 @@ function createRenderer(
 }
 
 function createMermaidRenderer(scope: string) {
-	let draft: { source: string; html: string } | undefined;
 	let blockIndex = 0;
 	return {
 		language: "mermaid",
 		frame: false,
 		render({ code, isIncomplete }: CodeOptions): string | null {
-			if (!isIncomplete) {
-				const rendered = renderMermaid(code, scope, blockIndex);
-				draft = undefined;
-				if (rendered !== undefined) blockIndex += 1;
-				return rendered ?? null;
-			}
-			// Render only completed lines while streaming; keep the last valid SVG.
-			const complete = code.slice(0, code.lastIndexOf("\n") + 1);
-			if (!complete.trim().includes("\n")) {
-				draft = undefined;
-				return "";
-			}
-			if (draft && complete === draft.source) return draft.html;
-			const previousHtml =
-				draft && complete.startsWith(draft.source) ? draft.html : "";
-			const rendered = renderMermaid(complete, scope, blockIndex, false);
-			const html = rendered ?? previousHtml;
-			draft = { source: complete, html };
-			return html;
+			// Wait for the closing fence before rendering SVG so partial diagrams do
+			// not jump in size and shift the viewport while streaming.
+			if (isIncomplete) return "";
+			const rendered = renderMermaid(code, scope, blockIndex);
+			if (rendered !== undefined) blockIndex += 1;
+			return rendered ?? null;
 		},
 	};
 }

@@ -37,53 +37,26 @@ test("opening a Mermaid fence does not flash an empty code block", () => {
 	expect(renderMarkdownStreaming("```text\nvisible code")).toContain("visible code");
 });
 
-test("live diagrams use complete lines and retain the last valid snapshot", () => {
+test("streaming waits for the closing Mermaid fence before rendering SVG", () => {
 	const options = { cacheKey: "live-lines" };
 	const open = "before\n\n```mermaid\nflowchart TD\n A[First]\n";
-	const first = renderMarkdownStreaming(open, options);
-	expect(first).toContain("<svg");
-	expect(first).toContain("First");
-	expect(first).toContain('<p data-markdown="p">before</p>');
-	expect(renderMarkdownStreaming(open + ' B["Second', options)).toBe(first);
-	const incomplete = open + ' B["Second\n';
-	expect(renderMarkdownStreaming(incomplete, options)).toBe(first);
-	const recovered = incomplete + ' line"]\n';
-	const second = renderMarkdownStreaming(recovered, options);
-	expect(second).toContain("Second");
-	expect(second).not.toContain('data-markdown="code-block"');
-	for (const closing of ["`", "``", "```", "```\n"]) {
-		expect(renderMarkdownStreaming(recovered + closing, options)).toBe(second);
+	for (const partial of [open, open + ' B["Second\n line"]\n', open + "``"]) {
+		const html = renderMarkdownStreaming(partial, options);
+		expect(html).toContain('<p data-markdown="p">before</p>');
+		expect(html).not.toContain("<svg");
+		expect(html).not.toContain('data-markdown="code-block"');
 	}
+	const closed = renderMarkdownStreaming(open + ' B["Second"]\n```\n', options);
+	expect(closed).toContain("<svg");
+	expect(closed).toContain("Second");
+	expect(closed).not.toContain('data-markdown="code-block"');
 	releaseMarkdownStreamingState(options.cacheKey);
 });
 
-test("draft snapshots do not survive a source replacement or release", () => {
-	const options = { cacheKey: "live-reset" };
-	const open = "```mermaid\nflowchart TD\n A[Previous]\n";
-	const invalid = open + " subgraph Work\n";
-	renderMarkdownStreaming(open, options);
-	expect(renderMarkdownStreaming(invalid, options)).toContain("Previous");
-	expect(renderMarkdownStreaming(invalid, { cacheKey: "live-other" })).not.toContain(
-		"<svg",
-	);
-	const nextBlock = open + "```\n\n```mermaid\nflowchart TD\n subgraph Other\n";
-	expect(
-		renderMarkdownStreaming(nextBlock, options).match(/class="mermaid-diagram"/g),
-	).toHaveLength(1);
-	releaseMarkdownStreamingState("live-other");
-	releaseMarkdownStreamingState(options.cacheKey);
-	expect(renderMarkdownStreaming(invalid, options)).not.toContain("<svg");
-	renderMarkdownStreaming(open, options);
-	expect(
-		renderMarkdownStreaming("```mermaid\nflowchart TD\n subgraph Other\n", options),
-	).not.toContain("Previous");
-	releaseMarkdownStreamingState(options.cacheKey);
-});
-
-test("closing an invalid draft uses the readable code fallback", async () => {
+test("closing an invalid Mermaid fence uses the readable code fallback", async () => {
 	const options = { cacheKey: "live-invalid" };
 	const open = "```mermaid\nflowchart TD\n A[First]\n";
-	expect(renderMarkdownStreaming(open, options)).toContain("<svg");
+	expect(renderMarkdownStreaming(open, options)).not.toContain("<svg");
 	const closed = open + " subgraph Work\n```\n";
 	for (const html of [
 		renderMarkdownStreaming(closed, options),
@@ -120,7 +93,7 @@ test("container and tilde fences follow the Markdown parser", () => {
 	])
 		expect(renderMarkdownStreaming(markdown)).toContain("<svg");
 	const quoted = `> \`\`\`mermaid\n> flowchart TD\n> A --> B\n`;
-	expect(renderMarkdownStreaming(quoted)).toContain("<svg");
+	expect(renderMarkdownStreaming(quoted)).not.toContain("<svg");
 });
 
 test("final answers can render a valid diagram without a closing fence", async () => {
@@ -176,14 +149,10 @@ test("SVG description IDs are stable across streaming and final rendering, and i
 	const markdown = `\`\`\`text\nplain code\n\`\`\`\n\n${fence(flow)}\n`;
 	const ids = (html: string) =>
 		[...html.matchAll(/aria-labelledby="([^"]+)"/g)].map((match) => match[1]);
-	const preview = renderMarkdownStreaming(markdown.replace(/\n```\n$/, "\n"), {
-		cacheKey: "first",
-	});
 	const first = renderMarkdownStreaming(markdown, { cacheKey: "first" });
 	const final = await renderMarkdownFinal(markdown, { cacheKey: "first" });
 	const second = await renderMarkdownFinal(markdown, { cacheKey: "second" });
 	expect(ids(first)).not.toEqual([]);
-	expect(ids(preview)).toEqual(ids(first));
 	expect(ids(first)).toEqual(ids(final));
 	expect(ids(first)).not.toEqual(ids(second));
 	const two = ids(
