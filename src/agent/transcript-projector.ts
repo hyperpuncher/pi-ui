@@ -279,20 +279,27 @@ function isImageFileName(name: string): boolean {
 	return /\.(?:jpe?g|png|gif|webp|bmp)$/i.test(name);
 }
 
+const mimeTypesByExtension = new Map<string, string>(
+	Object.entries({
+		txt: "text/plain",
+		md: "text/markdown",
+		json: "application/json",
+		pdf: "application/pdf",
+		ogg: "audio/ogg",
+		mp3: "audio/mpeg",
+		wav: "audio/wav",
+		avi: "video/x-msvideo",
+		m4v: "video/mp4",
+		mkv: "video/x-matroska",
+		mov: "video/quicktime",
+		mp4: "video/mp4",
+		webm: "video/webm",
+	}),
+);
+
 function mimeTypeFromName(name: string): string | undefined {
 	const extension = name.split(".").at(-1)?.toLowerCase();
-	const types = new Map<string, string>(
-		Object.entries({
-			txt: "text/plain",
-			md: "text/markdown",
-			json: "application/json",
-			pdf: "application/pdf",
-			ogg: "audio/ogg",
-			mp3: "audio/mpeg",
-			wav: "audio/wav",
-		}),
-	);
-	return extension ? types.get(extension) : undefined;
+	return extension ? mimeTypesByExtension.get(extension) : undefined;
 }
 
 function toolResultToAppMessage(

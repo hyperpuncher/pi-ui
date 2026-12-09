@@ -1,5 +1,10 @@
+import { existsSync } from "node:fs";
+import { isAbsolute, resolve } from "node:path";
+
 import { codeThemeKey } from "#src/pierre-theme.ts";
 import type { PatchElementsOptions } from "#src/server/datastar.ts";
+import { endpoints } from "#src/server/routes/endpoints.ts";
+import { workspaceFilePreview } from "#src/server/workspace-files.ts";
 import type { AppStateSnapshot, AppStore } from "#src/state/app-store.ts";
 import type {
 	TranscriptMessage,
@@ -22,6 +27,7 @@ import { BoundedCache, deleteStringKeysWithPrefix } from "#src/ui/render-cache.t
 import { type AppMessage, isSignalTool } from "#src/ui/render-state.ts";
 import { formatElapsedSeconds } from "#src/utils/format.ts";
 import { probeImageDimensions } from "#src/utils/image-dimensions.ts";
+import { attachmentFileKind } from "#static/app/attachment-file.js";
 
 export type MessageRenderServiceOptions = {
 	registerImage?: (image: { data: string; mimeType: string }) => string;
@@ -516,7 +522,9 @@ export class MessageRenderService {
 	): TranscriptMessageAttachment {
 		const image = attachment.image;
 		const registerImage = this.options.registerImage;
-		if (!image?.data || !registerImage) return attachment;
+		if (!image?.data || !registerImage) {
+			return this.projectVideoAttachment(attachment);
+		}
 		const key = `${id}:${index}`;
 		let registered = this.imageUrls.get(key);
 		if (!registered || registered.data !== image.data) {
@@ -539,6 +547,34 @@ export class MessageRenderService {
 			renderedImage.height = registered.height;
 		}
 		return { ...attachment, image: renderedImage };
+	}
+	private projectVideoAttachment(
+		attachment: TranscriptMessageAttachment,
+	): TranscriptMessageAttachment {
+		if (
+			attachment.image ||
+			attachment.video ||
+			!attachment.path ||
+			attachmentFileKind(attachment.name, attachment.mimeType) !== "video"
+		) {
+			return attachment;
+		}
+		const resolvedPath = isAbsolute(attachment.path)
+			? attachment.path
+			: this.store.workspacePath
+				? resolve(this.store.workspacePath, attachment.path)
+				: "";
+		if (!resolvedPath || !existsSync(resolvedPath)) return attachment;
+		const preview = workspaceFilePreview(Bun.file(resolvedPath).type);
+		if (preview?.kind !== "video") return attachment;
+		return {
+			...attachment,
+			mimeType: preview.mimeType,
+			video: {
+				url: `${endpoints.workspaceFileContent}?path=${encodeURIComponent(attachment.path)}&preview=1`,
+				mimeType: preview.mimeType,
+			},
+		};
 	}
 	private activitySummary(
 		message: TranscriptMessage,

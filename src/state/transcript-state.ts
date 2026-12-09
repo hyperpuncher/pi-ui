@@ -33,6 +33,10 @@ export type TranscriptMessageAttachment = {
 		width?: number;
 		height?: number;
 	};
+	video?: {
+		url: string;
+		mimeType: string;
+	};
 };
 
 export type TranscriptMessage = {
@@ -351,6 +355,7 @@ function cloneMessage(message: TranscriptMessage): TranscriptMessage {
 		attachments: message.attachments?.map((attachment) => ({
 			...attachment,
 			image: attachment.image ? { ...attachment.image } : undefined,
+			video: attachment.video ? { ...attachment.video } : undefined,
 		})),
 		nestedCalls: message.nestedCalls
 			? structuredClone(message.nestedCalls)

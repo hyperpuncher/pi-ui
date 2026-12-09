@@ -401,7 +401,7 @@
 		border: 1px solid var(--border);
 		box-shadow: var(--shadow-sm);
 	}
-	.prompt-attachment-image {
+	:is(.prompt-attachment-image, .prompt-attachment-video) {
 		width: 4rem;
 		height: 4rem;
 		border-radius: var(--radius-md);
@@ -409,17 +409,36 @@
 		cursor: pointer;
 	}
 	.prompt-attachment-preview {
+		position: relative;
 		display: block;
 		width: 100%;
 		height: 100%;
 		overflow: clip;
 		border-radius: var(--radius-md);
 	}
-	.prompt-attachment-image-content {
+	:is(.prompt-attachment-image-content, .prompt-attachment-video-content) {
+		display: block;
 		width: 100%;
 		height: 100%;
 		overflow-clip-margin: unset;
 		object-fit: cover;
+	}
+	.prompt-attachment-video-badge {
+		position: absolute;
+		inset: 0;
+		margin: auto;
+		display: grid;
+		width: 1.5rem;
+		height: 1.5rem;
+		place-items: center;
+		border-radius: 999px;
+		background: oklch(0% 0 none / 58%);
+		color: oklch(100% 0 none);
+		pointer-events: none;
+	}
+	.prompt-attachment-video-play-icon {
+		width: 0.75rem;
+		height: 0.75rem;
 	}
 	.prompt-attachment-file {
 		display: flex;

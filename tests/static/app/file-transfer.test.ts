@@ -483,3 +483,62 @@ test("uploads stream raw files, submit staged image paths as JSON, and surface s
 	}
 });
 
+test("video attachments preview in the prompt tray and fall back to file cards on decode error", async () => {
+	const harness = createAttachmentDomHarness();
+	let submittedBody: { prompt?: string; imagePaths?: string[] } | undefined;
+
+	Object.defineProperty(globalThis, "fetch", {
+		configurable: true,
+		value: (url: string, init?: RequestInit) => {
+			if (url === "/files/import") {
+				return Promise.resolve(
+					Response.json({
+						path: "/tmp/pi-ui-transfers/file-1-clip.mp4",
+						mimeType: null,
+					}),
+				);
+			}
+			if (isString(init?.body)) submittedBody = JSON.parse(init.body);
+			return Promise.resolve(new Response(null, { status: 204 }));
+		},
+	});
+
+	try {
+		syncSession("video-session");
+		await insert([new File(["mp4"], "clip.mp4", { type: "video/mp4" })]);
+		const item = harness.tray.children[0];
+		assertEquals(item?.className, "prompt-attachment prompt-attachment-video");
+		const preview = item?.children[0];
+		const video = preview?.children[0];
+		assertEquals(video?.className, "prompt-attachment-video-content");
+		assertEquals(video?.muted, true);
+		assertEquals(video?.playsInline, true);
+		assertEquals(video?.preload, "metadata");
+		assertEquals(video?.attrs.get("aria-hidden"), "true");
+		assertEquals(
+			video?.src.startsWith("blob:") && video.src.endsWith("#t=0.1"),
+			true,
+		);
+		assertEquals(preview?.children[1]?.className, "prompt-attachment-video-badge");
+
+		video?.dispatchEvent({ type: "error" });
+		assertEquals(
+			harness.tray.children[0]?.className,
+			"prompt-attachment prompt-attachment-file",
+		);
+
+		await insert({
+			files: [{ path: "/tmp/local clip.mp4", name: "local clip.mp4" }],
+		});
+		const localVideo = harness.tray.children[1]?.children[0]?.children[0];
+		assertEquals(
+			localVideo?.src,
+			"/workspace/files/content?path=%2Ftmp%2Flocal%20clip.mp4&preview=1#t=0.1",
+		);
+
+		assertEquals(await submit("/prompt", "check video"), true);
+		assertEquals(submittedBody?.imagePaths, undefined);
+	} finally {
+		harness.restore();
+	}
+});

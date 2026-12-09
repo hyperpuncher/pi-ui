@@ -734,3 +734,42 @@ test("user messages linkify only existing @file mentions and file attachments", 
 		await rm(workspace, { recursive: true });
 	}
 });
+
+test("user messages render inline video previews for existing files and fall back to file pills when missing", async () => {
+	const workspace = await makeTempDir();
+	try {
+		const clipPath = `${workspace}/demo.mp4`;
+		await Bun.write(clipPath, new Uint8Array([0, 1, 2, 3]));
+		const store = new AppStore();
+		store.setWorkspacePath(workspace);
+		const renderer = new MessageRenderService(store, () => {});
+		store.transcript.replaceMessages([
+			{
+				role: "user",
+				text: "check these",
+				attachments: [
+					{ name: "demo.mp4", path: clipPath, mimeType: "video/mp4" },
+					{
+						name: "gone.mp4",
+						path: `${workspace}/gone.mp4`,
+						mimeType: "video/mp4",
+					},
+				],
+				timestamp: new Date(0),
+			},
+		]);
+		const user = store.transcript.allMessages[0]!;
+		const html = renderer.renderMessageElement(user.id)!;
+		assertStringIncludes(html, '<div class="message-video-frame">');
+		assertStringIncludes(
+			html,
+			`src="/workspace/files/content?path=${encodeURIComponent(clipPath)}&preview=1"`,
+		);
+		assertStringIncludes(html, "controls");
+		assertStringIncludes(html, 'preload="metadata"');
+		assertStringIncludes(html, `data-pi-file-path="${workspace}/gone.mp4"`);
+		assertStringExcludes(html, `data-pi-file-path="${clipPath}"`);
+	} finally {
+		await rm(workspace, { recursive: true });
+	}
+});

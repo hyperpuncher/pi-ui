@@ -93,6 +93,11 @@ declare namespace JSX {
 		autofocus?: boolean;
 	}
 
+	interface HtmlVideoTag {
+		playsinline?: boolean;
+		preload?: "none" | "metadata" | "auto" | "";
+	}
+
 	interface IntrinsicElements {
 		"datastar-inspector": Record<string, never>;
 	}

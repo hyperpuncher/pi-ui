@@ -594,16 +594,51 @@ function renderImageAttachment(
 	);
 }
 
+function renderUserMediaAttachments(attachments: AppMessage["attachments"]): string {
+	const media =
+		attachments?.filter((attachment) => attachment.image || attachment.video) ?? [];
+	if (!media.length) return "";
+	return syncHtml(
+		<div class="message-attachments">
+			{media.map((attachment, index) =>
+				attachment.image
+					? renderImageAttachment(attachment, index)
+					: renderVideoAttachment(attachment),
+			)}
+		</div>,
+	);
+}
+
+function renderVideoAttachment(
+	attachment: NonNullable<AppMessage["attachments"]>[number],
+) {
+	const video = attachment.video!;
+	return (
+		<div class="message-video-frame">
+			<video
+				class="message-video"
+				src={video.url}
+				controls
+				playsinline
+				preload="metadata"
+				aria-label={attachment.name}
+			/>
+		</div>
+	);
+}
+
 function renderUserMessage(message: AppMessage, workspacePath?: string): string {
 	const fileAttachments =
-		message.attachments?.filter((attachment) => !attachment.image) ?? [];
+		message.attachments?.filter(
+			(attachment) => !attachment.image && !attachment.video,
+		) ?? [];
 	return syncHtml(
 		<article
 			class="message message-user"
 			id={`message-${message.id}`}
 			data-enter={message.entering}
 		>
-			{renderImageAttachments(message.attachments)}
+			{renderUserMediaAttachments(message.attachments)}
 			{fileAttachments.length ? (
 				<div class="message-attachments">
 					{fileAttachments.map(renderUserFileAttachment)}

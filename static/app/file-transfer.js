@@ -136,6 +136,7 @@ export async function insert(data) {
 	for (let index = 0; index < uploaded.length; index += 1) {
 		const file = files[index];
 		const mimeType = resolveAttachmentMimeType(file.type, uploaded[index].mimeType);
+		const preview = createAttachmentPreview(file, mimeType);
 		addAttachment(
 			{
 				path: uploaded[index].path,
@@ -143,7 +144,8 @@ export async function insert(data) {
 				size: file.size,
 				mimeType,
 				staged: true,
-				previewUrl: createImagePreviewUrl(file, mimeType),
+				previewKind: preview?.kind,
+				previewUrl: preview?.url,
 			},
 			targetKey,
 		);
@@ -260,11 +262,23 @@ export function resolveAttachmentMimeType(browserMimeType, detectedMimeType) {
 		: (browserMimeType ?? "");
 }
 
-function createImagePreviewUrl(file, mimeType) {
-	if (!mimeType.startsWith("image/")) return undefined;
-	const previewBlob =
-		file.type === mimeType ? file : file.slice(0, file.size, mimeType);
-	return URL.createObjectURL(previewBlob);
+function createAttachmentPreview(file, mimeType) {
+	if (mimeType.startsWith("image/")) {
+		const previewBlob =
+			file.type === mimeType ? file : file.slice(0, file.size, mimeType);
+		return { kind: "image", url: URL.createObjectURL(previewBlob) };
+	}
+	if (attachmentFileKind(file.name, mimeType) === "video") {
+		return { kind: "video", url: URL.createObjectURL(file) };
+	}
+	return undefined;
+}
+
+function createPathVideoPreviewUrl(path) {
+	if (attachmentFileKind(displayName(path)) !== "video") return undefined;
+	const workspaceFilesEndpoint = document.body.dataset.workspaceFilesEndpoint;
+	if (!workspaceFilesEndpoint) return undefined;
+	return `${workspaceFilesEndpoint}/content?path=${encodeURIComponent(path)}&preview=1`;
 }
 
 function revokePreviewUrl(previewUrl) {
@@ -415,7 +429,13 @@ export function composePrompt(prompt, paths) {
 }
 
 function addPathAttachments(paths, targetKey) {
-	for (const path of paths) addAttachment({ path }, targetKey);
+	for (const path of paths) {
+		const previewUrl = createPathVideoPreviewUrl(path);
+		addAttachment(
+			previewUrl ? { path, previewKind: "video", previewUrl } : { path },
+			targetKey,
+		);
+	}
 }
 
 function addAttachment(attachment, targetKey) {
@@ -482,10 +502,11 @@ function renderAttachment(attachment, targetKey) {
 	const name = attachment.name || displayName(attachment.path);
 	const item = document.createElement("button");
 	item.type = "button";
-	item.className = `prompt-attachment prompt-attachment-${attachment.previewUrl ? "image" : "file"}`;
+	const previewKind = attachment.previewUrl ? attachment.previewKind : undefined;
+	item.className = `prompt-attachment prompt-attachment-${previewKind ?? "file"}`;
 	item.setAttribute("aria-label", `Remove ${name}`);
 	item.addEventListener("click", () => removeAttachment(attachment.path, targetKey));
-	if (attachment.previewUrl) {
+	if (previewKind === "image") {
 		const preview = document.createElement("span");
 		preview.className = "prompt-attachment-preview";
 		const image = document.createElement("img");
@@ -493,6 +514,30 @@ function renderAttachment(attachment, targetKey) {
 		image.src = attachment.previewUrl;
 		image.alt = "";
 		preview.append(image);
+		item.append(preview, removeBadge());
+		return item;
+	}
+	if (previewKind === "video") {
+		const preview = document.createElement("span");
+		preview.className = "prompt-attachment-preview";
+		const video = document.createElement("video");
+		video.className = "prompt-attachment-video-content";
+		video.src = `${attachment.previewUrl}#t=0.1`;
+		video.muted = true;
+		video.playsInline = true;
+		video.preload = "metadata";
+		video.setAttribute("aria-hidden", "true");
+		video.addEventListener(
+			"error",
+			() => {
+				revokePreviewUrl(attachment.previewUrl);
+				attachment.previewUrl = undefined;
+				attachment.previewKind = undefined;
+				if (targetKey === activeSessionKey()) renderAttachments();
+			},
+			{ once: true },
+		);
+		preview.append(video, videoPlayBadge());
 		item.append(preview, removeBadge());
 		return item;
 	}
@@ -523,6 +568,23 @@ function renderAttachment(attachment, targetKey) {
 	details.append(meta);
 	item.append(details, removeBadge());
 	return item;
+}
+
+function videoPlayBadge() {
+	const badge = document.createElement("span");
+	badge.className = "prompt-attachment-video-badge";
+	badge.setAttribute("aria-hidden", "true");
+	const namespace = "http://www.w3.org/2000/svg";
+	const svg = document.createElementNS(namespace, "svg");
+	svg.setAttribute("class", "prompt-attachment-video-play-icon");
+	svg.setAttribute("viewBox", "0 0 24 24");
+	svg.setAttribute("fill", "currentColor");
+	svg.setAttribute("aria-hidden", "true");
+	const polygon = document.createElementNS(namespace, "polygon");
+	polygon.setAttribute("points", "6 4 20 12 6 20 6 4");
+	svg.append(polygon);
+	badge.append(svg);
+	return badge;
 }
 
 function removeBadge() {
