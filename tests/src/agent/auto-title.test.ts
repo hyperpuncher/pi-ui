@@ -6,6 +6,7 @@ import {
 	defaultAutoTitleConfig,
 	generateAutoTitle,
 	parseAutoTitleConfig,
+	regenerateAutoTitle,
 	sanitizeTitle,
 } from "#src/agent/auto-title.ts";
 import { assertEquals, assertStringIncludes } from "#testing/assertions";
@@ -30,19 +31,24 @@ type RecordedUsage = {
 	usage: AssistantMessage["usage"];
 };
 
-function titleRuntime(modelRuntime: TitleModelRuntime, recordedUsage?: RecordedUsage[]) {
+function titleRuntime(
+	modelRuntime: TitleModelRuntime,
+	recordedUsage?: RecordedUsage[],
+	firstUserMessage = "Add session title generation",
+) {
 	return agentSessionRuntimeStub({
 		session: {
 			sessionManager: {
 				isPersisted: () => true,
 				getSessionId: () => "title-session",
 				getSessionName: () => undefined,
+				getCwd: () => "/home/igor/projects/pi-ui",
 				getEntries: () => [
 					{
 						type: "message",
 						message: {
 							role: "user",
-							content: "Add session title generation",
+							content: firstUserMessage,
 						},
 					},
 				],
@@ -105,6 +111,10 @@ test("titles use the persisted first message, record usage, and skip unavailable
 				assertEquals(selected, model);
 				assertStringIncludes(context.systemPrompt, "use lowercase");
 				assertStringIncludes(
+					context.systemPrompt,
+					'Never include the workspace name ("pi-ui")',
+				);
+				assertStringIncludes(
 					context.messages[0]?.content ?? "",
 					"Add session title generation",
 				);
@@ -136,6 +146,137 @@ test("titles use the persisted first message, record usage, and skip unavailable
 	assertEquals(recorded, [
 		{ kind: "auto_title", provider: "test", model: "valid", usage },
 	]);
+});
+
+test("first user message strips skill blocks, skill commands, and temp transfers", async () => {
+	const model = { provider: "test", id: "valid" };
+	let sentContent = "";
+	const longSkill = `<skill name="native" location="/x/SKILL.md">${"a".repeat(7_000)}</skill>`;
+	const runtime = titleRuntime(
+		{
+			getAvailableSnapshot: () => [model],
+			completeSimple: async (_model, context) => {
+				sentContent = context.messages[0]?.content ?? "";
+				return {
+					stopReason: "stop",
+					content: [{ type: "text", text: "fix caret close" }],
+				};
+			},
+		},
+		undefined,
+		`${longSkill} /skill:native @/tmp/pi-ui-transfers-abc/file-1-img.png fix @src/picker.ts caret`,
+	);
+	await generateAutoTitle(runtime, {
+		...defaultAutoTitleConfig,
+		models: ["test/valid"],
+	});
+	assertEquals(sentContent.includes("<skill"), false);
+	assertEquals(sentContent.includes("/skill:native"), false);
+	assertEquals(sentContent.includes("pi-ui-transfers-"), false);
+	assertStringIncludes(sentContent, "fix @src/picker.ts caret");
+});
+
+test("first user message falls back to raw text when stripping leaves nothing", async () => {
+	const model = { provider: "test", id: "valid" };
+	let sentContent = "";
+	const runtime = titleRuntime(
+		{
+			getAvailableSnapshot: () => [model],
+			completeSimple: async (_model, context) => {
+				sentContent = context.messages[0]?.content ?? "";
+				return {
+					stopReason: "stop",
+					content: [{ type: "text", text: "native skill" }],
+				};
+			},
+		},
+		undefined,
+		"/skill:native",
+	);
+	await generateAutoTitle(runtime, {
+		...defaultAutoTitleConfig,
+		models: ["test/valid"],
+	});
+	assertStringIncludes(sentContent, "/skill:native");
+});
+
+test("regenerateAutoTitle uses last 10 substantive user messages and latest compaction summary without assistant turns", async () => {
+	const model = { provider: "test", id: "valid" };
+	let sentSystem = "";
+	let sentUser = "";
+	const entries = [
+		{
+			type: "compaction",
+			summary: "Older compaction summary that should be ignored",
+		},
+		...Array.from({ length: 12 }, (_, index) => ({
+			type: "message",
+			message: {
+				role: "user",
+				content: `substantive topic message number ${index + 1} about sidebar work`,
+			},
+		})),
+		{
+			type: "compaction",
+			summary: "Debugging odroid video dropouts and hdmi output",
+		},
+		{
+			type: "message",
+			message: {
+				role: "assistant",
+				content: "Assistant verbose reply that should not be sent",
+			},
+		},
+		{
+			type: "message",
+			message: { role: "user", content: "yep" },
+		},
+		{
+			type: "message",
+			message: { role: "user", content: "nice, lets commit" },
+		},
+		{
+			type: "message",
+			message: {
+				role: "user",
+				content: "@/tmp/pi-ui-transfers-xyz/file-1-img.png",
+			},
+		},
+	];
+	const title = await regenerateAutoTitle(
+		{
+			getAvailableSnapshot: () => [model],
+			completeSimple: async (
+				_model: unknown,
+				context: { systemPrompt: string; messages: Array<{ content: string }> },
+			) => {
+				sentSystem = context.systemPrompt;
+				sentUser = context.messages[0]?.content ?? "";
+				return {
+					stopReason: "stop",
+					content: [{ type: "text", text: "fix sidebar work" }],
+				};
+			},
+		} as never,
+		{
+			getEntries: () => entries as never,
+			getSessionId: () => "regen-session",
+			getSessionName: () => "old title",
+			getCwd: () => "/home/igor/projects/pi-ui",
+			appendUsage: () => {},
+		},
+		{ ...defaultAutoTitleConfig, enabled: false, models: ["test/valid"] },
+	);
+	assertEquals(title, "fix sidebar work");
+	assertStringIncludes(sentSystem, 'Never include the workspace name ("pi-ui")');
+	assertStringIncludes(sentUser, "Current title: old title");
+	assertStringIncludes(sentUser, "Debugging odroid video dropouts and hdmi output");
+	assertEquals(sentUser.includes("Older compaction summary"), false);
+	assertEquals(sentUser.includes("Assistant verbose reply"), false);
+	assertEquals(sentUser.includes("substantive topic message number 2 "), false);
+	assertStringIncludes(sentUser, "substantive topic message number 3 ");
+	assertStringIncludes(sentUser, "substantive topic message number 12 ");
+	assertEquals(sentUser.includes("nice, lets commit"), false);
 });
 
 test("generated titles are cleaned without losing content", () => {

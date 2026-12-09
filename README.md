@@ -138,6 +138,7 @@ all options with their defaults:
 	"autoTitle": {
 		"enabled": true,
 		"models": [
+			"opencode-go/hy4-flash:off",
 			"opencode-go/deepseek-v4.1-flash:low",
 			"openai/gpt-5.6-luna:low",
 			"openai-codex/gpt-5.6-luna:low"
