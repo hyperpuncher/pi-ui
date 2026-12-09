@@ -165,6 +165,19 @@ export const sessionRoutes = {
 			]);
 		},
 	},
+	[endpoints.sessionsRegenerateTitle]: {
+		POST: async (request, context) => {
+			const sessionPath =
+				stringField(await readActionSignals(request), "sessionPath").trim() ||
+				undefined;
+			if (!(await requireHost(context).regenerateSessionTitle(sessionPath))) {
+				throw new RouteError(409, "Session title could not be regenerated.");
+			}
+			return datastarResponse([
+				{ type: "script", script: clientScripts.refreshOpenSessionPicker },
+			]);
+		},
+	},
 	[endpoints.sessionsDelete]: {
 		POST: async (request, context) => {
 			const path = requiredString(

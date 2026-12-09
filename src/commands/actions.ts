@@ -96,6 +96,7 @@ export const commandActions = {
 	"change-workspace": openWorkspaceDialogAction(true),
 	"fork-session": `document.getElementById('command-dialog')?.close(); if ($_sessionTransitionStatus !== 'loading') @post('${endpoints.sessionsFork}', { payload: {}, retry: 'never' })`,
 	"fork-session-to-workspace": openWorkspaceDialogAction(true, "fork"),
+	"regenerate-title": `document.getElementById('command-dialog')?.close(); @post('${endpoints.sessionsRegenerateTitle}', { payload: {}, retry: 'never' })`,
 	"toggle-review": toggleWorkspaceReviewAction(),
 	login: authDialogAction("login"),
 	logout: authDialogAction("logout"),

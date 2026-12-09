@@ -638,6 +638,16 @@ function renderSessionContextMenu(): string {
 				<button
 					type="button"
 					role="menuitem"
+					data-on:click={`@post('${endpoints.sessionsRegenerateTitle}', {
+						payload: { sessionPath: $sessionContextPath },
+						retry: 'never',
+					})`}
+				>
+					Regenerate title
+				</button>
+				<button
+					type="button"
+					role="menuitem"
 					style="display: none"
 					data-show="$_sessionContextRunning"
 					data-on:click={`$_sessionContextCurrent

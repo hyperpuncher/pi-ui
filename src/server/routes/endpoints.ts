@@ -44,6 +44,7 @@ export const endpoints = {
 	sessionsBackgroundAbort: "/sessions/background/abort",
 	sessionsDelete: "/sessions/delete",
 	sessionsRename: "/sessions/rename",
+	sessionsRegenerateTitle: "/sessions/regenerate-title",
 	sessionsResume: "/sessions/resume",
 	sessionsPrevious: "/sessions/previous",
 	sessionsFork: "/sessions/fork",

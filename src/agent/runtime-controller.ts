@@ -23,7 +23,11 @@ import {
 import type { AutocompleteItem } from "@earendil-works/pi-tui";
 
 import { AuthController } from "#src/agent/auth-controller.ts";
-import { type AutoTitleConfig, generateAutoTitle } from "#src/agent/auto-title.ts";
+import {
+	type AutoTitleConfig,
+	generateAutoTitle,
+	regenerateAutoTitle,
+} from "#src/agent/auto-title.ts";
 import { detectCacheMiss, formatCacheMissNotice } from "#src/agent/cache-miss.ts";
 import { extensionQuotaBuses } from "#src/agent/extension-quota.ts";
 import {
@@ -658,18 +662,7 @@ export class RuntimeController {
 			);
 			const target = manager.getSessionFile();
 			if (!target) return false;
-			const current = this.runtime.session;
-			if (current.sessionManager.getSessionFile() === target) {
-				current.setSessionName(nextName);
-			} else {
-				const background = this.backgroundSessions.get(target);
-				if (background) background.runtime.session.setSessionName(nextName);
-				else {
-					this.evictPooledSession(target);
-					manager.appendSessionInfo(nextName);
-				}
-			}
-			await this.catalog.refreshPath(target);
+			await this.applySessionName(target, nextName, manager);
 			return true;
 		} catch (error) {
 			this.state.appendMessage(
@@ -678,6 +671,77 @@ export class RuntimeController {
 			);
 			return false;
 		}
+	}
+
+	async regenerateSessionTitle(sessionPath?: string): Promise<boolean> {
+		const config = this.activationOptions.autoTitle;
+		if (!config || config.models.length === 0) return false;
+		let manager: ReturnType<typeof this.dependencies.openSessionManager>;
+		try {
+			manager = sessionPath
+				? this.dependencies.openSessionManager(sessionPath, this.sessionDir)
+				: this.runtime.session.sessionManager;
+		} catch {
+			return false;
+		}
+		const target = manager.getSessionFile();
+		if (!target || this.autoTitlesInFlight.has(target)) return false;
+
+		const liveManager = this.liveSessionFor(target)?.sessionManager ?? manager;
+		const previousName = liveManager.getSessionName();
+
+		this.autoTitlesInFlight.add(target);
+		try {
+			const title = await regenerateAutoTitle(
+				this.runtime.services.modelRuntime,
+				liveManager,
+				config,
+			);
+			if (this.runtime.session.sessionManager.getSessionFile() === target) {
+				this.usage.sync();
+			}
+			if (!title) return false;
+
+			const latestManager =
+				this.liveSessionFor(target)?.sessionManager ??
+				this.dependencies.openSessionManager(target, this.sessionDir);
+			// A manual rename committed while regenerating wins.
+			if (latestManager.getSessionName() !== previousName) return false;
+			if (title === previousName) return true;
+
+			await this.applySessionName(target, title, latestManager);
+			return true;
+		} catch (error) {
+			this.state.appendMessage(
+				"system",
+				`Failed to regenerate session title: ${errorMessage(error)}`,
+			);
+			return false;
+		} finally {
+			this.autoTitlesInFlight.delete(target);
+		}
+	}
+
+	private liveSessionFor(target: string) {
+		if (this.runtime.session.sessionManager.getSessionFile() === target) {
+			return this.runtime.session;
+		}
+		return this.backgroundSessions.get(target)?.runtime.session;
+	}
+
+	private async applySessionName(
+		target: string,
+		name: string,
+		diskManager: ReturnType<typeof this.dependencies.openSessionManager>,
+	): Promise<void> {
+		const live = this.liveSessionFor(target);
+		if (live) {
+			live.setSessionName(name);
+		} else {
+			this.evictPooledSession(target);
+			diskManager.appendSessionInfo(name);
+		}
+		await this.catalog.refreshPath(target);
 	}
 
 	async deleteSession(sessionPath: string): Promise<boolean> {

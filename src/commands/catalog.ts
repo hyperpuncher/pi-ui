@@ -21,6 +21,7 @@ export type AppCommandId =
 	| "change-workspace"
 	| "fork-session"
 	| "fork-session-to-workspace"
+	| "regenerate-title"
 	| "toggle-review"
 	| "login"
 	| "logout";
@@ -171,5 +172,10 @@ export const appCommandCatalog: AppCommandMetadata[] = [
 		id: "fork-session-to-workspace",
 		title: "Fork session to workspace",
 		description: "Fork this session and continue it in another workspace.",
+	},
+	{
+		id: "regenerate-title",
+		title: "Regenerate session title",
+		description: "Generate a fresh title from recent messages in this session.",
 	},
 ];
