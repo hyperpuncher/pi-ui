@@ -598,7 +598,11 @@ function renderUserMessage(message: AppMessage, workspacePath?: string): string 
 	const fileAttachments =
 		message.attachments?.filter((attachment) => !attachment.image) ?? [];
 	return syncHtml(
-		<article class="message message-user" id={`message-${message.id}`}>
+		<article
+			class="message message-user"
+			id={`message-${message.id}`}
+			data-enter={message.entering}
+		>
 			{renderImageAttachments(message.attachments)}
 			{fileAttachments.length ? (
 				<div class="message-attachments">
@@ -682,7 +686,11 @@ function renderMinimalActivityRow(
 				) || message.meta
 			: message.meta);
 	return syncHtml(
-		<article class={props.className} id={`message-${message.id}`}>
+		<article
+			class={props.className}
+			id={`message-${message.id}`}
+			data-enter={message.entering}
+		>
 			<StatusIcon
 				class="tool-state-dot"
 				state={props.live ? "running" : props.state}
@@ -751,6 +759,7 @@ function renderNarrativeMessage(
 						message.minimalExpanded && "minimal-turn-expanded",
 					]}
 					id={`message-${message.id}`}
+					data-enter={message.entering}
 				>
 					<details
 						class="context-details thought-details"
@@ -796,6 +805,7 @@ function renderNarrativeMessage(
 			<article
 				class="message message-narrative message-thought tool-timeline-item thought-foreground"
 				id={`message-${message.id}`}
+				data-enter={message.entering}
 			>
 				<StatusIcon
 					class="tool-state-dot"
@@ -823,6 +833,7 @@ function renderNarrativeMessage(
 		<article
 			class="message message-narrative message-assistant"
 			id={`message-${message.id}`}
+			data-enter={message.entering}
 		>
 			{message.activitySummary && (
 				<button
@@ -880,6 +891,7 @@ function renderSystemMessage(message: AppMessage): string {
 			]}
 			id={`message-${message.id}`}
 			role={hasStatus ? "status" : undefined}
+			data-enter={message.entering}
 		>
 			{hasStatus && <StatusIcon class="tool-state-dot" state={level} />}
 			<p class={["message-system-text", hasStatus && "tool-header"]}>
@@ -908,6 +920,7 @@ function renderErrorMessage(message: AppMessage): string {
 			class="message message-narrative message-system message-system-row message-status-row tool-timeline-item"
 			id={`message-${message.id}`}
 			role="alert"
+			data-enter={message.entering}
 		>
 			<details class="context-details" data-preserve-attr="open">
 				<summary class="context-summary">
@@ -946,6 +959,7 @@ function renderContextMessage(message: AppMessage): string {
 						: undefined,
 			]}
 			id={`message-${message.id}`}
+			data-enter={message.entering}
 		>
 			<details class="context-details" data-preserve-attr="open">
 				<summary class="context-summary">
@@ -981,6 +995,7 @@ function renderPageMessage(message: AppMessage, pageUrl: string): string {
 		<article
 			class="message message-narrative message-page"
 			id={`message-${message.id}`}
+			data-enter={message.entering}
 		>
 			<iframe
 				id={`page-${message.id}`}
@@ -1393,6 +1408,7 @@ function renderToolMessage(
 			]}
 			id={`message-${message.id}`}
 			data-tool-running={message.state === "running" || undefined}
+			data-enter={message.entering}
 		>
 			<StatusIcon
 				class="tool-state-dot"

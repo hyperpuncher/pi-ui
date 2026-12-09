@@ -72,7 +72,6 @@ export type StreamingMarkdownParts = {
 	pendingHtml: string;
 	additionHtml: string;
 	reset: boolean;
-	hasMermaid: boolean;
 };
 
 const streamingCache = new BoundedCache<string, StreamingMarkdownState>(
@@ -198,7 +197,6 @@ function applyStreamingUpdate(
 		pendingHtml: state.pendingHtml,
 		additionHtml: reset ? "" : additionHtml,
 		reset,
-		hasMermaid: state.features.mermaid,
 	};
 }
 
@@ -221,7 +219,6 @@ export function renderMarkdownStreamingParts(
 			pendingHtml: cached.pendingHtml,
 			additionHtml: "",
 			reset: false,
-			hasMermaid: cached.features.mermaid,
 		};
 	}
 

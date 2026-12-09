@@ -134,9 +134,29 @@
 	.markdown-stream-pending:empty {
 		display: none;
 	}
+
 	.markdown-content[data-streaming] > :not(:last-child) {
-		content-visibility: auto;
-		contain-intrinsic-block-size: auto 3rem;
+		contain: layout style;
+	}
+
+	.message[data-enter] .mermaid-diagram,
+	.markdown-content[data-streaming] .markdown-stream-pending:not(:first-child) > *,
+	.markdown-content[data-streaming]
+		.markdown-stream-pending
+		:is(
+			li:not(:first-child),
+			tbody > tr,
+			td:not(:first-child),
+			code:not(pre > code),
+			strong,
+			em,
+			a
+		) {
+		transition: opacity 160ms var(--ease-out);
+
+		@starting-style {
+			opacity: 0;
+		}
 	}
 
 	.markdown-content > :first-child,

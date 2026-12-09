@@ -71,6 +71,7 @@ export class UiRenderer implements AppStorePresentation {
 	private pendingEffects: UiCommitEffect[] = [];
 	private transcriptPending = false;
 	private transcriptRestored = false;
+	private transcriptWasEmpty: boolean;
 	private transcriptSessionKey: string;
 	private compactTools: boolean;
 	private thinkingHidden: boolean;
@@ -104,6 +105,7 @@ export class UiRenderer implements AppStorePresentation {
 		this.thinkingHidden = store.thinkingHidden;
 		this.minimalMode = store.minimalMode;
 		this.agentActive = Boolean(store.activityText);
+		this.transcriptWasEmpty = store.messages.length === 0;
 		this.transcriptSessionKey = store.promptSessionKey;
 		store.attachPresentation(this);
 	}
@@ -115,6 +117,7 @@ export class UiRenderer implements AppStorePresentation {
 			this.regionKeys.set(region, this.regionKey(region, snapshot));
 		}
 		this.sidebar = sessionSidebarContent(snapshot);
+		this.transcriptWasEmpty = snapshot.messages.length === 0;
 		this.transcriptSessionKey = snapshot.promptSessionKey;
 		return {
 			transcript: this.messages.renderTranscript(snapshot),
@@ -152,6 +155,7 @@ export class UiRenderer implements AppStorePresentation {
 					const snapshot = this.store;
 					this.regionKeys.set("sidebar", this.regionKey("sidebar", snapshot));
 					this.sidebar = sessionSidebarContent(snapshot);
+					this.transcriptWasEmpty = snapshot.messages.length === 0;
 					this.transcriptSessionKey = snapshot.promptSessionKey;
 					const elements =
 						this.messages.renderTranscript(snapshot) +
@@ -229,6 +233,7 @@ export class UiRenderer implements AppStorePresentation {
 		const displayPresentationChanged =
 			toolPresentationChanged || this.thinkingHidden !== this.store.thinkingHidden;
 		if (toolPresentationChanged) this.messages.clearExpansions();
+		if (displayPresentationChanged) this.messages.clearLiveEntries();
 		const nextAgentActive = Boolean(this.store.activityText);
 		if (this.store.minimalMode && this.agentActive !== nextAgentActive) {
 			const last = this.store.transcript.messages.at(-1);
@@ -277,6 +282,7 @@ export class UiRenderer implements AppStorePresentation {
 						scripts,
 					},
 				);
+				this.transcriptWasEmpty = state.messages.length === 0;
 			}
 			this.transcriptPending = false;
 		}
@@ -291,9 +297,12 @@ export class UiRenderer implements AppStorePresentation {
 		}
 		this.transcriptPending = false;
 	}
-	messageAppended(role: TranscriptMessage["role"]): void {
+	messageAppended(id: string, role: TranscriptMessage["role"]): void {
+		this.revision += 1;
 		if (this.hub.clientCount === 0) return;
-		this.requestCommit({ type: "render-transcript" });
+		if (this.store.debugUi) this.viewPending = true;
+		this.messages.messageAppended(id);
+		if (this.transcriptWasEmpty) this.transcriptPending = true;
 		if (role === "user" || role === "assistant" || role === "thought") {
 			this.frames.flush();
 		}

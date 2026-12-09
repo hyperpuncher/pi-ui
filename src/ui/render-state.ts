@@ -25,7 +25,9 @@ export type AppMessage = TranscriptMessage & {
 	activityStep?: number;
 	/** Turn activity start timestamp for live minimal-mode total elapsed timer. */
 	activityStartedAt?: Date;
-	/** True when this thought is actively streaming. */
+	/** True when this message was appended live in the current session view. */
+	entering?: boolean;
+	/** True when this message is actively streaming. */
 	streaming?: boolean;
 	/** Elapsed duration for a completed thought when measurable. */
 	thoughtDuration?: string;

@@ -81,12 +81,15 @@ test("asynchronous state changes send one latest view instead of intermediate tr
 		(text) =>
 			text.includes("batch usage 3") && text.includes('"prompt":"batch draft 3"'),
 	);
-	assertEqual(count(output, "data: selector #messages\n"), 1);
-	const transcript = output
+	assertEqual(count(output, "data: selector #messages\n"), 0);
+	assertEqual(count(output, "data: selector #message-list\n"), 1);
+	const appendEvent = output
 		.split("\n\n")
-		.find((event) => event.includes("data: selector #messages\n"))!;
+		.find((event) => event.includes("data: selector #message-list\n"))!;
+	assertIncludes(appendEvent, "data: mode append\n");
+	assertNotIncludes(appendEvent, "message 0");
 	for (let index = 0; index < 4; index += 1)
-		assertIncludes(transcript, `batch tool ${index}`);
+		assertIncludes(appendEvent, `batch tool ${index}`);
 	assertNotIncludes(output, "batch usage 0");
 });
 
@@ -382,7 +385,7 @@ test("reconnecting during a turn resumes incremental streaming", async () => {
 		"Before reconnect.\n\nPending closed.\n\nAfter reconnect",
 	);
 	const resumed = await readUntil(reader, (text) => text.includes("After reconnect"));
-	assertIncludes(resumed, "data: mode before");
+	assertIncludes(resumed, "data: mode replace");
 	assertIncludes(resumed, "Pending closed.");
 	assertNotIncludes(resumed, "Before reconnect.");
 });
@@ -668,7 +671,7 @@ test("stream skips duplicate initial replay when revision matches and replays wh
 	staleClient.abort();
 });
 
-test("streaming assistant inserts completed blocks before pending, falls back for mermaid, and cleans up on finish", async () => {
+test("streaming assistant inserts completed blocks before pending, keeps incremental streaming across mermaid, and cleans up on finish", async () => {
 	const state = createState();
 	const reader = await openInitializedStateStream(state, connection().signal);
 
@@ -687,27 +690,94 @@ test("streaming assistant inserts completed blocks before pending, falls back fo
 		"First paragraph.\n\nSecond paragraph.\n\nThird",
 	);
 	const incrementalPatch = await readUntil(reader, (text) => text.includes("Third"));
+	assertEqual(count(incrementalPatch, "event: datastar-patch-elements"), 1);
 	assertIncludes(incrementalPatch, `data: selector #message-${id}-pending`);
-	assertIncludes(incrementalPatch, "data: mode before");
+	assertIncludes(incrementalPatch, "data: mode replace\n");
 	assertIncludes(incrementalPatch, "Second paragraph.");
 	assertNotIncludes(incrementalPatch, "First paragraph.");
 
 	state.syncStreamingText(
 		"assistant",
-		"First paragraph.\n\nSecond paragraph.\n\n```mermaid\ngraph TD\nA-->B\n```",
+		"First paragraph.\n\nSecond paragraph.\n\nThird updated",
 	);
-	const mermaidFallback = await readUntil(reader, (text) =>
+	const inBlockPatch = await readUntil(reader, (text) =>
+		text.includes("Third updated"),
+	);
+	assertIncludes(inBlockPatch, `data: selector #message-${id}-pending`);
+	assertNotIncludes(inBlockPatch, "data: mode replace");
+
+	state.syncStreamingText(
+		"assistant",
+		"First paragraph.\n\nSecond paragraph.\n\n```mermaid\ngraph TD\nA-->B\n",
+	);
+	const mermaidReset = await readUntil(reader, (text) =>
 		text.includes(`data: selector #message-${id}\n`),
 	);
-	assertNotIncludes(mermaidFallback, `id="message-${id}-pending"`);
+	assertIncludes(mermaidReset, `id="message-${id}-pending"`);
+
+	state.syncStreamingText(
+		"assistant",
+		"First paragraph.\n\nSecond paragraph.\n\n```mermaid\ngraph TD\nA-->B\n```",
+	);
+	const mermaidCompleted = await readUntil(reader, (text) =>
+		text.includes(`id="message-${id}-pending"`),
+	);
+	assertEqual(count(mermaidCompleted, "event: datastar-patch-elements"), 1);
+	assertIncludes(mermaidCompleted, 'class="mermaid-diagram"');
+	assertIncludes(mermaidCompleted, "data: mode replace\n");
+	assertIncludes(mermaidCompleted, `data: selector #message-${id}-pending`);
+	assertNotIncludes(mermaidCompleted, `data: selector #message-${id}\n`);
+
+	// Follow-up text after a promoted Mermaid diagram must not duplicate the diagram.
+	state.syncStreamingText(
+		"assistant",
+		"First paragraph.\n\nSecond paragraph.\n\n```mermaid\ngraph TD\nA-->B\n```\n\nAfter diagram.",
+	);
+	const afterDiagram = await readUntil(reader, (text) =>
+		text.includes("After diagram."),
+	);
+	assertNotIncludes(afterDiagram, 'class="mermaid-diagram"');
+	assertIncludes(afterDiagram, `data: selector #message-${id}-pending`);
 
 	state.finishAssistant();
 	const finalPatch = await readUntil(reader, (text) =>
 		text.includes(`data: selector #message-${id}\n`),
 	);
 	assertIncludes(finalPatch, "First paragraph.");
+	assertIncludes(finalPatch, 'class="mermaid-diagram"');
+	assertIncludes(finalPatch, "After diagram.");
 	assertNotIncludes(finalPatch, "data-streaming");
 	assertNotIncludes(finalPatch, `id="message-${id}-pending"`);
+});
+
+test("live appends morph empty transcript once, then append to message-list with data-enter", async () => {
+	const state = createState();
+	const reader = await openInitializedStateStream(state, connection().signal);
+
+	state.appendMessage("user", "First prompt");
+	const first = await readUntil(reader, (text) => text.includes("First prompt"));
+	assertIncludes(first, "data: selector #messages\n");
+	assertIncludes(first, "data-enter");
+
+	state.appendMessage("tool", "", {
+		title: "read src/app.ts",
+		state: "running",
+		format: "pre",
+	});
+	const tool = await readUntil(reader, (text) => text.includes("read src/app.ts"));
+	assertNotIncludes(tool, "data: selector #messages\n");
+	assertIncludes(tool, "data: selector #message-list\n");
+	assertIncludes(tool, "data: mode append\n");
+	assertIncludes(tool, "data-enter");
+	assertNotIncludes(tool, "First prompt");
+
+	state.update(() => {
+		state.toolOutputHidden = true;
+	});
+	const toggled = await readUntil(reader, (text) =>
+		text.includes("data: selector #messages\n"),
+	);
+	assertNotIncludes(toggled, "data-enter");
 });
 
 test("server-owned view signals are transport-private", () => {

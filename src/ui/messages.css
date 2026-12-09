@@ -905,11 +905,12 @@
 	:is(#message-list, .nested-tool-calls)
 		> :is(.message-tool, .message-thought):has(
 			+ :is(.message-tool, .message-thought)
-		)::after,
-	:is(#message-list, .nested-tool-calls)
-		> :is(.message-tool, .message-thought)
-		+ :is(.message-tool, .message-thought)::before {
+		)::after {
 		position: absolute;
+		top: var(--timeline-dot-y);
+		bottom: calc(
+			-1 * (var(--message-tool-gap) + var(--timeline-next-dot-y, 0.5625rem))
+		);
 		left: var(--timeline-rail-x);
 		width: 2px;
 		background: var(--surface-muted);
@@ -919,17 +920,9 @@
 
 	:is(#message-list, .nested-tool-calls)
 		> :is(.message-tool, .message-thought):has(
-			+ :is(.message-tool, .message-thought)
+			+ .message-thought:not(.message-context)
 		)::after {
-		top: var(--timeline-dot-y);
-		bottom: 0;
-	}
-
-	:is(#message-list, .nested-tool-calls)
-		> :is(.message-tool, .message-thought)
-		+ :is(.message-tool, .message-thought)::before {
-		top: calc(-1 * var(--message-tool-gap));
-		height: calc(var(--message-tool-gap) + var(--timeline-dot-y));
+		--timeline-next-dot-y: 0.75rem;
 	}
 
 	#messages[data-compact-tools] {
@@ -952,6 +945,40 @@
 
 	#message-list > .message {
 		contain: style;
+	}
+
+	#message-list > .message[data-enter],
+	.message[data-enter] .tool-output-surface,
+	.message[data-enter] .nested-tool-calls > .message-tool {
+		transition: opacity 160ms var(--ease-out);
+
+		@starting-style {
+			opacity: 0;
+		}
+	}
+
+	#message-list
+		> :is(.message-tool, .message-thought):has(
+			+ :is(.message-tool, .message-thought)[data-enter]
+		)::after,
+	.message[data-enter] .nested-tool-calls > .message-tool:has(+ .message-tool)::after {
+		--timeline-rail-start-scale: 1 0;
+		--timeline-rail-start-opacity: 1;
+
+		transform-origin: top;
+		transition:
+			scale 200ms var(--ease-out),
+			opacity 160ms var(--ease-out);
+
+		@starting-style {
+			opacity: var(--timeline-rail-start-opacity);
+			scale: var(--timeline-rail-start-scale);
+		}
+
+		@media (prefers-reduced-motion: reduce) {
+			--timeline-rail-start-scale: 1 1;
+			--timeline-rail-start-opacity: 0;
+		}
 	}
 
 	/* Prepending must not change an existing row's margins: that suppresses
@@ -987,9 +1014,6 @@
 		display: flex;
 	}
 
-	[data-minimal-mode]
-		#message-list
-		> .tool-timeline-item:not(.minimal-turn-expanded)::before,
 	[data-minimal-mode]
 		#message-list
 		> .tool-timeline-item:not(.minimal-turn-expanded)::after {

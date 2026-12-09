@@ -29,6 +29,15 @@ export type MessageRenderServiceOptions = {
 	clearSessionAssets?: () => void;
 };
 
+type StreamSlotState = {
+	pendingHtml: string;
+	promotedMermaid?: string;
+};
+
+function isPendingMermaid(html: string): boolean {
+	return /^\s*<div class="mermaid-diagram"/.test(html);
+}
+
 const markdownRoles = new Set<AppMessage["role"]>([
 	"assistant",
 	"thought",
@@ -138,6 +147,9 @@ export class MessageRenderService {
 		string,
 		{ data: string; url: string; width?: number; height?: number }
 	>();
+	private readonly appendedIds = new Set<string>();
+	private readonly liveMessageIds = new Set<string>();
+	private readonly streamSlots = new Map<string, StreamSlotState>();
 	private readonly dirtyIds = new Map<string, "full" | "stream">();
 	private readonly toolExpansionOverrides = new Map<string, boolean>();
 	private readonly expandedActivityIds = new Set<string>();
@@ -190,6 +202,9 @@ export class MessageRenderService {
 		this.toolExpansionOverrides.clear();
 		this.expandedActivityIds.clear();
 	}
+	clearLiveEntries(): void {
+		this.liveMessageIds.clear();
+	}
 	toggleMessageExpand(id: string): void {
 		const message = this.store.transcript.getMessage(id);
 		if (message?.role === "assistant") {
@@ -216,8 +231,22 @@ export class MessageRenderService {
 			this.frames.flush();
 		}
 	}
+	messageAppended(id: string): void {
+		this.liveMessageIds.add(id);
+		this.appendedIds.add(id);
+		const index = this.store.transcript.getMessageIndex(id);
+		const previous =
+			index !== undefined && index > 0
+				? this.store.transcript.allMessages[index - 1]
+				: undefined;
+		if (previous?.role === "thought" && !this.appendedIds.has(previous.id)) {
+			this.dirtyIds.set(previous.id, "full");
+		}
+		this.frames.schedule();
+	}
 	messageUpdated(id: string): void {
 		releaseMarkdownStreamingState(id);
+		this.streamSlots.delete(id);
 		this.dirtyIds.set(id, "full");
 		this.frames.schedule();
 	}
@@ -231,11 +260,17 @@ export class MessageRenderService {
 		}
 		this.frames.flush();
 		for (const id of [ids.thoughtId, ids.assistantId]) {
-			if (id !== undefined) releaseMarkdownStreamingState(id);
+			if (id !== undefined) {
+				this.streamSlots.delete(id);
+				releaseMarkdownStreamingState(id);
+			}
 		}
 	}
 	/** Drops message state before the transcript changes wholesale or the theme changes. */
 	reset(): void {
+		this.appendedIds.clear();
+		this.liveMessageIds.clear();
+		this.streamSlots.clear();
 		this.dirtyIds.clear();
 		this.clearExpansions();
 		for (const message of this.store.transcript.allMessages)
@@ -245,6 +280,9 @@ export class MessageRenderService {
 	}
 	dropMessages(ids: readonly string[]): void {
 		for (const id of ids) {
+			this.appendedIds.delete(id);
+			this.liveMessageIds.delete(id);
+			this.streamSlots.delete(id);
 			releaseMarkdownStreamingState(id);
 			deleteStringKeysWithPrefix(this.imageUrls, `${id}:`);
 			deleteStringKeysWithPrefix(this.toolExpansionOverrides, `${id}-`);
@@ -254,13 +292,25 @@ export class MessageRenderService {
 	}
 	/** Renders messages changed since the last frame. The renderer calls this once per frame. */
 	patchChangedMessages(transcriptPatched: boolean): void {
+		const appended = [...this.appendedIds];
 		const dirty = [...this.dirtyIds];
+		this.appendedIds.clear();
 		this.dirtyIds.clear();
 		if (transcriptPatched) return;
+		const appendedSet = new Set(appended);
 		for (const [id, kind] of dirty) {
+			if (appendedSet.has(id)) continue;
 			if (kind === "stream" && this.tryPatchStreamingIncrement(id)) continue;
 			const html = this.renderMessageElement(id);
 			if (html !== undefined) this.patchMessage(html, `#message-${id}`);
+		}
+		if (appended.length > 0) {
+			let html = "";
+			for (const id of appended) {
+				const part = this.renderMessageElement(id);
+				if (part !== undefined) html += part;
+			}
+			if (html) this.patchMessage(html, "#message-list", { mode: "append" });
 		}
 	}
 	private canStreamIncrementally(message: TranscriptMessage): boolean {
@@ -279,16 +329,39 @@ export class MessageRenderService {
 			cacheKey: id,
 			workspacePath: this.store.workspacePath,
 		});
-		if (parts.reset || parts.hasMermaid) return false;
-		if (parts.additionHtml) {
-			this.patchMessage(parts.additionHtml, `#message-${id}-pending`, {
-				mode: "before",
-			});
+		if (parts.reset) return false;
+		const slot = this.streamSlots.get(id);
+		const promoted = slot?.promotedMermaid;
+		let additionHtml = parts.additionHtml;
+		let nextPromoted = promoted;
+		let pendingHtml = parts.pendingHtml;
+		if (promoted) {
+			if (additionHtml.startsWith(promoted)) {
+				additionHtml = additionHtml.slice(promoted.length);
+				nextPromoted = undefined;
+			} else if (!additionHtml && pendingHtml === promoted) {
+				pendingHtml = "";
+			} else {
+				return false;
+			}
 		}
-		this.patchMessage(
-			renderStreamingPendingSlot(id, parts.pendingHtml),
-			`#message-${id}-pending`,
-		);
+		// Promote a completed Mermaid diagram straight into .markdown-content so
+		// finishAssistant() morphs it in place without cancelling its fade-in.
+		if (isPendingMermaid(pendingHtml)) {
+			additionHtml += pendingHtml;
+			nextPromoted = pendingHtml;
+			pendingHtml = "";
+		}
+		if (!additionHtml && slot?.pendingHtml === pendingHtml) return true;
+		this.streamSlots.set(id, { pendingHtml, promotedMermaid: nextPromoted });
+		const pendingSlot = renderStreamingPendingSlot(id, pendingHtml);
+		if (additionHtml) {
+			this.patchMessage(additionHtml + pendingSlot, `#message-${id}-pending`, {
+				mode: "replace",
+			});
+		} else {
+			this.patchMessage(pendingSlot, `#message-${id}-pending`);
+		}
 		return true;
 	}
 	private isStreamingMessage(id: string): boolean {
@@ -383,10 +456,17 @@ export class MessageRenderService {
 		};
 		if (this.canStreamIncrementally(message)) {
 			const parts = renderMarkdownStreamingParts(message.text, options);
-			return parts.hasMermaid
-				? parts.html
-				: parts.stableHtml +
-						renderStreamingPendingSlot(message.id, parts.pendingHtml);
+			const pendingMermaid = isPendingMermaid(parts.pendingHtml);
+			const pendingHtml = pendingMermaid ? "" : parts.pendingHtml;
+			this.streamSlots.set(message.id, {
+				pendingHtml,
+				promotedMermaid: pendingMermaid ? parts.pendingHtml : undefined,
+			});
+			return (
+				parts.stableHtml +
+				(pendingMermaid ? parts.pendingHtml : "") +
+				renderStreamingPendingSlot(message.id, pendingHtml)
+			);
 		}
 		return this.isStreamingMessage(message.id)
 			? renderMarkdownStreaming(message.text, options)
@@ -404,6 +484,7 @@ export class MessageRenderService {
 			activitySummary: this.activitySummary(message, index),
 			activityStep: progress.step,
 			activityStartedAt: !minimalExpanded ? progress.startedAt : undefined,
+			entering: this.liveMessageIds.has(message.id),
 			streaming: this.isStreamingMessage(message.id),
 			thoughtDuration: this.thoughtDuration(message, index),
 			minimalExpanded: minimalExpanded || undefined,
