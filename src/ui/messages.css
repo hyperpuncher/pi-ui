@@ -502,27 +502,13 @@
 		border: 0;
 		transition: block-size 100ms linear;
 
-		/* The page follows the frame scheme. Bun minifies inherit to normal. */
-		color-scheme: light dark;
+		/* Follow :root via a token: Bun minifies inherit, and :root:has() ... .html-page poisons Blink invalidation. */
+		color-scheme: var(--page-color-scheme);
 	}
 	@media (prefers-reduced-motion: reduce) {
 		.html-page {
 			transition: none;
 		}
-	}
-	:root:is(
-			:has(> head > meta[name="color-scheme"][content="dark"]),
-			[data-color-scheme="dark"]
-		)
-		.html-page {
-		color-scheme: dark;
-	}
-	:root:is(
-			:has(> head > meta[name="color-scheme"][content="light"]),
-			[data-color-scheme="light"]
-		)
-		.html-page {
-		color-scheme: light;
 	}
 	.tool-image-attachments {
 		justify-content: flex-start;
