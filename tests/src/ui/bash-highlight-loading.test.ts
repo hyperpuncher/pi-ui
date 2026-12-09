@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-test("refreshes running and restored tool titles after the highlighter loads", async () => {
+test("highlights bash tool titles synchronously without preloading @pierre/diffs", async () => {
 	const child = Bun.spawn(
 		[process.execPath, `${import.meta.dir}/bash-highlight-loading-fixture.ts`],
 		{

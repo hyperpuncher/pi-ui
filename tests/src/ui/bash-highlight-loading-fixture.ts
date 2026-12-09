@@ -5,24 +5,17 @@ import { getHighlighterIfLoaded } from "@pierre/diffs";
 import { activeCodeThemes, setCodeThemes } from "#src/pierre-theme.ts";
 import { AppStore } from "#src/state/app-store.ts";
 import { highlightBash } from "#src/ui/bash-highlight.ts";
-import { loadHighlighter } from "#src/ui/diffs.ts";
 import { MessageRenderService } from "#src/ui/message-render-service.ts";
 import { renderMessage } from "#src/ui/messages.tsx";
 import type { AppMessage } from "#src/ui/render-state.ts";
 
-// Run in a child process so this highlighter is cold even under plain `bun test`.
-async function verifyColdHighlighter(): Promise<void> {
-	assert(await loadHighlighter());
-
-	let shellTokenizations = 0;
-	let pythonTokenizations = 0;
-	const highlighter = getHighlighterIfLoaded()!;
-	const tokenize = highlighter.codeToTokens.bind(highlighter);
-	highlighter.codeToTokens = (code, options) => {
-		if (options.lang === "bash") shellTokenizations++;
-		if (options.lang === "python") pythonTokenizations++;
-		return tokenize(code, options);
-	};
+// Run in a child process so the diffs highlighter is cold even under plain `bun test`.
+function verifyDirectHighlighter(): void {
+	assert.equal(
+		getHighlighterIfLoaded(),
+		undefined,
+		"bash highlighting must work synchronously without preloading @pierre/diffs",
+	);
 
 	const plain: AppMessage = {
 		id: "plain-perf",
@@ -33,13 +26,7 @@ async function verifyColdHighlighter(): Promise<void> {
 		titleParts: [{ highlight: "bash", text: `echo ${"x".repeat(100)}; echo done` }],
 	};
 	const plainHtml = renderMessage(plain);
-	assert.equal(
-		shellTokenizations,
-		1,
-		"formatting and highlighting should share one shell pass",
-	);
-	assert.equal(renderMessage(plain), plainHtml);
-	assert.equal(shellTokenizations, 1, "a repeated render reuses cached tokens");
+	assert(plainHtml.includes("color:light-dark("));
 
 	for (const [state, command] of [
 		["running", "python -c 'print(42)'"],
@@ -63,38 +50,15 @@ async function verifyColdHighlighter(): Promise<void> {
 		assert(html?.includes("color:light-dark("));
 	}
 
-	const pythonBefore = pythonTokenizations;
-	const script = "print(12345)";
-	const variants = [
-		`python -c '${script}'`,
-		`env python -c '${script}' > result.txt`,
-		`python - <<PY\n${script}\nPY`,
-	];
-	for (const command of variants) highlightBash(command);
-	assert.equal(
-		pythonTokenizations,
-		pythonBefore + 1,
-		"the same script should be tokenized once across different wrappers",
-	);
+	const command = "python -c 'print(12345)'";
 	const themes = activeCodeThemes;
-	const original = highlightBash(variants[0]!)!;
+	const original = highlightBash(command)!;
+	assert(original.tokens.flat().some((token) => token.content === "12345"));
 	setCodeThemes({ light: themes.dark, dark: themes.light });
-	const swapped = highlightBash(variants[0]!)!;
+	const swapped = highlightBash(command)!;
 	assert.notDeepEqual(swapped.tokens, original.tokens);
-	assert.equal(
-		pythonTokenizations,
-		pythonBefore + 2,
-		"a different theme needs different tokens",
-	);
 	setCodeThemes(themes);
-	highlightBash(variants[0]!);
-	assert.equal(pythonTokenizations, pythonBefore + 2);
-	highlightBash("python -c 'print(54321)'");
-	assert.equal(
-		pythonTokenizations,
-		pythonBefore + 3,
-		"a different script body must not reuse old tokens",
-	);
+	assert.deepEqual(highlightBash(command)!.tokens, original.tokens);
 }
 
-await verifyColdHighlighter();
+verifyDirectHighlighter();

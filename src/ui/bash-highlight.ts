@@ -1,12 +1,9 @@
 import type { NestedToolCalls } from "@earendil-works/pi-ai";
-import {
-	getFiletypeFromFileName,
-	getHighlighterIfLoaded,
-	type ThemedToken,
-} from "@pierre/diffs";
-import { isSupportedLanguage } from "@pierre/highlights";
+import { getFiletypeFromFileName } from "@pierre/diffs";
+import { codeToTokens, isSupportedLanguage, type ThemedToken } from "@pierre/highlights";
 
-import { activeCodeThemes, codeThemeKey } from "#src/pierre-theme.ts";
+import { activeCodeThemeObjects } from "#src/code-themes.ts";
+import { codeThemeKey } from "#src/pierre-theme.ts";
 import { BoundedCache } from "#src/ui/render-cache.ts";
 import {
 	isInRanges,
@@ -174,12 +171,23 @@ function hasEmbeddedBash(command: string): boolean {
 	);
 }
 
-function bashTokens(command: string): ThemedToken[][] | undefined {
-	return getHighlighterIfLoaded()?.codeToTokens(command, {
-		lang: "bash",
-		themes: activeCodeThemes,
+function tokenizeCode(code: string, lang: string): ThemedToken[][] | undefined {
+	const themes = activeCodeThemeObjects();
+	if (!themes || !isSupportedLanguage(lang)) return undefined;
+	return codeToTokens(code, {
+		lang,
+		themes,
 		defaultColor: "light-dark()",
 	}).tokens;
+}
+
+function tokenizeAndFlatten(code: string, lang: string): ThemedToken[] | undefined {
+	const lines = tokenizeCode(code, lang);
+	return lines && flattenTokens(lines);
+}
+
+function bashTokens(command: string): ThemedToken[][] | undefined {
+	return tokenizeCode(command, "bash");
 }
 
 export function highlightBash(
@@ -264,19 +272,18 @@ function stubbedBashTokens(
 	return tokens;
 }
 
+function codemodeBaseLines(code: string): ThemedToken[][] | undefined {
+	const cache = codemodeCache();
+	const cached = cache.get(code);
+	if (cached) return cached;
+	const lines = tokenizeCode(code, "javascript");
+	if (lines) cache.set(code, lines);
+	return lines;
+}
+
 export function highlightCodemode(code: string, snippets: CodeSnippet[] = []) {
-	const highlighter = getHighlighterIfLoaded();
-	if (!highlighter) return undefined;
-	const baseCache = codemodeCache();
-	let baseLines = baseCache.get(code);
-	if (!baseLines) {
-		baseLines = highlighter.codeToTokens(code, {
-			lang: "javascript",
-			themes: activeCodeThemes,
-			defaultColor: "light-dark()",
-		}).tokens;
-		baseCache.set(code, baseLines);
-	}
+	const baseLines = codemodeBaseLines(code);
+	if (!baseLines) return undefined;
 
 	const hints = new Map<string, CodeSnippet | null>();
 	for (const snippet of snippets)
@@ -353,13 +360,8 @@ export function highlightCodemode(code: string, snippets: CodeSnippet[] = []) {
 
 /** Tool arguments as YAML, with code in block scalars highlighted by the field's usual language. */
 export function highlightArguments(yaml: string) {
-	const highlighter = getHighlighterIfLoaded();
-	if (!highlighter) return undefined;
-	const tokens = highlighter.codeToTokens(yaml, {
-		lang: "yaml",
-		themes: activeCodeThemes,
-		defaultColor: "light-dark()",
-	}).tokens;
+	const tokens = tokenizeCode(yaml, "yaml");
+	if (!tokens) return undefined;
 	const scripts: Script[] = [];
 	for (const match of yaml.matchAll(
 		/^(code|script|function|command): \|\n((?: {2}.*(?:\n|$))+)/gm,
@@ -441,7 +443,6 @@ function mergeScripts(
 	scripts: Script[],
 	depth: number,
 ): ThemedToken[] {
-	const highlighter = getHighlighterIfLoaded()!;
 	if (scripts.length > 1) scripts.sort((a, b) => a.start - b.start);
 	const highlighted: ThemedToken[] = [];
 	let index = 0;
@@ -451,21 +452,13 @@ function mergeScripts(
 		const cache = scriptCache(language);
 		let body = cache.get(code);
 		if (!body) {
-			try {
-				body =
-					language === "bash"
-						? highlightBashFlat(code, depth + 1)!
-						: flattenTokens(
-								highlighter.codeToTokens(code, {
-									lang: language,
-									themes: activeCodeThemes,
-									defaultColor: "light-dark()",
-								}).tokens,
-							);
-				cache.set(code, body);
-			} catch {
-				continue;
-			}
+			const raw =
+				language === "bash"
+					? highlightBashFlat(code, depth + 1)
+					: tokenizeAndFlatten(code, language);
+			if (!raw) continue;
+			body = raw;
+			cache.set(code, body);
 		}
 		while (current && current.offset + current.content.length <= start) {
 			highlighted.push(current);
