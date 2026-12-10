@@ -6,7 +6,7 @@
 		"$schema": {
 			"type": "string",
 			"format": "uri",
-			"description": "JSON Schema used to validate this file."
+			"description": "JSON Schema for this config file"
 		},
 		"autoTitle": {
 			"type": "object",
@@ -14,14 +14,14 @@
 				"enabled": {
 					"type": "boolean",
 					"default": true,
-					"description": "Generate a title after the first user message."
+					"description": "Generate a session title after the first message"
 				},
 				"models": {
 					"type": "array",
 					"items": {
 						"type": "string",
 						"minLength": 1,
-						"description": "Model in provider/model:thinking-level format."
+						"description": "Model in provider/model:thinking-level format"
 					},
 					"default": [
 						"opencode-go/hy4-flash:off",
@@ -29,16 +29,16 @@
 						"openai/gpt-5.6-luna:low",
 						"openai-codex/gpt-5.6-luna:low"
 					],
-					"description": "Models to try in order."
+					"description": "Models to try in order"
 				},
 				"prompt": {
 					"type": "string",
 					"default": "use lowercase",
-					"description": "Additional title style instructions."
+					"description": "Extra instructions for title generation"
 				}
 			},
 			"additionalProperties": false,
-			"description": "Automatic session title generation."
+			"description": "Automatic session title generation"
 		},
 		"codeTheme": {
 			"type": "object",
@@ -134,7 +134,7 @@
 				"light"
 			],
 			"additionalProperties": false,
-			"description": "Code themes selected for each appearance."
+			"description": "Syntax themes for light and dark mode"
 		},
 		"fonts": {
 			"type": "object",
@@ -181,7 +181,7 @@
 				"sans"
 			],
 			"additionalProperties": false,
-			"description": "Fonts used for interface text and code."
+			"description": "Interface and code fonts"
 		},
 		"gitView": {
 			"type": "object",
@@ -231,12 +231,12 @@
 				}
 			},
 			"additionalProperties": false,
-			"description": "Workspace panel preferences."
+			"description": "Workspace panel preferences"
 		},
 		"keybindHints": {
 			"type": "boolean",
 			"default": true,
-			"description": "Show keyboard shortcut hints in the interface."
+			"description": "Show keyboard shortcut hints"
 		},
 		"keybinds": {
 			"type": "object",
@@ -331,12 +331,12 @@
 				}
 			},
 			"additionalProperties": false,
-			"description": "Keyboard shortcut overrides by action id, for example ctrl O, ctrl alt O, or alt shift T."
+			"description": "Keyboard shortcut overrides by action id (for example ctrl O or alt shift T)"
 		},
 		"minimalMode": {
 			"type": "boolean",
 			"default": false,
-			"description": "Hide thinking details, keybind hints, and tool output."
+			"description": "Hide thinking, keybind hints, and tool outputs"
 		},
 		"sessionSidebar": {
 			"type": "object",
@@ -344,30 +344,30 @@
 				"open": {
 					"type": "boolean",
 					"default": true,
-					"description": "Open the session sidebar on desktop (mobile always starts closed)."
+					"description": "Open the session sidebar on desktop"
 				},
 				"width": {
 					"type": "number",
 					"minimum": 224,
 					"maximum": 384,
 					"default": 288,
-					"description": "Session sidebar width in pixels on desktop."
+					"description": "Desktop session sidebar width in pixels"
 				},
 				"archive": {
 					"type": "boolean",
 					"default": true,
-					"description": "Group sessions older than the archive threshold into a collapsed Archive section."
+					"description": "Group older sessions into a collapsed Archive section"
 				},
 				"archiveAfterDays": {
 					"type": "number",
 					"minimum": 1,
 					"maximum": 365,
 					"default": 1,
-					"description": "Number of days of sessions to keep visible before archiving them."
+					"description": "Days before older sessions move to Archive"
 				}
 			},
 			"additionalProperties": false,
-			"description": "Session sidebar preferences."
+			"description": "Session sidebar preferences"
 		},
 		"theme": {
 			"enum": [
@@ -376,24 +376,24 @@
 				"dark"
 			],
 			"default": "system",
-			"description": "Interface appearance. System follows the operating system color scheme."
+			"description": "Interface color scheme (system follows OS appearance)"
 		},
 		"toolOutputHidden": {
 			"type": "boolean",
-			"default": false,
-			"description": "Hide tool output and show compact one-line tool calls."
+			"default": true,
+			"description": "Collapse tool outputs"
 		},
 		"toolbarHidden": {
 			"type": "boolean",
 			"default": false,
-			"description": "Hide the toolbar."
+			"description": "Hide the toolbar"
 		},
 		"updateCheck": {
 			"type": "boolean",
 			"default": true,
-			"description": "Check for a newer pi-ui release and show an update notice."
+			"description": "Check for newer pi-ui releases"
 		}
 	},
 	"title": "pi-ui configuration",
-	"description": "Configuration for pi-ui."
+	"description": "pi-ui configuration"
 }

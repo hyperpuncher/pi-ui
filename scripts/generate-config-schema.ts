@@ -26,7 +26,7 @@ const schema = obj(
 		$schema: opt(
 			str({
 				format: "uri",
-				description: "JSON Schema used to validate this file.",
+				description: "JSON Schema for this config file",
 			}),
 		),
 		autoTitle: opt(
@@ -35,7 +35,8 @@ const schema = obj(
 					enabled: opt(
 						bool({
 							default: defaults.autoTitle.enabled,
-							description: "Generate a title after the first user message.",
+							description:
+								"Generate a session title after the first message",
 						}),
 					),
 					models: opt(
@@ -43,23 +44,23 @@ const schema = obj(
 							str({
 								minLength: 1,
 								description:
-									"Model in provider/model:thinking-level format.",
+									"Model in provider/model:thinking-level format",
 							}),
 							{
 								default: [...defaults.autoTitle.models],
-								description: "Models to try in order.",
+								description: "Models to try in order",
 							},
 						),
 					),
 					prompt: opt(
 						str({
 							default: defaults.autoTitle.prompt,
-							description: "Additional title style instructions.",
+							description: "Extra instructions for title generation",
 						}),
 					),
 				},
 				{
-					description: "Automatic session title generation.",
+					description: "Automatic session title generation",
 				},
 			),
 		),
@@ -80,7 +81,7 @@ const schema = obj(
 					),
 				},
 				{
-					description: "Code themes selected for each appearance.",
+					description: "Syntax themes for light and dark mode",
 				},
 			),
 		),
@@ -95,7 +96,7 @@ const schema = obj(
 					}),
 				},
 				{
-					description: "Fonts used for interface text and code.",
+					description: "Interface and code fonts",
 				},
 			),
 		),
@@ -133,14 +134,14 @@ const schema = obj(
 					wrap: opt(bool({ default: defaults.gitView.wrap })),
 				},
 				{
-					description: "Workspace panel preferences.",
+					description: "Workspace panel preferences",
 				},
 			),
 		),
 		keybindHints: opt(
 			bool({
 				default: defaults.keybindHints,
-				description: "Show keyboard shortcut hints in the interface.",
+				description: "Show keyboard shortcut hints",
 			}),
 		),
 		keybinds: opt(
@@ -153,14 +154,14 @@ const schema = obj(
 				),
 				{
 					description:
-						"Keyboard shortcut overrides by action id, for example ctrl O, ctrl alt O, or alt shift T.",
+						"Keyboard shortcut overrides by action id (for example ctrl O or alt shift T)",
 				},
 			),
 		),
 		minimalMode: opt(
 			bool({
 				default: defaults.minimalMode,
-				description: "Hide thinking details, keybind hints, and tool output.",
+				description: "Hide thinking, keybind hints, and tool outputs",
 			}),
 		),
 		sessionSidebar: opt(
@@ -169,8 +170,7 @@ const schema = obj(
 					open: opt(
 						bool({
 							default: defaults.sessionSidebar.open,
-							description:
-								"Open the session sidebar on desktop (mobile always starts closed).",
+							description: "Open the session sidebar on desktop",
 						}),
 					),
 					width: opt(
@@ -178,14 +178,14 @@ const schema = obj(
 							minimum: sessionSidebarWidthMin,
 							maximum: sessionSidebarWidthMax,
 							default: defaults.sessionSidebar.width,
-							description: "Session sidebar width in pixels on desktop.",
+							description: "Desktop session sidebar width in pixels",
 						}),
 					),
 					archive: opt(
 						bool({
 							default: defaults.sessionSidebar.archive,
 							description:
-								"Group sessions older than the archive threshold into a collapsed Archive section.",
+								"Group older sessions into a collapsed Archive section",
 						}),
 					),
 					archiveAfterDays: opt(
@@ -193,45 +193,43 @@ const schema = obj(
 							minimum: sessionSidebarArchiveAfterDaysMin,
 							maximum: sessionSidebarArchiveAfterDaysMax,
 							default: defaults.sessionSidebar.archiveAfterDays,
-							description:
-								"Number of days of sessions to keep visible before archiving them.",
+							description: "Days before older sessions move to Archive",
 						}),
 					),
 				},
 				{
-					description: "Session sidebar preferences.",
+					description: "Session sidebar preferences",
 				},
 			),
 		),
 		theme: opt(
 			oneOf(["system", "light", "dark"], {
 				default: defaults.theme,
-				description:
-					"Interface appearance. System follows the operating system color scheme.",
+				description: "Interface color scheme (system follows OS appearance)",
 			}),
 		),
 		toolOutputHidden: opt(
 			bool({
 				default: defaults.toolOutputHidden,
-				description: "Hide tool output and show compact one-line tool calls.",
+				description: "Collapse tool outputs",
 			}),
 		),
 		toolbarHidden: opt(
 			bool({
 				default: defaults.toolbarHidden,
-				description: "Hide the toolbar.",
+				description: "Hide the toolbar",
 			}),
 		),
 		updateCheck: opt(
 			bool({
 				default: defaults.updateCheck,
-				description: "Check for a newer pi-ui release and show an update notice.",
+				description: "Check for newer pi-ui releases",
 			}),
 		),
 	},
 	{
 		title: "pi-ui configuration",
-		description: "Configuration for pi-ui.",
+		description: "pi-ui configuration",
 		open: true,
 	},
 );
