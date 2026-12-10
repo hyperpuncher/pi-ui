@@ -42,6 +42,8 @@ const localImagePattern = /\.(?:avif|bmp|gif|jpe?g|png|svg|webp)$/i;
 const dataImagePattern = /^data:image\/(?:png|jpeg|gif|webp);base64,/i;
 const customUrlPattern = /file:|!\[/i;
 const mermaidPattern = /(?:`{3,}|~{3,})[ \t]*mermaid\b/i;
+const trailingIncompleteBulletPattern = /(?<=[^\n])\n[ \t]*-[ \t]*$/;
+const fenceLinePattern = /^[ \t]{0,3}(`{3,}|~{3,})([ \t]*\S)?/gm;
 const baseCodeOptions: HtmlOptions = {
 	controls: { code: { copy: true, download: false } },
 	lineNumbers: true,
@@ -358,6 +360,29 @@ function featuresMatch(a: RendererFeatures, b: RendererFeatures): boolean {
 	);
 }
 
+function hasOpenCodeFence(markdown: string): boolean {
+	if (!markdown.includes("```") && !markdown.includes("~~~")) return false;
+	let open: string | undefined;
+	for (const match of markdown.matchAll(fenceLinePattern)) {
+		const fence = match[1]!;
+		if (!open) open = fence;
+		else if (!match[2] && fence[0] === open[0] && fence.length >= open.length) {
+			open = undefined;
+		}
+	}
+	return open !== undefined;
+}
+
+function normalizeStreamingMarkdown(markdown: string): string {
+	// A lone trailing `-` right under a line parses as a CommonMark Setext <h2>
+	// underline until the bullet text arrives, flashing the line at heading size.
+	const match = trailingIncompleteBulletPattern.exec(markdown);
+	if (match && !hasOpenCodeFence(markdown)) {
+		return markdown.slice(0, match.index);
+	}
+	return markdown;
+}
+
 function applyStreamingUpdate(
 	state: StreamingMarkdownState,
 	markdown: string,
@@ -365,7 +390,8 @@ function applyStreamingUpdate(
 	active: boolean,
 	recreated: boolean,
 ): StreamingMarkdownParts {
-	const update = state.renderer.render(markdown, incomplete, active);
+	const source = incomplete ? normalizeStreamingMarkdown(markdown) : markdown;
+	const update = state.renderer.render(source, incomplete, active);
 	const reset = recreated || update.reset;
 	let additionHtml = "";
 	if (update.reset) {
@@ -444,10 +470,11 @@ export function renderMarkdownStreaming(
 	const cacheKey = options.cacheKey;
 	const workspacePath = options.workspacePath ?? "";
 	if (!cacheKey) {
-		const features = detectFeatures(markdown);
-		const renderer = createRenderer(markdown, "", features);
+		const source = normalizeStreamingMarkdown(markdown);
+		const features = detectFeatures(source);
+		const renderer = createRenderer(source, "", features);
 		try {
-			const update = renderer.render(markdown, true, true);
+			const update = renderer.render(source, true, true);
 			return dedupeMermaidIds(postProcessHtml(update.html, workspacePath));
 		} finally {
 			renderer.dispose();

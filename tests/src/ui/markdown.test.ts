@@ -202,3 +202,26 @@ test("markdown linkifies only existing @file mentions and skips code spans", asy
 		await rm(workspace, { recursive: true });
 	}
 });
+
+test("streaming omits a lone trailing bullet dash so the preceding line does not flash as h2", () => {
+	const cacheKey = "streaming-setext-guard";
+	try {
+		const partialDash = renderMarkdownStreaming("3. **when searching**\n   -", {
+			cacheKey,
+		});
+		const partialSpace = renderMarkdownStreaming("3. **when searching**\n   - ", {
+			cacheKey,
+		});
+		const withText = renderMarkdownStreaming("3. **when searching**\n   - `fuzzy`", {
+			cacheKey,
+		});
+		assertNotIncludes(partialDash, "<h2");
+		assertNotIncludes(partialSpace, "<h2");
+		assertIncludes(withText, '<ul data-markdown="ul">');
+		// Open fenced code blocks keep literal trailing dashes.
+		const fenced = renderMarkdownStreaming("```txt\nfoo\n-");
+		assertEqual(codeText(fenced).replace(/\n$/, ""), "foo\n-");
+	} finally {
+		releaseMarkdownStreamingState(cacheKey);
+	}
+});
