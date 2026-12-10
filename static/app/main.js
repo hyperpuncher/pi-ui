@@ -39,6 +39,7 @@ import { PromptDrafts } from "#static/app/prompt-drafts.js";
 import { createPromptHistory } from "#static/app/prompt-history.js";
 import { bindPromptMentions, syncPromptMentions } from "#static/app/prompt-mentions.js";
 import { autofocusPrompt, setPromptValue } from "#static/app/prompt.js";
+import { bindStreamFade } from "#static/app/stream-fade.js";
 import { bindTooltips } from "#static/app/tooltips.js";
 import { bindVimScroll } from "#static/app/vim-scroll.js";
 import { windowFocus } from "#static/app/window-focus.js";
@@ -119,6 +120,7 @@ window.addEventListener("DOMContentLoaded", async () => {
 	bindMessageScroll();
 	bindCodeCopy();
 	bindCodeHighlights();
+	bindStreamFade();
 	bindHtmlPages({ onAboveViewportResize: snapIfPinned });
 	bindImageLightbox();
 	bindTooltips();

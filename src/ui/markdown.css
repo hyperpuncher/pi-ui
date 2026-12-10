@@ -69,6 +69,8 @@
 	/* Line heights in whole 2px steps keep text on whole device pixels at
 	   1x, 1.5x and 2x, so layout changes above it do not shift it by a fraction. */
 	.markdown-content {
+		--stream-fade-ink: var(--text);
+
 		line-height: round(1.7em, 2px);
 		overflow-wrap: anywhere;
 
@@ -283,18 +285,9 @@
 	}
 
 	.message[data-enter] .mermaid-diagram,
-	.markdown-content[data-streaming] .markdown-stream-pending:not(:first-child) > *,
 	.markdown-content[data-streaming]
-		.markdown-stream-pending
-		:is(
-			li:not(:first-child),
-			tbody > tr,
-			td:not(:first-child),
-			code:not(pre > code),
-			strong,
-			em,
-			a
-		) {
+		.markdown-stream-pending:not(:first-child)
+		> :is([data-markdown="code-block"], hr) {
 		transition: opacity 160ms var(--ease-out);
 
 		@starting-style {
@@ -302,7 +295,14 @@
 		}
 	}
 
+	.message-thought .markdown-content,
+	.markdown-content :where(h6, blockquote, th) {
+		--stream-fade-ink: var(--text-muted);
+	}
+
 	.message-assistant > .markdown-content :where(h1, h2, h3, h4, h5, strong, b) {
+		--stream-fade-ink: light-dark(var(--text), var(--gray-0));
+
 		color: light-dark(var(--text), var(--gray-0));
 	}
 
