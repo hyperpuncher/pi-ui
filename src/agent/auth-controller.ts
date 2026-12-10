@@ -417,10 +417,12 @@ function loginCompletionStatus(
 	modelRuntime: AgentSessionRuntime["services"]["modelRuntime"],
 	refreshed: boolean,
 ): string {
-	const actionLabel =
+	const signedInLabel =
 		provider.authType === "oauth"
-			? `Logged in to ${provider.name}.`
-			: `Saved credentials for ${provider.name}.`;
+			? (modelRuntime.getProvider(provider.id)?.auth.oauth?.signedInLabel ??
+				`Logged in to ${provider.name}`)
+			: `Saved credentials for ${provider.name}`;
+	const actionLabel = signedInLabel.endsWith(".") ? signedInLabel : `${signedInLabel}.`;
 	if (!refreshed) {
 		return `${actionLabel} Model catalog refresh failed; using cached models.`;
 	}

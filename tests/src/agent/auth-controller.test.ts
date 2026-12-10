@@ -19,7 +19,13 @@ test("OAuth login preserves account metadata and supplies a stable device ID", a
 		{
 			id: "openai",
 			name: "OpenAI",
-			auth: { oauth: { name: "Sign in with ChatGPT", isSubscription: true } },
+			auth: {
+				oauth: {
+					name: "Sign in with ChatGPT",
+					isSubscription: true,
+					signedInLabel: "ChatGPT connected",
+				},
+			},
 		},
 		{
 			id: "radius",
@@ -106,6 +112,7 @@ test("OAuth login preserves account metadata and supplies a stable device ID", a
 	login.resolve();
 	await nextTurn();
 	assertEquals(loginDeviceId, "0199a00a-1234-7000-8000-123456789abc");
+	assertEquals(state.authDialog?.status, "ChatGPT connected. Select a model to begin.");
 });
 
 test("provider-owned API key login can request multiple fields and accept empty values", async () => {
