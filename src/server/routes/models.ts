@@ -1,5 +1,6 @@
 import { fuzzyFilter } from "@earendil-works/pi-tui";
 
+import { getModelSearchPenalty } from "#pi/modes/interactive/model-search.js";
 import {
 	enumField,
 	optionalString,
@@ -34,9 +35,7 @@ export const modelRoutes = {
 			const query = optionalString(signals, "modelSearch") ?? "";
 			const { models, currentModel } = context.store;
 			const filtered = query.trim()
-				? fuzzyFilter([...models], query, (model) =>
-						modelSearchText(model.id, model.provider, model.name),
-					)
+				? fuzzyFilter([...models], query, modelSearchText, getModelSearchPenalty)
 				: [...models];
 			const shown = filtered.slice(0, maxModelOptions);
 			const hidden = filtered.length - shown.length;

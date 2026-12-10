@@ -27,6 +27,8 @@ export type AppModel = {
 	id: string;
 	provider: string;
 	name: string;
+	label?: string;
+	rank?: number;
 	configured: boolean;
 	scoped: boolean;
 };

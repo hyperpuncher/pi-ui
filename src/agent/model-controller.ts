@@ -12,7 +12,12 @@ const thinkingLevels: ReadonlySet<string> = new Set([
 	"max",
 ]);
 
-export type ScopedModelCandidate = { id: string; provider: string; name?: string };
+export type ScopedModelCandidate = {
+	id: string;
+	provider: string;
+	name?: string;
+	rank?: number;
+};
 
 const forceRefreshIntervalMs = 30 * 60 * 1000;
 
@@ -90,6 +95,8 @@ export class ModelController {
 				id: model.id,
 				provider: model.provider,
 				name: model.name ?? model.id,
+				label: model.label,
+				rank: model.rank,
 				configured: modelRuntime.hasConfiguredAuth(model.provider),
 				scoped: scoped.has(`${model.provider}/${model.id}`),
 			}))
@@ -183,8 +190,11 @@ export function compareModelPickerOrder(
 	const aCurrent = `${a.provider}/${a.id}` === current;
 	const bCurrent = `${b.provider}/${b.id}` === current;
 	if (aCurrent !== bCurrent) return aCurrent ? -1 : 1;
-	const providerOrder = a.provider.localeCompare(b.provider);
-	return providerOrder || a.id.localeCompare(b.id);
+	return (
+		a.provider.localeCompare(b.provider) ||
+		(a.rank ?? 0) - (b.rank ?? 0) ||
+		a.id.localeCompare(b.id)
+	);
 }
 
 function isThinkingLevel(level: string): level is AppThinkingLevel {

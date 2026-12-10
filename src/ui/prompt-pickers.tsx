@@ -386,7 +386,13 @@ export function renderModelOptions(
 		<>
 			{models.map((model) => {
 				const value = `${model.provider}/${model.id}`;
-				const configured = model.configured ? "" : " • no auth";
+				const description = [
+					model.provider,
+					model.label,
+					model.configured ? undefined : "no auth",
+				]
+					.filter(Boolean)
+					.join(" • ");
 				return (
 					<div
 						id={`model-row-${encodeURIComponent(value)}`}
@@ -410,8 +416,7 @@ export function renderModelOptions(
 									{model.id}
 								</span>
 								<span class="picker-option-description" safe>
-									{model.provider}
-									{configured}
+									{description}
 								</span>
 							</span>
 							<span

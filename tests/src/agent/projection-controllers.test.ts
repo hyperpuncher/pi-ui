@@ -300,6 +300,8 @@ test("user projection keeps image data and hides transfer implementation text", 
 
 test("model picker keeps scoped models above the current model", () => {
 	const models = [
+		{ id: "a-draft", provider: "llama.cpp", rank: 3, scoped: false },
+		{ id: "z-preset", provider: "llama.cpp", rank: 0, scoped: false },
 		{ id: "current", provider: "anthropic", scoped: false },
 		{ id: "starred-z", provider: "zeta", scoped: true },
 		{ id: "starred-a", provider: "alpha", scoped: true },
@@ -309,7 +311,7 @@ test("model picker keeps scoped models above the current model", () => {
 		models
 			.toSorted((a, b) => compareModelPickerOrder(a, b, "anthropic/current"))
 			.map((model) => model.id),
-		["starred-a", "starred-z", "current"],
+		["starred-a", "starred-z", "current", "z-preset", "a-draft"],
 	);
 });
 

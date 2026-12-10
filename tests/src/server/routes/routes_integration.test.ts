@@ -787,9 +787,20 @@ test("model rows load on demand through the list endpoint", async () => {
 	context.store.setModels(
 		[
 			{
+				id: "a-deepseek-draft",
+				provider: "fixture",
+				name: "DeepSeek V4 Draft",
+				label: "draft",
+				rank: 3,
+				configured: true,
+				scoped: false,
+			},
+			{
 				id: "deepseek-v4",
 				provider: "fixture",
 				name: "DeepSeek V4",
+				label: "preset",
+				rank: 0,
 				configured: true,
 				scoped: false,
 			},
@@ -801,16 +812,22 @@ test("model rows load on demand through the list endpoint", async () => {
 	);
 	const body = await response.text();
 	assertStringIncludes(body, 'id="model-option-fixture%2Fdeepseek-v4"');
+	assertStringIncludes(body, "fixture • preset");
 	assertStringIncludes(body, "data: selector #model-select-options");
 	assertStringIncludes(body, "data: mode inner");
-	for (const modelSearch of ["fixture", "DeepSeek", "v4"]) {
+	for (const modelSearch of ["fixture", "DeepSeek", "v4", "preset"]) {
 		const matched = await createRouter(context).fetch(
 			signalGet("/models/list", { modelSearch }),
 		);
-		assertStringIncludes(
-			await matched.text(),
-			'id="model-option-fixture%2Fdeepseek-v4"',
-		);
+		const matchedBody = await matched.text();
+		assertStringIncludes(matchedBody, 'id="model-option-fixture%2Fdeepseek-v4"');
+		if (modelSearch === "DeepSeek") {
+			assertEquals(
+				matchedBody.indexOf('id="model-option-fixture%2Fdeepseek-v4"') <
+					matchedBody.indexOf('id="model-option-fixture%2Fa-deepseek-draft"'),
+				true,
+			);
+		}
 	}
 	const filtered = await createRouter(context).fetch(
 		signalGet("/models/list", { modelSearch: "nomatch-xyz" }),
