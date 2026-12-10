@@ -24,7 +24,7 @@ export function renderLlamaDialog(dialog: AppLlamaDialog | undefined): string {
 }
 
 function renderLlamaDialogContent(dialog: AppLlamaDialog | undefined): string {
-	const haystacks = dialog?.models.map((model) => model.id.toLowerCase()) ?? [];
+	const haystacks = dialog?.models.map(llamaSearchText) ?? [];
 	return syncHtml(
 		<div id="llama-dialog-content" class="dialog-extra-wide">
 			{dialog ? (
@@ -136,14 +136,21 @@ function renderModel(model: AppLlamaModel, dialog: AppLlamaDialog): string {
 			class="btn dialog-option dialog-option-between"
 			data-variant="ghost"
 			disabled={busy}
-			data-show={`${JSON.stringify(model.id.toLowerCase())}.includes($_llamaSearch.trim().toLowerCase())`}
+			data-show={`${JSON.stringify(llamaSearchText(model))}.includes($_llamaSearch.trim().toLowerCase())`}
 			data-on:click={`@post('${endpoints.llamaToggle}', {
 			payload: { llamaModel: ${JSON.stringify(model.id)} },
 			retry: 'never',
 			})`}
 		>
-			<span class="dialog-model-name" safe>
-				{model.id}
+			<span class="dialog-option-text">
+				<span class="dialog-model-name" safe>
+					{model.id}
+				</span>
+				{model.label && (
+					<span class="dialog-option-description" safe>
+						{model.label}
+					</span>
+				)}
 			</span>
 			<span class="badge" data-variant={active ? "default" : "secondary"} safe>
 				{dialog.busyModel === model.id
@@ -154,4 +161,10 @@ function renderModel(model: AppLlamaModel, dialog: AppLlamaDialog): string {
 			</span>
 		</button>,
 	);
+}
+
+function llamaSearchText(model: AppLlamaModel): string {
+	return model.label
+		? `${model.id} ${model.label}`.toLowerCase()
+		: model.id.toLowerCase();
 }

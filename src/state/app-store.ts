@@ -85,7 +85,7 @@ export type AppExtensionWidget = {
 	lines: readonly string[];
 	placement: "aboveEditor" | "belowEditor";
 };
-export type AppLlamaModel = { id: string; status: string };
+export type AppLlamaModel = { id: string; status: string; label?: string };
 export type AppLlamaDialog = {
 	models: AppLlamaModel[];
 	serverUrl?: string;

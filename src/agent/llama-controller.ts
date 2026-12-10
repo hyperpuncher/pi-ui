@@ -1,6 +1,11 @@
 import type { AgentSessionRuntime } from "@earendil-works/pi-coding-agent";
 
 import { LlamaClient, type LlamaModelInfo } from "#pi/extensions/llama/client.js";
+import {
+	classifyLlamaModels,
+	compareLlamaEntries,
+	llamaModelLabel,
+} from "#pi/extensions/llama/model-kind.js";
 import { LLAMA_PROVIDER_ID } from "#pi/extensions/llama/provider.js";
 import type { AppLlamaDialog, AppLlamaModel, AppStore } from "#src/state/app-store.ts";
 import { errorMessage } from "#src/utils/errors.ts";
@@ -70,7 +75,7 @@ export class LlamaController {
 			const models = await client.list({ signal: AbortSignal.timeout(15_000) });
 			if (!this.state.llamaDialog) return;
 			this.state.setLlamaDialog({
-				models: models.map(toAppModel),
+				models: toAppModels(models),
 				serverUrl: client.serverUrl,
 			});
 		} catch (error) {
@@ -106,7 +111,7 @@ export class LlamaController {
 			this.operation = undefined;
 			abortController.abort();
 			this.state.setLlamaDialog({
-				models: catalog.map(toAppModel),
+				models: toAppModels(catalog),
 				serverUrl: client.serverUrl,
 				status: load ? `Loaded ${modelId}.` : `Unloaded ${modelId}.`,
 			});
@@ -158,6 +163,12 @@ function modelIsLoaded(status: string): boolean {
 	return status === "loaded" || status === "sleeping";
 }
 
-function toAppModel(model: LlamaModelInfo): AppLlamaModel {
-	return { id: model.id, status: model.status.value };
+function toAppModels(models: readonly LlamaModelInfo[]): AppLlamaModel[] {
+	return classifyLlamaModels(models)
+		.toSorted(compareLlamaEntries)
+		.map(({ model, kind }) => ({
+			id: model.id,
+			status: model.status.value,
+			label: llamaModelLabel(kind),
+		}));
 }

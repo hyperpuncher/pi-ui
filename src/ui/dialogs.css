@@ -142,6 +142,7 @@
 		transition: transform 150ms ease;
 	}
 	.dialog-model-name {
+		display: block;
 		min-width: 0;
 		overflow: hidden;
 		font: var(--text-base)/1.25 var(--font-mono);
