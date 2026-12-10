@@ -25,6 +25,9 @@ let observedStack;
 let observedPrompt;
 let resizeObserver;
 let pointerStart;
+let lastPointerX;
+let lastPointerY;
+let scrollHoverLocked = false;
 let heldRow;
 let previousUserPending = false;
 let followFrame;
@@ -38,6 +41,12 @@ const sessionPositions = new Map();
 function messagesEl() {
 	const el = document.getElementById("messages");
 	return el instanceof HTMLElement ? el : undefined;
+}
+
+function setScrollHoverLock(messages, locked) {
+	if (scrollHoverLocked === locked || !messages) return;
+	scrollHoverLocked = locked;
+	messages.toggleAttribute("data-scroll-hover-lock", locked);
 }
 
 function bottomOffset(messages) {
@@ -259,6 +268,7 @@ export function bindMessageScroll() {
 		(event) => {
 			const messages = messagesEl();
 			if (!messages || event.target !== messages) return;
+			setScrollHoverLock(messages, true);
 			if (
 				state.pinnedToBottom &&
 				followFrame !== undefined &&
@@ -318,6 +328,7 @@ export function bindMessageScroll() {
 	document.addEventListener(
 		"pointerdown",
 		(event) => {
+			if (scrollHoverLocked) setScrollHoverLock(messagesEl(), false);
 			if (event.button === 1) {
 				state.middleScrolling = true;
 				markUnpinned();
@@ -334,6 +345,15 @@ export function bindMessageScroll() {
 	document.addEventListener(
 		"pointermove",
 		(event) => {
+			if (
+				scrollHoverLocked &&
+				lastPointerX !== undefined &&
+				(event.clientX !== lastPointerX || event.clientY !== lastPointerY)
+			) {
+				setScrollHoverLock(messagesEl(), false);
+			}
+			lastPointerX = event.clientX;
+			lastPointerY = event.clientY;
 			if (
 				state.pointerScrolling &&
 				pointerStart &&
@@ -424,6 +444,8 @@ export function enterSession(key, restored) {
 	previousUserPending = false;
 	state.middleScrolling = false;
 	state.pointerScrolling = false;
+	scrollHoverLocked = false;
+	messages.removeAttribute("data-scroll-hover-lock");
 	restorePageHeights(messages);
 	const row = restored && saved ? document.getElementById(saved.id) : null;
 	state.pinnedToBottom = !(row && messages.contains(row));

@@ -31,6 +31,7 @@ const configuredModel = {
 test("restored messages render final Markdown in the transcript patch only", async () => {
 	await loadHighlighter();
 	const state = createState();
+	state.toolOutputHidden = false;
 	const reader = await openInitializedStateStream(state, connection().signal);
 	state.replaceMessages([
 		markdownMessage("```ts\nconst restored = true;\n```"),
@@ -144,28 +145,13 @@ test("tool display changes rerender only the active presentation", async () => {
 	]);
 	const controller = connection();
 	const reader = responseReader(state.createStream(controller.signal));
-	const expanded = await readUntil(reader, (text) =>
+	const initial = await readUntil(reader, (text) =>
 		text.includes("event: datastar-patch-signals"),
 	);
-	assertIncludes(expanded, 'aria-expanded="true"');
-	assertIncludes(expanded, "diff-output");
-
-	state.update(() => {
-		state.toolOutputHidden = true;
-	});
-	const compactOutput = await readUntil(
-		reader,
-		(text) =>
-			text.includes("data: selector #messages") &&
-			text.includes('aria-expanded="false"'),
-	);
-	const compact = compactOutput.slice(
-		compactOutput.indexOf("data: selector #messages"),
-	);
-	assertIncludes(compact, "data: selector #messages");
-	assertNotIncludes(compact, "diff-output");
-	assertIncludes(compact, '<span class="tool-meta-add">+1</span>');
-	assertIncludes(compact, '<span class="tool-meta-del">-1</span>');
+	assertIncludes(initial, 'aria-expanded="false"');
+	assertNotIncludes(initial, "diff-output");
+	assertIncludes(initial, '<span class="tool-meta-add">+1</span>');
+	assertIncludes(initial, '<span class="tool-meta-del">-1</span>');
 
 	const id = state.messages[0]!.id;
 	state.updateMessage(id, {
@@ -193,8 +179,19 @@ test("tool display changes rerender only the active presentation", async () => {
 	assertNotIncludes(reconnected, "updated_line");
 
 	state.update(() => {
-		state.minimalMode = true;
 		state.toolOutputHidden = false;
+	});
+	const expanded = await readUntil(
+		reader,
+		(text) =>
+			text.includes("data: selector #messages") &&
+			text.includes('aria-expanded="true"'),
+	);
+	assertIncludes(expanded, "diff-output");
+	assertIncludes(expanded, "appended_output");
+
+	state.update(() => {
+		state.minimalMode = true;
 	});
 	await readUntil(reader, (text) => text.includes('"_minimalMode":true'));
 	assertIncludes(
@@ -321,6 +318,7 @@ test("background activation resumes streaming and highlights completed messages"
 	background.setQueuedMessages(["steer"], ["follow"]);
 
 	const foreground = createState();
+	foreground.toolOutputHidden = false;
 	connect(foreground);
 	foreground.restoreChat(background.snapshot());
 
@@ -355,6 +353,7 @@ test("a thrown update still commits its completed mutations", async () => {
 
 test("messages added while offline appear on reconnect", async () => {
 	const state = createState();
+	state.toolOutputHidden = false;
 	state.syncStreamingText("assistant", "offline answer");
 	state.finishAssistant();
 	const toolId = state.appendMessage("tool", "running", {
@@ -772,7 +771,7 @@ test("live appends morph empty transcript once, then append to message-list with
 	assertNotIncludes(tool, "First prompt");
 
 	state.update(() => {
-		state.toolOutputHidden = true;
+		state.toolOutputHidden = false;
 	});
 	const toggled = await readUntil(reader, (text) =>
 		text.includes("data: selector #messages\n"),

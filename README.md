@@ -195,7 +195,7 @@ all options with their defaults:
 		"width": 288
 	},
 	"theme": "system",
-	"toolOutputHidden": false,
+	"toolOutputHidden": true,
 	"toolbarHidden": false,
 	"updateCheck": true
 }

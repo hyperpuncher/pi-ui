@@ -46,10 +46,6 @@
 		&.messages-loading .recent-session:disabled {
 			opacity: 1;
 		}
-
-		&[data-compact-tools] {
-			--message-tool-gap: 0.5rem;
-		}
 	}
 
 	.messages-stack {
@@ -79,8 +75,8 @@
 		}
 
 		&
-			> :is(.message-tool, .message-thought):has(
-				+ :is(.message-tool, .message-thought)
+			> :is(.message-tool, .message-thought, .message-context):has(
+				+ :is(.message-tool, .message-thought, .message-context)
 			) {
 			margin-bottom: var(--message-tool-gap);
 		}
@@ -417,12 +413,14 @@
 			border-color 120ms ease,
 			background-color 120ms ease;
 
-		&:is(:hover, :focus-visible) {
+		&:focus-visible,
+		#messages:not([data-scroll-hover-lock]) &:hover {
 			border-color: var(--focus-ring);
 			background: var(--surface-control);
 		}
 
-		&:is(:hover, :focus-visible) .message-file-name {
+		&:focus-visible .message-file-name,
+		#messages:not([data-scroll-hover-lock]) &:hover .message-file-name {
 			text-decoration: underline;
 			text-underline-offset: 2px;
 		}
@@ -472,7 +470,7 @@
 		}
 	}
 	@media (hover: hover) and (pointer: fine) {
-		.message-image-frame:hover {
+		#messages:not([data-scroll-hover-lock]) .message-image-frame:hover {
 			border-color: var(--focus-ring);
 		}
 	}
@@ -612,27 +610,13 @@
 	.thought-details {
 		font-style: normal;
 	}
-	.thought-summary {
-		padding: 0.125rem 0.25rem;
-		margin: -0.125rem -0.25rem;
-		border-radius: var(--radius-sm);
-		transition: background 110ms ease;
-
-		&:hover {
-			background: color-mix(in oklch, var(--text) 5%, transparent);
-		}
-
-		&:hover .context-chevron {
-			color: var(--text);
-		}
-	}
 	.thought-summary-title {
 		display: inline-flex;
 		min-width: 0;
 		flex: 0 1 auto;
 		align-items: baseline;
 		gap: 0.5rem;
-		overflow: hidden;
+		overflow: clip;
 	}
 	.thought-summary-label {
 		flex-shrink: 0;
@@ -641,7 +625,7 @@
 	}
 	.thought-preview {
 		min-width: 0;
-		overflow: hidden;
+		overflow: clip;
 		color: color-mix(in oklch, var(--text-muted) 85%, var(--surface-base));
 		font-family: var(--font-sans);
 		font-style: italic;
@@ -669,12 +653,14 @@
 		border-radius: var(--radius-sm);
 		transition: background 110ms ease;
 	}
-	:is(button.minimal-activity, .tool-row-toggle):hover {
+	#messages:not([data-scroll-hover-lock])
+		:is(button.minimal-activity, .tool-row-toggle, .context-summary):hover {
 		background: color-mix(in oklch, var(--text) 5%, transparent);
 	}
-	:is(button.minimal-activity, .tool-row-toggle):hover
+	#messages:not([data-scroll-hover-lock])
+		:is(button.minimal-activity, .tool-row-toggle, .context-summary):hover
 		:is(.minimal-activity-label, .context-chevron),
-	.tool-row-toggle:hover {
+	#messages:not([data-scroll-hover-lock]) .tool-row-toggle:hover {
 		color: var(--text);
 	}
 	:is(button.minimal-activity, .tool-row-toggle):focus-visible {
@@ -685,7 +671,7 @@
 	.minimal-activity-label {
 		min-width: 0;
 		flex: 1;
-		overflow: hidden;
+		overflow: clip;
 		color: var(--text-muted);
 		font: 500 var(--text-base)/1.125rem var(--font-mono);
 		text-overflow: ellipsis;
@@ -713,9 +699,13 @@
 		min-height: 1.125rem;
 		align-items: flex-start;
 		gap: 0.5rem;
+		padding: 0.125rem 0.25rem;
+		margin: -0.125rem -0.25rem;
+		border-radius: var(--radius-sm);
 		list-style: none;
 		font: var(--text-base)/1.125rem var(--font-mono);
 		cursor: pointer;
+		transition: background 110ms ease;
 
 		&::-webkit-details-marker {
 			display: none;
@@ -723,7 +713,7 @@
 	}
 	.context-title {
 		min-width: 0;
-		flex: 1;
+		flex: 0 1 auto;
 		font-weight: 500;
 	}
 	.context-meta {
@@ -736,8 +726,8 @@
 		height: 1.125rem;
 		flex-shrink: 0;
 		align-items: center;
-		margin-inline-start: auto;
 		color: var(--text-muted);
+		transition: opacity 120ms var(--ease-out);
 
 		& > svg {
 			width: 0.875rem;
@@ -746,21 +736,17 @@
 			transition: rotate 150ms var(--ease-out);
 		}
 	}
-	.tool-row-chevron {
-		margin-inline-start: 0;
-		transition: opacity 120ms var(--ease-out);
-	}
 	@media (hover: hover) {
 		:is(.tool-row-toggle, button.minimal-activity)[aria-expanded="false"]
-			.tool-row-chevron,
-		.context-details:not([open]) > .context-summary .tool-row-chevron {
+			.context-chevron,
+		.context-details:not([open]) > .context-summary .context-chevron {
 			opacity: 0;
 		}
-		:is(.tool-row-toggle, button.minimal-activity, .context-summary):is(
-				:hover,
-				:focus-visible
-			)
-			.tool-row-chevron {
+		#messages:not([data-scroll-hover-lock])
+			:is(.tool-row-toggle, button.minimal-activity, .context-summary):hover
+			.context-chevron,
+		:is(.tool-row-toggle, button.minimal-activity, .context-summary):focus-visible
+			.context-chevron {
 			opacity: 1;
 		}
 	}
@@ -870,7 +856,7 @@
 		display: block;
 		min-width: 0;
 		flex: 0 1 auto;
-		overflow: hidden;
+		overflow: clip;
 		text-overflow: ellipsis;
 		white-space: nowrap;
 
@@ -938,7 +924,7 @@
 	}
 
 	.tool-timeline-item {
-		--timeline-dot-y: 0.5625rem;
+		--timeline-dot-y: 0.625rem;
 
 		position: relative;
 		padding-left: 1.75rem;
@@ -947,7 +933,7 @@
 			display: flow-root;
 		}
 	}
-	.message-thought.tool-timeline-item:not(.message-context) {
+	.message-thought.tool-timeline-item:has(> .thought-content) {
 		--timeline-dot-y: 0.75rem;
 	}
 
@@ -967,13 +953,13 @@
 	}
 
 	:is(#message-list, .nested-tool-calls)
-		> :is(.message-tool, .message-thought):has(
-			+ :is(.message-tool, .message-thought)
+		> :is(.message-tool, .message-thought, .message-context):has(
+			+ :is(.message-tool, .message-thought, .message-context)
 		)::after {
 		position: absolute;
 		top: var(--timeline-dot-y);
 		bottom: calc(
-			-1 * (var(--message-tool-gap) + var(--timeline-next-dot-y, 0.5625rem))
+			-1 * (var(--message-tool-gap) + var(--timeline-next-dot-y, 0.625rem))
 		);
 		left: var(--timeline-rail-x);
 		width: 2px;
@@ -983,8 +969,8 @@
 	}
 
 	:is(#message-list, .nested-tool-calls)
-		> :is(.message-tool, .message-thought):has(
-			+ .message-thought:not(.message-context)
+		> :is(.message-tool, .message-thought, .message-context):has(
+			+ .message-thought > .thought-content
 		)::after {
 		--timeline-next-dot-y: 0.75rem;
 	}
@@ -1003,6 +989,15 @@
 			border-color: color-mix(in oklch, var(--status-error) 35%, var(--border));
 		}
 	}
+	.tool-body > .tool-input-surface:has(+ .tool-output-surface) {
+		border-end-start-radius: calc(var(--radius-md) * 0.5);
+		border-end-end-radius: calc(var(--radius-md) * 0.5);
+	}
+	.tool-body > .tool-input-surface + .tool-output-surface {
+		margin-top: 0.25rem;
+		border-start-start-radius: calc(var(--radius-md) * 0.5);
+		border-start-end-radius: calc(var(--radius-md) * 0.5);
+	}
 
 	#message-list > .message[data-enter],
 	.message[data-enter] .tool-output-surface,
@@ -1015,8 +1010,8 @@
 	}
 
 	#message-list
-		> :is(.message-tool, .message-thought):has(
-			+ :is(.message-tool, .message-thought)[data-enter]
+		> :is(.message-tool, .message-thought, .message-context):has(
+			+ :is(.message-tool, .message-thought, .message-context)[data-enter]
 		)::after,
 	.message[data-enter] .nested-tool-calls > .message-tool:has(+ .message-tool)::after {
 		--timeline-rail-start-scale: 1 0;
@@ -1065,5 +1060,37 @@
 			) {
 			display: none;
 		}
+	}
+
+	/* Subsequent minimal steps replace the previous step in place: keep the spinner,
+	   step prefix, and elapsed timer steady and fade only the content after ·. */
+	[data-minimal-mode]
+		#message-list
+		> :is(.message-thought, .message-tool):not(.minimal-turn-expanded)
+		+ :is(.message-thought, .message-tool)[data-enter]:not(.minimal-turn-expanded) {
+		transition: none;
+
+		@starting-style {
+			opacity: 1;
+		}
+	}
+	[data-minimal-mode]
+		#message-list
+		> :is(.message-thought, .message-tool):not(.minimal-turn-expanded)
+		+ :is(.message-thought, .message-tool)[data-enter]:not(.minimal-turn-expanded)
+		.minimal-step-content {
+		transition: opacity 160ms var(--ease-out);
+
+		@starting-style {
+			opacity: 0;
+		}
+	}
+
+	#messages[data-scroll-hover-lock]
+		.markdown-content
+		tbody
+		tr:hover:not(:focus-within)
+		td {
+		background: transparent;
 	}
 }

@@ -24,7 +24,7 @@ import {
 	renderStreamingPendingSlot,
 } from "#src/ui/messages.tsx";
 import { BoundedCache, deleteStringKeysWithPrefix } from "#src/ui/render-cache.ts";
-import { type AppMessage, isSignalTool } from "#src/ui/render-state.ts";
+import type { AppMessage } from "#src/ui/render-state.ts";
 import { formatElapsedSeconds } from "#src/utils/format.ts";
 import { probeImageDimensions } from "#src/utils/image-dimensions.ts";
 import { attachmentFileKind } from "#static/app/attachment-file.js";
@@ -379,8 +379,7 @@ export class MessageRenderService {
 		const override = this.toolExpansionOverrides.get(message.id);
 		if (override !== undefined) return override;
 		if (this.store.minimalMode && !minimalExpanded) return false;
-		if (this.compactTools) return message.state === "error";
-		return isSignalTool(message);
+		return !this.compactTools;
 	}
 	private isMinimalExpanded(index: number | undefined): boolean {
 		if (

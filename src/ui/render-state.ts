@@ -8,16 +8,6 @@ export type AppActivitySummary = {
 };
 
 /** Domain message combined with renderer-owned presentation metadata. */
-/** Tools whose body carries high signal and starts expanded in default mode. */
-export function isSignalTool(message: TranscriptMessage): boolean {
-	return (
-		message.format === "diff" ||
-		message.format === "code" ||
-		message.state === "error" ||
-		Boolean(message.attachments?.some((attachment) => attachment.image))
-	);
-}
-
 export type AppMessage = TranscriptMessage & {
 	activitySummary?: AppActivitySummary;
 	/** Running tool step index for live minimal-mode progress. */

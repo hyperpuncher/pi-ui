@@ -22,7 +22,7 @@ import { Icon } from "#src/ui/icon.tsx";
 import { ShortcutKbd } from "#src/ui/keyboard.tsx";
 import { renderMarkdownStreaming } from "#src/ui/markdown.tsx";
 import { BoundedCache } from "#src/ui/render-cache.ts";
-import { type AppMessage, isSignalTool } from "#src/ui/render-state.ts";
+import type { AppMessage } from "#src/ui/render-state.ts";
 import { SessionSubtitle } from "#src/ui/session-summary.tsx";
 import { resumeSessionAction } from "#src/ui/session-transition.tsx";
 import { loaderIcon, StatusIcon } from "#src/ui/status-icon.tsx";
@@ -69,14 +69,13 @@ export function renderMessages(
 	sessions: readonly AppSessionSummary[] = [],
 	authenticated = true,
 	sessionCatalogLoading = false,
-	compactTools = false,
+	compactTools = true,
 	options: MessageRenderOptions = {},
 ): string {
 	return syncHtml(
 		<main
 			id="messages"
 			class={messages.length === 0 ? "messages-empty" : undefined}
-			data-compact-tools={compactTools}
 			data-class:messages-loading="$_sessionSwitching || $_sessionTransitionStatus === 'loading'"
 			data-attr:aria-busy="$_sessionSwitching || $_sessionTransitionStatus === 'loading' ? 'true' : 'false'"
 			aria-live="polite"
@@ -292,21 +291,17 @@ function stripDiffMetadata(text: string): string {
 		.join("\n");
 }
 
-function renderToolTitle(
-	title: string,
-	parts: TranscriptMessageTitlePart[] | undefined,
-	snippets: CodeSnippet[] = [],
-) {
+function renderToolTitle(title: string, parts: TranscriptMessageTitlePart[] | undefined) {
 	if (!parts?.length) return <span safe>{title}</span>;
-	if (parts[0]?.text === "$ " && parts[1]?.highlight === "bash") {
+	if (isShellCommandHeader(parts)) {
 		return (
 			<span class="tool-command-title">
 				<span class="tool-command-prompt" safe>
-					{parts[0].text.trimEnd()}
+					{parts[0]!.text.trimEnd()}
 				</span>
 				<span class="tool-command-content">
 					{renderToolTitlePart(
-						parts[1],
+						parts[1]!,
 						1,
 						parts
 							.slice(2)
@@ -317,9 +312,7 @@ function renderToolTitle(
 			</span>
 		);
 	}
-	return (
-		<>{parts.map((part, index) => renderToolTitlePart(part, index, "", snippets))}</>
-	);
+	return <>{parts.map((part, index) => renderToolTitlePart(part, index))}</>;
 }
 
 function renderToolTitlePart(
@@ -519,7 +512,7 @@ function renderPlainTextLinks(text: string): string {
 
 export function renderMessage(
 	message: AppMessage,
-	compactTools = false,
+	compactTools = true,
 	options: MessageRenderOptions = {},
 ): string {
 	if (message.role === "user") return renderUserMessage(message, options.workspacePath);
@@ -659,6 +652,14 @@ function toggleMessageExpandAction(id: string): string {
 	return `@post('${endpoints.messagesToggleExpand}', { payload: { messageId: ${JSON.stringify(id)} }, retry: 'never' })`;
 }
 
+const thoughtLeadingBlockPattern = /^(?:[#>]+\s*|[-*+]\s+|\d+\.\s+)+/;
+const thoughtMarkdownLinkPattern = /\[([^\]]+)\]\([^)]*\)/g;
+const thoughtInlineCodePattern = /`([^`]+)`/g;
+const thoughtAsteriskPattern = /\*{1,3}([^*]+)\*{1,3}/g;
+const thoughtUnderscoreStrikePattern =
+	/(?<!\w)(?:__([^_]+)__|_([^_]+)_|~~([^~]+)~~)(?!\w)/g;
+const thoughtEdgeSyntaxPattern = /^[#*`~_\s]+|[#*`~\s]+$/g;
+
 function thoughtPreview(text: string): string | undefined {
 	for (let start = 0; start < text.length;) {
 		const end = text.indexOf("\n", start);
@@ -666,7 +667,12 @@ function thoughtPreview(text: string): string | undefined {
 		const line = text
 			.slice(start, lineEnd)
 			.trim()
-			.replace(/^[#>*\-`\s]+/, "")
+			.replace(thoughtLeadingBlockPattern, "")
+			.replace(thoughtMarkdownLinkPattern, "$1")
+			.replace(thoughtInlineCodePattern, "$1")
+			.replace(thoughtAsteriskPattern, "$1")
+			.replace(thoughtUnderscoreStrikePattern, "$1$2$3")
+			.replace(thoughtEdgeSyntaxPattern, "")
 			.replace(/\s+/g, " ")
 			.trim();
 		if (line) {
@@ -739,7 +745,7 @@ function renderMinimalActivityRow(
 						) : (
 							""
 						)}
-						{props.content}
+						<span class="minimal-step-content">{props.content}</span>
 					</span>
 				</span>
 				{props.live
@@ -800,13 +806,13 @@ function renderNarrativeMessage(
 						class="context-details thought-details"
 						data-preserve-attr="open"
 					>
-						<summary class="context-summary thought-summary">
+						<summary class="context-summary">
 							<StatusIcon
 								class="tool-state-dot"
 								state={thoughtState}
 								label={message.streaming ? "Thinking" : "Thought"}
 							/>
-							<span class="tool-row-main thought-summary-main">
+							<span class="tool-row-main">
 								<span class="thought-summary-title">
 									<span class="thought-summary-label">thought</span>
 									{preview && (
@@ -815,7 +821,7 @@ function renderNarrativeMessage(
 										</span>
 									)}
 								</span>
-								<span class="context-chevron tool-row-chevron">
+								<span class="context-chevron">
 									<Icon name="chevron-right" />
 								</span>
 							</span>
@@ -886,7 +892,7 @@ function renderNarrativeMessage(
 						<span class="minimal-activity-label">
 							{formatActivitySummaryLabel(message.activitySummary)}
 						</span>
-						<span class="context-chevron tool-row-chevron">
+						<span class="context-chevron">
 							<Icon name="chevron-right" />
 						</span>
 					</span>
@@ -949,7 +955,7 @@ function renderSystemMessage(message: AppMessage): string {
 }
 
 function renderErrorMessage(message: AppMessage): string {
-	const { summary, details } = providerErrorPresentation(message.text);
+	const { summary, details, hasDetails } = providerErrorPresentation(message.text);
 	return syncHtml(
 		<article
 			class="message message-narrative message-system message-system-row message-status-row tool-timeline-item"
@@ -957,21 +963,37 @@ function renderErrorMessage(message: AppMessage): string {
 			role="alert"
 			data-enter={message.entering}
 		>
-			<details class="context-details" data-preserve-attr="open">
-				<summary class="context-summary">
-					<StatusIcon class="tool-state-dot" state="error" />
-					<span class="context-title">
-						error
-						<span class="context-meta" safe>
-							{summary}
+			{hasDetails ? (
+				<details class="context-details" data-preserve-attr="open">
+					<summary class="context-summary">
+						<StatusIcon class="tool-state-dot" state="error" />
+						<span class="tool-row-main">
+							<span class="context-title">
+								error
+								<span class="context-meta" safe>
+									{summary}
+								</span>
+							</span>
+							<span class="context-chevron">
+								<Icon name="chevron-right" />
+							</span>
 						</span>
-					</span>
-					<span class="context-chevron">
-						<Icon name="chevron-right" />
-					</span>
-				</summary>
-				{renderPreOutput(details)}
-			</details>
+					</summary>
+					{renderPreOutput(details)}
+				</details>
+			) : (
+				<>
+					<StatusIcon class="tool-state-dot" state="error" />
+					<p class="message-system-text tool-header">
+						<span class="tool-title">
+							error
+							<span class="context-meta" safe>
+								{summary}
+							</span>
+						</span>
+					</p>
+				</>
+			)}
 		</article>,
 	);
 }
@@ -999,16 +1021,18 @@ function renderContextMessage(message: AppMessage): string {
 			<details class="context-details" data-preserve-attr="open">
 				<summary class="context-summary">
 					<StatusIcon class="tool-state-dot" state="success" />
-					<span class="context-title">
-						<span safe>{label}</span>
-						{message.meta && (
-							<span class="context-meta" safe>
-								{message.meta}
-							</span>
-						)}
-					</span>
-					<span class="context-chevron">
-						<Icon name="chevron-right" />
+					<span class="tool-row-main">
+						<span class="context-title">
+							<span safe>{label}</span>
+							{message.meta && (
+								<span class="context-meta" safe>
+									{message.meta}
+								</span>
+							)}
+						</span>
+						<span class="context-chevron">
+							<Icon name="chevron-right" />
+						</span>
 					</span>
 				</summary>
 				<div class="tool-output-surface context-output">
@@ -1111,7 +1135,7 @@ function nestedEditDiffCounts(args: JsonValue | undefined): string | undefined {
 	return parts.length ? parts.join(" ") : undefined;
 }
 
-function renderNestedToolCalls(message: AppMessage, compactTools = false) {
+function renderNestedToolCalls(message: AppMessage) {
 	const nested = message.nestedCalls;
 	if (!nested?.calls.length) return "";
 	const visibleCalls = nested.calls.filter(
@@ -1129,49 +1153,40 @@ function renderNestedToolCalls(message: AppMessage, compactTools = false) {
 		<div class="nested-tool-calls" aria-label="Nested tool calls">
 			{visibleCalls.map((call) => {
 				const nestedId = `${message.id}-${call.id}`;
-				const isErr =
-					call.status === "error" ||
-					(call.status === "unfinished" && message.state !== "running");
 				const text =
 					call.error ??
 					(call.argumentsBytes !== undefined
 						? `arguments omitted: ${call.argumentsBytes} bytes`
 						: "");
-				const explicit = message.expandedNestedCallIds?.includes(nestedId);
 				const compactMeta =
 					call.name === "edit" && call.status === "ok"
 						? nestedEditDiffCounts(call.arguments)
 						: undefined;
-				return renderToolMessage(
-					{
-						id: nestedId,
-						toolExpanded:
-							explicit !== undefined && explicit
-								? true
-								: isErr && Boolean(text),
-						role: "tool",
-						timestamp: message.timestamp,
-						title: call.name,
-						titleParts: toolTitleParts(call.name, call.arguments ?? {}),
-						state:
-							call.status === "ok"
-								? "success"
-								: call.status === "unfinished" &&
-									  message.state === "running"
-									? "running"
-									: "error",
-						text,
-						format: "output",
-						compactMeta,
-						meta:
-							call.status === "unfinished" && message.state !== "running"
-								? "unfinished"
-								: call.durationMs !== undefined
-									? formatDuration(call.durationMs)
-									: undefined,
-					},
-					compactTools,
-				);
+				return renderToolMessage({
+					id: nestedId,
+					toolExpanded: Boolean(
+						message.expandedNestedCallIds?.includes(nestedId),
+					),
+					role: "tool",
+					timestamp: message.timestamp,
+					title: call.name,
+					titleParts: toolTitleParts(call.name, call.arguments ?? {}),
+					state:
+						call.status === "ok"
+							? "success"
+							: call.status === "unfinished" && message.state === "running"
+								? "running"
+								: "error",
+					text,
+					format: "output",
+					compactMeta,
+					meta:
+						call.status === "unfinished" && message.state !== "running"
+							? "unfinished"
+							: call.durationMs !== undefined
+								? formatDuration(call.durationMs)
+								: undefined,
+				});
 			})}
 			{showIncomplete && (
 				<p class="fine-print">Nested call record is incomplete.</p>
@@ -1192,64 +1207,27 @@ function compactToolTitlePart(part: TranscriptMessageTitlePart) {
 	};
 }
 
+const maxInlineBashLines = 3;
+const maxInlineBashChars = 256;
+
+function isLongBashPart(part: TranscriptMessageTitlePart): boolean {
+	if (part.highlight !== "bash") return false;
+	const text = part.text.trim();
+	if (text.length > maxInlineBashChars) return true;
+	let lines = 1;
+	for (let pos = text.indexOf("\n"); pos !== -1; pos = text.indexOf("\n", pos + 1)) {
+		lines += 1;
+		if (lines > maxInlineBashLines) return true;
+	}
+	return false;
+}
+
 function isBlockInputPart(part: TranscriptMessageTitlePart): boolean {
-	return part.highlight === "javascript" || (part.highlight === "yaml" && !part.inline);
-}
-
-function nestedCallsSummaryParts(
-	message: AppMessage,
-): TranscriptMessageTitlePart[] | undefined {
-	const calls = message.nestedCalls?.calls.filter(
-		(call) => !(call.name === htmlToolName && call.status === "ok"),
+	return (
+		part.highlight === "javascript" ||
+		(part.highlight === "yaml" && !part.inline) ||
+		isLongBashPart(part)
 	);
-	if (!calls?.length) return undefined;
-	const summaryParts: TranscriptMessageTitlePart[] = [];
-	for (const [callIndex, call] of calls.slice(0, 3).entries()) {
-		const raw = toolTitleParts(call.name, call.arguments ?? {});
-		if (!raw.length) continue;
-		if (callIndex > 0) {
-			summaryParts.push({ text: " · ", tone: "muted", mono: true });
-		}
-		let remaining = 48;
-		for (const [partIndex, part] of raw.entries()) {
-			if (remaining <= 0) break;
-			const compacted = compactToolTitlePart(part).part;
-			const needsSpace =
-				partIndex > 0 &&
-				!compacted.text.startsWith(" ") &&
-				!compacted.text.startsWith(":") &&
-				!raw[partIndex - 1]?.text.endsWith(" ");
-			if (needsSpace) {
-				summaryParts.push({ text: " ", mono: true });
-				remaining -= 1;
-			}
-			if (remaining <= 0) break;
-			const text =
-				compacted.text.length > remaining
-					? `${compacted.text.slice(0, Math.max(1, remaining - 1))}…`
-					: compacted.text;
-			remaining -= text.length;
-			summaryParts.push({
-				...compacted,
-				text,
-				mono: true,
-			});
-		}
-	}
-	if (!summaryParts.length) return undefined;
-	if (calls.length > 3) {
-		summaryParts.push({
-			text: ` +${calls.length - 3}`,
-			tone: "muted",
-			mono: true,
-		});
-	}
-	return summaryParts;
-}
-
-function isDefaultExpandedTool(message: AppMessage, compactTools: boolean): boolean {
-	if (message.toolExpanded !== undefined) return message.toolExpanded;
-	return compactTools ? message.state === "error" : isSignalTool(message);
 }
 
 function renderMetaSegment(segment: string) {
@@ -1317,34 +1295,47 @@ function renderToolMeta(message: AppMessage, expanded: boolean) {
 	);
 }
 
+function isShellCommandHeader(
+	parts: readonly TranscriptMessageTitlePart[] | undefined,
+): boolean {
+	return parts?.[0]?.text === "$ " && parts[1]?.highlight === "bash";
+}
+
 function resolveToolHeaderParts(
 	message: AppMessage,
-	options: { compactTools: boolean; expanded: boolean; hasBlockInput: boolean },
+	options: {
+		expanded: boolean;
+		hasBlockInput: boolean;
+		hasNested: boolean;
+		shellHeader: boolean;
+	},
 ) {
 	const rawParts = message.titleParts;
 	if (!rawParts?.length) return { parts: rawParts, truncated: false };
-	const { compactTools, expanded, hasBlockInput } = options;
+	const { expanded, hasBlockInput, hasNested, shellHeader } = options;
 	if (expanded) {
+		if (!hasBlockInput) return { parts: rawParts, truncated: false };
 		return {
-			parts: hasBlockInput
-				? rawParts.filter((part) => !isBlockInputPart(part))
-				: rawParts,
+			parts: shellHeader
+				? [
+						{ text: "bash" },
+						...rawParts
+							.slice(1)
+							.filter((part) => !isBlockInputPart(part))
+							.map((part) => ({ ...part, text: part.text.trimStart() })),
+					]
+				: rawParts.filter((part) => !isBlockInputPart(part)),
 			truncated: false,
 		};
 	}
 	if (hasBlockInput) {
-		const hasNested = Boolean(message.nestedCalls?.calls.length);
-		if (!compactTools && (hasNested || message.state === "running")) {
+		if (!shellHeader && (hasNested || message.state === "running")) {
 			return {
 				parts: rawParts.filter((part) => !isBlockInputPart(part)),
 				truncated: true,
 			};
 		}
-		const summaryParts = nestedCallsSummaryParts(message);
-		if (summaryParts) {
-			return { parts: [rawParts[0]!, ...summaryParts], truncated: true };
-		}
-	} else if (!compactTools) {
+	} else if (shellHeader) {
 		return { parts: rawParts, truncated: false };
 	}
 	const compacted = rawParts.map(compactToolTitlePart);
@@ -1356,7 +1347,7 @@ function resolveToolHeaderParts(
 
 function renderToolMessage(
 	message: AppMessage,
-	compactTools = false,
+	compactTools = true,
 	options: MessageRenderOptions = {},
 ): string {
 	if (options.minimalMode && !message.minimalExpanded) {
@@ -1376,17 +1367,19 @@ function renderToolMessage(
 		});
 	}
 	const status = toolMessageStatus(message);
-	const expanded = isDefaultExpandedTool(message, compactTools);
+	const expanded = message.toolExpanded ?? !compactTools;
 	const rawParts = message.titleParts;
 	const blockInputParts = rawParts?.filter(isBlockInputPart) ?? [];
 	const hasBlockInput = blockInputParts.length > 0;
 	const hasNested = Boolean(message.nestedCalls?.calls.length);
-	const showInlineNested = !expanded && !compactTools && hasNested;
-	const compactTitle = !expanded && (compactTools || hasBlockInput);
+	const showInlineNested = !expanded && hasNested;
+	const shellHeader = isShellCommandHeader(rawParts);
+	const compactTitle = !expanded && (!shellHeader || hasBlockInput);
 	const resolved = resolveToolHeaderParts(message, {
-		compactTools,
 		expanded,
 		hasBlockInput,
+		hasNested,
+		shellHeader,
 	});
 	const fallbackTitle = message.title ?? "Tool";
 	const compactedFallback = compactTitle
@@ -1426,7 +1419,7 @@ function renderToolMessage(
 					{title}
 				</span>
 				{isExpandable && (
-					<span class="context-chevron tool-row-chevron">
+					<span class="context-chevron">
 						<Icon name="chevron-right" />
 					</span>
 				)}
@@ -1462,7 +1455,7 @@ function renderToolMessage(
 			) : (
 				<div class="tool-row-header tool-row-static">{rowContent}</div>
 			)}
-			{showInlineNested && renderNestedToolCalls(message, compactTools)}
+			{showInlineNested && renderNestedToolCalls(message)}
 			{expanded && (
 				<div class="tool-body">
 					{hasBlockInput && (
@@ -1474,7 +1467,7 @@ function renderToolMessage(
 							</pre>
 						</div>
 					)}
-					{renderNestedToolCalls(message, compactTools)}
+					{renderNestedToolCalls(message)}
 					{renderImageAttachments(
 						message.attachments,
 						"tool-image-attachments",

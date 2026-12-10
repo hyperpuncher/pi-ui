@@ -29,7 +29,7 @@ export const defaultAppPreferences: AppPreferences = {
 	minimalMode: false,
 	sessionSidebar: defaultSessionSidebarConfig,
 	theme: "system",
-	toolOutputHidden: false,
+	toolOutputHidden: true,
 	toolbarHidden: false,
 	updateCheck: true,
 };

@@ -25,9 +25,12 @@ export function providerErrorPresentation(raw: string) {
 			summary = body.trim().split("\n")[0];
 		}
 	}
+	const truncatedSummary = summary.length > 160 ? `${summary.slice(0, 159)}…` : summary;
+	const plainDetails = details.trim().replace(/^Error(?::\s*|\s+)/u, "");
 	return {
-		summary: summary.length > 160 ? `${summary.slice(0, 159)}…` : summary,
+		summary: truncatedSummary,
 		details,
+		hasDetails: plainDetails.length > 0 && plainDetails !== truncatedSummary,
 	};
 }
 

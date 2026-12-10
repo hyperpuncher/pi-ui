@@ -97,10 +97,10 @@ test("tool messages render generated images only in expanded mode", () => {
 			},
 		],
 	});
-	const expanded = renderMessage(message);
+	const expanded = renderMessage(message, false);
 	assertStringIncludes(expanded, 'src="data:image/png;base64,aW1hZ2U="');
 	assertStringIncludes(expanded, 'alt="Tool image 1"');
-	assertStringExcludes(renderMessage(message, true), "aW1hZ2U=");
+	assertStringExcludes(renderMessage(message), "aW1hZ2U=");
 });
 
 test("message projection replaces inline image data with stable URLs", () => {
@@ -180,6 +180,30 @@ test("notices show their level, and pi-ui notices default to warning", () => {
 	assertStringIncludes(notice("info"), 'data-state="info"');
 	assertStringIncludes(notice("error"), 'data-state="error"');
 	assertStringIncludes(notice(), 'data-state="warning"');
+});
+
+test("error messages expand only when details exceed the visible summary", () => {
+	const plain = renderMessage({
+		id: "err-plain",
+		role: "system",
+		state: "error",
+		text: "Error: Provider unavailable",
+		timestamp: new Date(0),
+	});
+	assertStringIncludes(plain, 'role="alert"');
+	assertStringIncludes(plain, "Provider unavailable");
+	assertStringExcludes(plain, "<details");
+
+	const structured = renderMessage({
+		id: "err-json",
+		role: "system",
+		state: "error",
+		text: 'Error 429: {"error":{"message":"Rate limit exceeded","code":429}}',
+		timestamp: new Date(0),
+	});
+	assertStringIncludes(structured, "<details");
+	assertStringIncludes(structured, "Rate limit exceeded");
+	assertStringIncludes(structured, "&quot;code&quot;: 429");
 });
 
 test("bodyless tools show only their title", () => {
@@ -263,12 +287,18 @@ test("codemode shows nested calls inline in default mode and full script/output 
 		"notes.txt",
 		"0ms",
 		"unfinished",
-		"arguments omitted: 100000 bytes",
 		"Nested call record is incomplete.",
 	])
 		assertStringIncludes(defaultHtml, text);
 	assertStringExcludes(defaultHtml, "parent output");
 	assertStringExcludes(defaultHtml, "// preserve comments");
+	assertStringExcludes(defaultHtml, "arguments omitted: 100000 bytes");
+
+	const expandedNested = renderMessage({
+		...message,
+		expandedNestedCallIds: ["tool-1-code/2"],
+	});
+	assertStringIncludes(expandedNested, "arguments omitted: 100000 bytes");
 
 	const expanded = renderMessage({ ...message, toolExpanded: true });
 	for (const text of [
@@ -292,7 +322,7 @@ test("codemode shows nested calls inline in default mode and full script/output 
 });
 
 test.each(["bash", "codemode"])(
-	"compact %s previews omit long source, later lines, outputs, and nested rows",
+	"compact %s previews omit long source, later lines, and outputs while keeping nested calls visible",
 	async (name) => {
 		await loadHighlighter();
 		const source = `text("${"😀".repeat(300)}hidden_tail");\ntext("hidden_line");`;
@@ -304,27 +334,27 @@ test.each(["bash", "codemode"])(
 				complete: true,
 				calls: [
 					{
-						id: "nested_hidden",
+						id: "nested_visible",
 						name: "read",
-						arguments: { path: "hidden_path" },
+						arguments: { path: "visible_path" },
 						status: "ok",
 					},
 				],
 			},
 		});
 		const compact = renderMessage(message, true);
-		for (const hidden of [
-			"hidden_tail",
-			"hidden_line",
-			"hidden_output",
-			"nested_hidden",
-			"\uFFFD",
-		])
+		for (const hidden of ["hidden_tail", "hidden_line", "hidden_output", "\uFFFD"])
 			assertStringExcludes(compact, hidden);
+		assertStringIncludes(compact, "visible_path");
 		assertStringIncludes(compact, 'aria-expanded="false"');
 		assertStringIncludes(compact, "tool-row-toggle");
 		const expanded = renderMessage({ ...message, toolExpanded: true });
-		for (const full of ["hidden_tail", "hidden_line", "hidden_output", "hidden_path"])
+		for (const full of [
+			"hidden_tail",
+			"hidden_line",
+			"hidden_output",
+			"visible_path",
+		])
 			assertStringIncludes(expanded, full);
 		assertStringIncludes(expanded, 'aria-expanded="true"');
 	},
@@ -385,15 +415,11 @@ test("nested edits show tinted diff counts and compact codemode surfaces nested 
 		},
 	]);
 	const id = store.transcript.messages[0]!.id;
-	const defaultHtml = renderer.renderMessageElement(id)!;
-	assertStringIncludes(defaultHtml, '<span class="tool-meta-add">+2</span>');
-	assertStringIncludes(defaultHtml, '<span class="tool-meta-del">-1</span>');
-	assertStringIncludes(defaultHtml, '<span class="tool-meta-error">1 failed</span>');
-
-	store.toolOutputHidden = true;
-	const compactHtml = renderer.renderMessageElement(id)!;
-	assertStringIncludes(compactHtml, "color:light-dark(");
-	assertStringIncludes(compactHtml, '<span class="tool-meta-error">1 failed</span>');
+	const html = renderer.renderMessageElement(id)!;
+	assertStringIncludes(html, '<span class="tool-meta-add">+2</span>');
+	assertStringIncludes(html, '<span class="tool-meta-del">-1</span>');
+	assertStringIncludes(html, '<span class="tool-meta-error">1 failed</span>');
+	assertStringIncludes(html, "color:light-dark(");
 });
 
 test("older messages use one wrapper with a load spinner", () => {
@@ -457,13 +483,16 @@ test("collapsed thinking renders expandable details with active and completed st
 	const renderer = new MessageRenderService(store, () => {});
 	const thoughtId = store.transcript.appendMessage(
 		"thought",
-		"# Inspecting layout\nChecking margins",
+		"**Inspecting `tool_output` layout**\nChecking margins",
 	);
 	const streaming = renderer.renderMessageElement(thoughtId)!;
 	assertStringIncludes(streaming, "thought-details");
 	assertStringIncludes(streaming, 'data-state="running"');
 	assertStringIncludes(streaming, '<span class="thought-summary-label">thought</span>');
-	assertStringIncludes(streaming, "Inspecting layout");
+	assertStringIncludes(
+		streaming,
+		'<span class="thought-preview">Inspecting tool_output layout</span>',
+	);
 
 	store.transcript.finishAssistant();
 	const finished = renderer.renderMessageElement(thoughtId)!;
@@ -471,9 +500,8 @@ test("collapsed thinking renders expandable details with active and completed st
 	assertStringIncludes(finished, '<span class="thought-summary-label">thought</span>');
 });
 
-test("compact tool output shows summary badges, auto-expands errors, and toggles one tool", () => {
+test("compact tool output shows summary badges, collapses errors, and toggles one tool", () => {
 	const store = new AppStore();
-	store.toolOutputHidden = true;
 	const patched: string[] = [];
 	const renderer = new MessageRenderService(
 		store,
@@ -508,10 +536,10 @@ test("compact tool output shows summary badges, auto-expands errors, and toggles
 	assertStringIncludes(compactEdit, '<span class="tool-meta-add">+2</span>');
 	assertStringIncludes(compactEdit, '<span class="tool-meta-del">-1</span>');
 
-	const expandedError = renderer.renderMessageElement(errorMsg!.id)!;
-	assertStringIncludes(expandedError, "tool-row-toggle");
-	assertStringIncludes(expandedError, 'aria-expanded="true"');
-	assertStringIncludes(expandedError, "command failed");
+	const collapsedError = renderer.renderMessageElement(errorMsg!.id)!;
+	assertStringIncludes(collapsedError, "tool-row-toggle");
+	assertStringIncludes(collapsedError, 'aria-expanded="false"');
+	assertStringExcludes(collapsedError, "command failed");
 
 	renderer.toggleMessageExpand(editMsg!.id);
 	assertEquals(patched, [`#message-${editMsg!.id}`]);
@@ -520,10 +548,10 @@ test("compact tool output shows summary badges, auto-expands errors, and toggles
 	assertStringIncludes(expandedEdit, 'aria-expanded="true"');
 
 	renderer.toggleMessageExpand(errorMsg!.id);
-	const collapsedError = renderer.renderMessageElement(errorMsg!.id)!;
-	assertStringIncludes(collapsedError, "tool-row-toggle");
-	assertStringIncludes(collapsedError, 'aria-expanded="false"');
-	assertStringExcludes(collapsedError, "command failed");
+	const expandedError = renderer.renderMessageElement(errorMsg!.id)!;
+	assertStringIncludes(expandedError, "tool-row-toggle");
+	assertStringIncludes(expandedError, 'aria-expanded="true"');
+	assertStringIncludes(expandedError, "command failed");
 });
 
 test("minimal mode summarizes thinking-only turns, skips hidden thought markdown, and expands turns", () => {
@@ -593,47 +621,75 @@ test("minimal live tool rows keep errors collapsed, tick while active, and settl
 	assertStringExcludes(stopped, "data-elapsed-start=");
 });
 
-test("codemode tool code collapses to a 1-line preview and expands into tool-input-surface on toggle", () => {
-	const store = new AppStore();
-	const patched: string[] = [];
-	const renderer = new MessageRenderService(
-		store,
-		(_html, selector) => {
-			patched.push(selector);
-		},
-		{},
-		{ schedule: () => {}, flush: () => renderer.patchChangedMessages(false) },
-	);
-	const code = Array.from(
-		{ length: 20 },
-		(_, i) => `const line${i + 1} = ${i + 1};`,
-	).join("\n");
-	store.transcript.replaceMessages([
-		{
-			role: "tool",
-			title: "codemode",
-			titleParts: [
-				{ text: "codemode" },
-				{ text: code, mono: true, highlight: "javascript" },
-			],
-			text: "",
-			state: "success",
-			timestamp: new Date(0),
-		},
-	]);
-	const [tool] = store.transcript.messages;
-	const collapsed = renderer.renderMessageElement(tool!.id)!;
-	assertStringIncludes(collapsed, "line1");
-	assertStringExcludes(collapsed, "line2");
-	assertStringIncludes(collapsed, 'aria-expanded="false"');
+test.each([
+	{
+		name: "codemode",
+		titleParts: toolTitleParts("codemode", {
+			code: Array.from(
+				{ length: 20 },
+				(_, i) => `const line${i + 1} = ${i + 1};`,
+			).join("\n"),
+		}),
+		first: "line1",
+		last: "line20",
+		text: "",
+	},
+	{
+		name: "bash",
+		titleParts: toolTitleParts("bash", {
+			command: Array.from({ length: 12 }, (_, i) => `echo line_${i + 1}`).join(
+				"\n",
+			),
+			timeout: 20,
+		}),
+		first: "echo line_1",
+		last: "echo line_12",
+		headerExtra: "timeout\u00A020s",
+		text: "stdout line",
+	},
+])(
+	"$name block input collapses to a 1-line preview and expands into tool-input-surface on toggle",
+	({ name, titleParts, first, last, headerExtra, text }) => {
+		const store = new AppStore();
+		const patched: string[] = [];
+		const renderer = new MessageRenderService(
+			store,
+			(_html, selector) => {
+				patched.push(selector);
+			},
+			{},
+			{ schedule: () => {}, flush: () => renderer.patchChangedMessages(false) },
+		);
+		store.transcript.replaceMessages([
+			{
+				role: "tool",
+				title: name,
+				titleParts,
+				text,
+				state: "success",
+				timestamp: new Date(0),
+			},
+		]);
+		const [tool] = store.transcript.messages;
+		const collapsed = renderer.renderMessageElement(tool!.id)!;
+		assertStringIncludes(collapsed, first);
+		assertStringExcludes(collapsed, last);
+		assertStringIncludes(collapsed, 'aria-expanded="false"');
 
-	renderer.toggleMessageExpand(tool!.id);
-	assertEquals(patched, [`#message-${tool!.id}`]);
-	const expanded = renderer.renderMessageElement(tool!.id)!;
-	assertStringIncludes(expanded, "line20");
-	assertStringIncludes(expanded, "tool-input-surface");
-	assertStringIncludes(expanded, 'aria-expanded="true"');
-});
+		renderer.toggleMessageExpand(tool!.id);
+		assertEquals(patched, [`#message-${tool!.id}`]);
+		const expanded = renderer.renderMessageElement(tool!.id)!;
+		const [expandedHeader = "", expandedBody = ""] = expanded.split("tool-body");
+		assertStringIncludes(expandedHeader, name);
+		assertStringExcludes(expandedHeader, first);
+		if (headerExtra) assertStringIncludes(expandedHeader, headerExtra);
+		assertStringIncludes(expandedBody, first);
+		assertStringIncludes(expandedBody, last);
+		assertStringIncludes(expandedBody, "tool-input-surface");
+		if (text) assertStringIncludes(expandedBody, text);
+		assertStringIncludes(expanded, 'aria-expanded="true"');
+	},
+);
 
 test("nested tool call command expands independently on toggle", () => {
 	const store = new AppStore();
@@ -680,19 +736,14 @@ test("nested tool call command expands independently on toggle", () => {
 	]);
 	const [tool] = store.transcript.messages;
 	const defaultHtml = renderer.renderMessageElement(tool!.id)!;
-	assertStringIncludes(defaultHtml, "nested_line_20");
-
-	store.toolOutputHidden = true;
-	renderer.toggleMessageExpand(tool!.id);
-	patched.length = 0;
-	const collapsed = renderer.renderMessageElement(tool!.id)!;
-	assertStringIncludes(collapsed, "nested_line_1");
-	assertStringExcludes(collapsed, "nested_line_20");
+	assertStringIncludes(defaultHtml, "nested_line_1");
+	assertStringExcludes(defaultHtml, "nested_line_20");
 
 	renderer.toggleMessageExpand(`${tool!.id}-c1`);
 	assertEquals(patched, [`#message-${tool!.id}`]);
 	const expanded = renderer.renderMessageElement(tool!.id)!;
 	assertStringIncludes(expanded, "nested_line_20");
+	assertStringIncludes(expanded, "tool-input-surface");
 });
 
 test("user messages linkify only existing @file mentions and file attachments", async () => {
