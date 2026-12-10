@@ -251,6 +251,104 @@
 		overflow-x: auto;
 		font: var(--text-xs)/1.5 var(--font-mono);
 		white-space: nowrap;
+		scrollbar-width: none;
+	}
+	.update-actions {
+		display: grid;
+		gap: 0.5rem;
+	}
+	.update-progress {
+		display: grid;
+		gap: 0.375rem;
+	}
+	.update-progress-meta {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.75rem;
+		color: var(--text-muted);
+		font: var(--text-xs)/1.25 var(--font-mono);
+		font-variant-numeric: tabular-nums;
+	}
+	.update-progress-label {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.375rem;
+	}
+	.update-progress-percent {
+		color: var(--text);
+		font-weight: 500;
+	}
+	.update-progress-bar {
+		--progress-bar-radius: 999px;
+		--progress-bar-indeterminate-size: 30%;
+		--progress-bar-indeterminate-duration: 1.5s;
+
+		display: block;
+		inline-size: 100%;
+		block-size: 0.25rem;
+		appearance: none;
+		border: 0 solid;
+		border-radius: var(--progress-bar-radius);
+		overflow: clip;
+		background: var(--surface-muted);
+		container-type: inline-size;
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.update-progress-bar {
+			--progress-bar-indeterminate-duration: 10s;
+		}
+	}
+	.update-progress-bar:indeterminate {
+		--progress-bar-animation: var(
+			--progress-bar-indeterminate-animation,
+			update-progress-indeterminate var(--progress-bar-indeterminate-duration)
+				infinite linear
+		);
+	}
+	.update-progress-bar:dir(rtl) {
+		--progress-bar-indeterminate-animation: update-progress-indeterminate
+			var(--progress-bar-indeterminate-duration) infinite linear reverse;
+	}
+	.update-progress-bar::-webkit-progress-bar {
+		background: transparent;
+	}
+	.update-progress-bar::-webkit-progress-value {
+		border-radius: var(--progress-bar-radius);
+		background: var(--action-primary);
+		transition: inline-size 150ms var(--ease-out);
+		animation: var(--progress-bar-animation, revert-rule);
+	}
+	.update-progress-bar::-moz-progress-bar {
+		border-radius: var(--progress-bar-radius);
+		background: var(--action-primary);
+		transition: inline-size 150ms var(--ease-out);
+		animation: var(--progress-bar-animation, revert-rule);
+	}
+	@keyframes update-progress-indeterminate {
+		from {
+			inline-size: var(--progress-bar-indeterminate-size);
+			margin-right: auto;
+			translate: -100%;
+		}
+		to {
+			inline-size: var(--progress-bar-indeterminate-size);
+			margin-right: auto;
+			translate: 100cqi;
+		}
+	}
+	.update-status-note {
+		margin: 0;
+		color: var(--text-muted);
+		font-size: var(--text-xs);
+		line-height: 1.4;
+	}
+	.update-error {
+		margin: 0;
+		color: var(--status-danger);
+		font-size: var(--text-xs);
+		line-height: 1.4;
+		overflow-wrap: anywhere;
 	}
 	.update-release-link {
 		align-self: flex-start;

@@ -6,6 +6,9 @@ import { renderUpdateBadge, renderUpdatePopover } from "#src/ui/update-indicator
 /** Left context cluster: workspace, branch, and update controls. */
 export function renderPromptStart(state: AppStateSnapshot): string {
 	const update = state.updateAvailable;
+	const hasRunningSessions =
+		Boolean(state.activityText) ||
+		state.sessions.some((session) => session.backgroundStatus === "running");
 	return syncHtml(
 		<div id="prompt-start" class="prompt-start">
 			{renderWorkspacePicker(state)}
@@ -13,7 +16,7 @@ export function renderPromptStart(state: AppStateSnapshot): string {
 			{update && (
 				<span class="update-anchor">
 					{renderUpdateBadge(update)}
-					{renderUpdatePopover(update)}
+					{renderUpdatePopover(update, hasRunningSessions)}
 				</span>
 			)}
 		</div>,

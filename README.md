@@ -88,12 +88,34 @@ brew install hyperpuncher/tap/pi-ui
 
 > package-manager installs must be started with `pi-ui` or configured as a background service below
 
+## updates
+
+standalone installs (from the quick installers) check for updates and download them in the background. when an update is ready, pi-ui restarts automatically once idle (no open browser tabs and no running sessions) or when you click **Restart** in the UI.
+
+run a manual update or check from the terminal:
+
+```sh
+pi-ui update
+pi-ui update --check
+```
+
+package-manager installs (`paru`, `brew`, `bun i -g`) update through their package manager. the running pi-ui server detects the upgraded binary on disk and offers a one-click restart, or restarts when idle.
+
+set `"updates": "check"` in `config.json` to only notify without auto-downloading or auto-restarting, or `"updates": "off"` to disable update checks.
+
 ## background service
 
 start pi-ui now and at login:
 
 ```sh
 pi-ui service install
+```
+
+restart or check the service:
+
+```sh
+pi-ui service restart
+pi-ui service status
 ```
 
 stop pi-ui and remove the service:
@@ -197,7 +219,7 @@ all options with their defaults:
 	"theme": "system",
 	"toolOutputHidden": true,
 	"toolbarHidden": false,
-	"updateCheck": true
+	"updates": "auto"
 }
 ```
 
