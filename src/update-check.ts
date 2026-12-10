@@ -1,49 +1,220 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 
-import { asRecord, isString } from "#src/utils/type-guards.ts";
+import { asRecord, isNumber, isString, type JsonValue } from "#src/utils/type-guards.ts";
 import { version as currentVersion } from "#src/version.ts";
 
-export type AvailableUpdate = {
-	readonly currentVersion: string;
-	readonly latestVersion: string;
-	readonly releaseUrl: string;
-	readonly upgradeCommand: string;
-};
+export type InstallChannel = "standalone" | "homebrew" | "aur" | "npm" | "dev";
 
-const latestVersionUrl = "https://registry.npmjs.org/@hyperpuncher/pi-ui/latest";
-const releaseNotesBaseUrl = "https://github.com/hyperpuncher/pi-ui/releases/tag/v";
-const requestTimeoutMs = 3000;
+type UpdateStatus = "available" | "downloading" | "ready" | "restarting" | "error";
 
-type UpdateFetcher = (input: string, init?: RequestInit) => Promise<Response>;
+export type ReleaseAsset = Readonly<{
+	name: string;
+	sha256: string;
+	size?: number;
+}>;
+
+export type ReleaseManifest = Readonly<{
+	version: string;
+	assets: Readonly<Record<string, ReleaseAsset>>;
+}>;
+
+export type UpdateProgress = Readonly<{
+	phase: "downloading" | "verifying";
+	receivedBytes: number;
+	totalBytes?: number;
+}>;
+
+export type AvailableUpdate = Readonly<{
+	status: UpdateStatus;
+	currentVersion: string;
+	latestVersion: string;
+	releaseUrl: string;
+	channel: InstallChannel;
+	canAutoUpdate: boolean;
+	upgradeCommand: string;
+	asset?: ReleaseAsset;
+	progress?: UpdateProgress;
+	error?: string;
+}>;
+
+type InstallChannelEnvironment = Readonly<{
+	standalone?: boolean;
+	platform?: string;
+	executable?: string;
+	entry?: string;
+	archLinux?: boolean;
+}>;
+
+type CheckForUpdateOptions = Readonly<{
+	channel?: InstallChannel;
+	platform?: string;
+	arch?: string;
+}>;
+
+const releaseRepository = "hyperpuncher/pi-ui";
+const manifestUrl = `https://github.com/${releaseRepository}/releases/latest/download/manifest.json`;
+const npmLatestUrl = "https://registry.npmjs.org/@hyperpuncher/pi-ui/latest";
+const releaseNotesBaseUrl = `https://github.com/${releaseRepository}/releases/tag/v`;
+const releaseDownloadBaseUrl = `https://github.com/${releaseRepository}/releases/download/v`;
+const requestTimeoutMs = 5000;
+const sha256Pattern = /^[0-9a-f]{64}$/i;
+
+export type UpdateFetcher = (input: string, init?: RequestInit) => Promise<Response>;
+
+export function releaseNotesUrl(version: string): string {
+	return `${releaseNotesBaseUrl}${version}`;
+}
+
+export function releaseAssetUrl(version: string, assetName: string): string {
+	return `${releaseDownloadBaseUrl}${version}/${assetName}`;
+}
+
+function releaseAssetKey(
+	platform: string = process.platform,
+	arch: string = process.arch,
+): string | undefined {
+	const os =
+		platform === "win32"
+			? "windows"
+			: platform === "darwin" || platform === "linux"
+				? platform
+				: undefined;
+	if (!os) return undefined;
+	if (arch !== "x64" && arch !== "arm64") return undefined;
+	return `${os}-${arch}`;
+}
+
+export function detectInstallChannel(
+	environment: InstallChannelEnvironment = {},
+): InstallChannel {
+	const standalone = environment.standalone ?? Bun.isStandaloneExecutable;
+	const platform = environment.platform ?? process.platform;
+	const executable = environment.executable ?? process.execPath;
+	const entry = environment.entry ?? process.argv[1] ?? "";
+	const archLinux = environment.archLinux ?? existsSync("/etc/arch-release");
+
+	if (!standalone) {
+		if (isPackageManagerPath(executable) || isPackageManagerPath(entry)) return "npm";
+		return "dev";
+	}
+	if (isHomebrewPath(executable)) return "homebrew";
+	if (platform === "linux" && archLinux && isSystemPath(executable)) return "aur";
+	return "standalone";
+}
+
+/** Pick the CLI upgrade command for an installation channel. */
+export function upgradeCommand(channel: InstallChannel = detectInstallChannel()): string {
+	switch (channel) {
+		case "homebrew":
+			return "brew upgrade hyperpuncher/tap/pi-ui";
+		case "aur":
+			return "paru -S pi-ui-bin";
+		case "npm":
+			return "bun i -g @hyperpuncher/pi-ui";
+		case "standalone":
+			return "pi-ui update";
+		case "dev":
+			return "git pull";
+	}
+}
+
+function parseReleaseManifest(payload: JsonValue): ReleaseManifest | undefined {
+	const record = asRecord(payload);
+	const rawAssets = record ? asRecord(record.assets) : undefined;
+	if (!record || !isString(record.version) || !rawAssets) return undefined;
+	const assets: Record<string, ReleaseAsset> = {};
+	for (const [key, value] of Object.entries(rawAssets)) {
+		const asset = parseReleaseAsset(asRecord(value));
+		if (asset) assets[key] = asset;
+	}
+	return { version: record.version, assets };
+}
+
+function parseReleaseAsset(entry: ReturnType<typeof asRecord>): ReleaseAsset | undefined {
+	if (!entry || !isString(entry.name) || !isString(entry.sha256)) return undefined;
+	if (!sha256Pattern.test(entry.sha256)) return undefined;
+	const sha256 = entry.sha256.toLowerCase();
+	if (isNumber(entry.size) && Number.isFinite(entry.size) && entry.size > 0) {
+		return { name: entry.name, sha256, size: entry.size };
+	}
+	return { name: entry.name, sha256 };
+}
 
 /** Resolve the newest published version, or undefined when offline or already current. */
 export async function checkForUpdate(
 	fetcher: UpdateFetcher = fetch,
 	runningVersion: string = currentVersion,
+	options: CheckForUpdateOptions = {},
 ): Promise<AvailableUpdate | undefined> {
-	const latestVersion = await fetchLatestVersion(fetcher);
-	if (!latestVersion) return undefined;
-	try {
-		if (Bun.semver.order(latestVersion, runningVersion) !== 1) return undefined;
-	} catch {
+	const channel = options.channel ?? detectInstallChannel();
+	const assetKey = releaseAssetKey(options.platform, options.arch);
+
+	let latestVersion: string | undefined;
+	let asset: ReleaseAsset | undefined;
+
+	if (channel === "npm") {
+		latestVersion = await fetchNpmLatestVersion(fetcher);
+	} else {
+		const manifest = await fetchReleaseManifest(fetcher);
+		if (manifest) {
+			latestVersion = manifest.version;
+			asset = assetKey ? manifest.assets[assetKey] : undefined;
+		} else {
+			latestVersion = await fetchNpmLatestVersion(fetcher);
+		}
+	}
+
+	if (!latestVersion || !isNewerVersion(latestVersion, runningVersion)) {
 		return undefined;
 	}
-	return {
+
+	const result: AvailableUpdate = {
+		status: "available",
 		currentVersion: runningVersion,
 		latestVersion,
-		releaseUrl: `${releaseNotesBaseUrl}${latestVersion}`,
-		upgradeCommand: upgradeCommand(),
+		releaseUrl: releaseNotesUrl(latestVersion),
+		channel,
+		canAutoUpdate: channel === "standalone" && asset !== undefined,
+		upgradeCommand: upgradeCommand(channel),
+		asset,
 	};
+	return result;
 }
 
-async function fetchLatestVersion(fetcher: UpdateFetcher): Promise<string | undefined> {
+export function isNewerVersion(candidate: string, baseline: string): boolean {
 	try {
-		const response = await fetcher(latestVersionUrl, {
+		return Bun.semver.order(candidate, baseline) === 1;
+	} catch {
+		return false;
+	}
+}
+
+async function fetchReleaseManifest(
+	fetcher: UpdateFetcher,
+): Promise<ReleaseManifest | undefined> {
+	try {
+		const response = await fetcher(manifestUrl, {
 			headers: { accept: "application/json" },
 			signal: AbortSignal.timeout(requestTimeoutMs),
 		});
 		if (!response.ok) return undefined;
-		const payload: unknown = await response.json();
+		const payload: JsonValue = await response.json();
+		return parseReleaseManifest(payload);
+	} catch {
+		return undefined;
+	}
+}
+
+async function fetchNpmLatestVersion(
+	fetcher: UpdateFetcher,
+): Promise<string | undefined> {
+	try {
+		const response = await fetcher(npmLatestUrl, {
+			headers: { accept: "application/json" },
+			signal: AbortSignal.timeout(requestTimeoutMs),
+		});
+		if (!response.ok) return undefined;
+		const payload: JsonValue = await response.json();
 		const latest = asRecord(payload)?.version;
 		return isString(latest) ? latest : undefined;
 	} catch {
@@ -52,49 +223,15 @@ async function fetchLatestVersion(fetcher: UpdateFetcher): Promise<string | unde
 	}
 }
 
-/** Pick the command that upgrades the current installation channel and restarts its service. */
-export function upgradeCommand(
-	platform: string = process.platform,
-	executable: string = process.execPath,
-	entry: string = process.argv[1] ?? "",
-	archLinux: boolean = existsSync("/etc/arch-release"),
-	restart: string = serviceRestartCommand(),
-): string {
-	// The quick installers restart the service themselves.
-	if (platform === "win32") return "irm https://pi-ui.app/install.ps1 | iex";
-	let upgrade = "curl -fsSL https://pi-ui.app/install | sh";
-	if (isHomebrewPath(executable)) upgrade = "brew upgrade hyperpuncher/tap/pi-ui";
-	else if (isPackageManagerPath(executable) || isPackageManagerPath(entry))
-		upgrade = "bun i -g @hyperpuncher/pi-ui";
-	else if (platform === "linux" && archLinux) upgrade = "paru -S pi-ui-bin";
-	else return upgrade;
-	return restart ? `${upgrade} && ${restart}` : upgrade;
-}
-
-/** Package managers replace the binary but leave the old server running. */
-function serviceRestartCommand(): string {
-	const launchdJob = process.env.XPC_SERVICE_NAME;
-	let cgroup = "";
-	try {
-		cgroup = readFileSync("/proc/self/cgroup", "utf8");
-	} catch {
-		// Only Linux has cgroups.
-	}
-	if (
-		launchdJob === "homebrew.mxcl.pi-ui" ||
-		launchdJob === "sh.brew.pi-ui" ||
-		cgroup.includes("/homebrew.pi-ui.service")
-	)
-		return "brew services restart pi-ui";
-	if (launchdJob === "dev.pi.ui" || cgroup.includes("/pi-ui.service"))
-		return "pi-ui service install";
-	return "";
-}
-
-function isHomebrewPath(path: string): boolean {
+export function isHomebrewPath(path: string): boolean {
 	return /[\\/](?:Cellar|homebrew)[\\/]/i.test(path);
 }
 
 function isPackageManagerPath(path: string): boolean {
 	return /[\\/]node_modules[\\/]|[\\/]\.bun[\\/]install[\\/]/i.test(path);
+}
+
+function isSystemPath(path: string): boolean {
+	const normalized = path.replaceAll("\\", "/");
+	return normalized.startsWith("/usr/bin/") || normalized.startsWith("/usr/local/bin/");
 }
