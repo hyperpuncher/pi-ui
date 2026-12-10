@@ -10,11 +10,19 @@ export class DatastarClientHub {
 		string,
 		{ stream: DatastarStream; disconnect: () => void }
 	>();
+	private readonly emptyListeners = new Set<() => void>();
 
 	constructor(private readonly streamFactory = datastarStream) {}
 
 	get clientCount(): number {
 		return this.clients.size;
+	}
+
+	onEmpty(listener: () => void): () => void {
+		this.emptyListeners.add(listener);
+		return () => {
+			this.emptyListeners.delete(listener);
+		};
 	}
 
 	createStream(
@@ -30,6 +38,9 @@ export class DatastarClientHub {
 					signal.removeEventListener("abort", disconnect);
 					stream.close();
 					options.onDisconnect?.();
+					if (this.clients.size === 0) {
+						for (const listener of this.emptyListeners) listener();
+					}
 				};
 				this.clients.set(id, { stream, disconnect });
 				signal.addEventListener("abort", disconnect, { once: true });

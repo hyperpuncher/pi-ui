@@ -95,5 +95,7 @@ export const endpoints = {
 	filesImport: "/files/import",
 	filesOpen: "/files/open",
 	filesPreview: `${filesPreviewBase}*`,
+	updateInstall: "/update/install",
+	updateRestart: "/update/restart",
 	inspector: "/vendor/datastar-inspector.min.js",
 } as const;

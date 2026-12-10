@@ -2,7 +2,7 @@ import { test } from "bun:test";
 import { rm } from "node:fs/promises";
 import { join } from "node:path";
 
-import { appConfigSchemaUrl } from "#src/config-schema.ts";
+import { appConfigSchemaUrl, parseAppPreferences } from "#src/config-schema.ts";
 import { ensureAppConfig, updateAppConfig } from "#src/server/app-config.ts";
 import { assertEquals } from "#testing/assertions";
 import { makeTempDir } from "#testing/temp";
@@ -48,4 +48,15 @@ test("app config updates preserve existing fields and schema", async () => {
 	} finally {
 		await rm(directory, { recursive: true });
 	}
+});
+
+test("parseAppPreferences supports updates mode and legacy updateCheck false", () => {
+	assertEquals(parseAppPreferences({}).updates, "auto");
+	assertEquals(parseAppPreferences({ updates: "check" }).updates, "check");
+	assertEquals(parseAppPreferences({ updates: "off" }).updates, "off");
+	assertEquals(parseAppPreferences({ updateCheck: false }).updates, "off");
+	assertEquals(
+		parseAppPreferences({ updates: "check", updateCheck: false }).updates,
+		"check",
+	);
 });

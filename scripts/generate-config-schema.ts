@@ -220,10 +220,11 @@ const schema = obj(
 				description: "Hide the toolbar",
 			}),
 		),
-		updateCheck: opt(
-			bool({
-				default: defaults.updateCheck,
-				description: "Check for newer pi-ui releases",
+		updates: opt(
+			oneOf(["auto", "check", "off"], {
+				default: defaults.updates,
+				description:
+					"Update behavior (auto downloads standalone updates and restarts when idle, check only notifies, off disables checks)",
 			}),
 		),
 	},

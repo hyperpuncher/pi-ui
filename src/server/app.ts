@@ -21,17 +21,19 @@ import { SessionImageStore } from "#src/server/session-image-store.ts";
 import { createStaticAssetServer } from "#src/server/static-assets.ts";
 import { staticRoot } from "#src/server/static-path.ts";
 import { TransferredFileStore } from "#src/server/transferred-files.ts";
+import { UpdateController } from "#src/server/update-controller.ts";
 import { WorkspaceReviewController } from "#src/server/workspace-review-controller.ts";
 import { AppStore } from "#src/state/app-store.ts";
 import { loadHighlighter } from "#src/ui/diffs.ts";
 import { UiRenderer } from "#src/ui/ui-renderer.ts";
-import { checkForUpdate } from "#src/update-check.ts";
 import { expandHomePath } from "#src/utils/workspace.ts";
 import { normalizeWorkspaceReviewPreferences } from "#src/workspace-review-types.ts";
 
-const updateCheckIntervalMs = 6 * 60 * 60 * 1000;
+export type CreateAppOptions = Readonly<{
+	onRestart?: () => Promise<void>;
+}>;
 
-export async function createApp() {
+export async function createApp(options: CreateAppOptions = {}) {
 	const transferredFilesReady = TransferredFileStore.create();
 	const [staticAssets, appConfig, pinnedSessionPaths] = await Promise.all([
 		createStaticAssetServer(staticRoot),
@@ -57,16 +59,6 @@ export async function createApp() {
 	store.toolbarHidden = preferences.toolbarHidden;
 	store.sessionSidebar = preferences.sessionSidebar;
 	store.pinnedSessionPaths = pinnedSessionPaths;
-	let updateTimer: ReturnType<typeof setInterval> | undefined;
-	if (preferences.updateCheck && process.env.PI_UI_NO_UPDATE_CHECK !== "1") {
-		const checkUpdate = () =>
-			void checkForUpdate().then((update) => {
-				if (update) store.setUpdateAvailable(update);
-			});
-		checkUpdate();
-		// A background service can run for weeks.
-		updateTimer = setInterval(checkUpdate, updateCheckIntervalMs).unref();
-	}
 	store.setWorkspaceReviewPreferences(workspaceReviewPreferences);
 	const sessionImages = new SessionImageStore();
 	const htmlPages = new HtmlPageStore();
@@ -100,12 +92,25 @@ export async function createApp() {
 	workspaceReview.open(store.workspacePath);
 	const transferredFiles = await transferredFilesReady;
 	const resources: RouteResources = { host, sessionImages, htmlPages };
+	const updates = new UpdateController({
+		mode: preferences.updates,
+		onUpdate: (update) => store.setUpdateAvailable(update),
+		onRestart: options.onRestart,
+		hasActiveClients: () => clientHub.clientCount > 0,
+		hasRunningSessions: () =>
+			Boolean(store.activityText) || Boolean(resources.host?.hasRunningSessions()),
+	});
+	const unsubscribeEmpty = clientHub.onEmpty(() =>
+		updates.notifyAllClientsDisconnected(),
+	);
+	updates.start();
 	const context: RouteContext = {
 		store,
 		renderer,
 		notificationClients,
 		resources,
 		transferredFiles,
+		updates,
 		appVersion: staticAssets.version,
 		themeLab: process.env.PI_UI_THEME_LAB === "1",
 		serveStatic: (request) => staticAssets.serve(request),
@@ -118,7 +123,8 @@ export async function createApp() {
 		context,
 		dispose: () => {
 			disposal ??= (async () => {
-				clearInterval(updateTimer);
+				unsubscribeEmpty();
+				updates.dispose();
 				workspaceReview.dispose();
 				await Promise.allSettled([
 					transferredFiles.dispose(),

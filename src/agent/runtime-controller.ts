@@ -803,6 +803,14 @@ export class RuntimeController {
 		return this.runtime.session.sessionManager.getCwd();
 	}
 
+	hasRunningSessions(): boolean {
+		if (this.isCurrentRuntimeActive()) return true;
+		for (const session of this.backgroundSessions.values()) {
+			if (session.status === "running") return true;
+		}
+		return false;
+	}
+
 	async hasRunningSessionInWorktree(path: string): Promise<boolean> {
 		const runningCwds: string[] = [];
 		if (this.isCurrentRuntimeActive()) runningCwds.push(this.getWorkspacePath());

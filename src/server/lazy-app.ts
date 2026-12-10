@@ -4,6 +4,11 @@ import { appRoutes } from "#src/server/routes.ts";
 import type { RouteContext } from "#src/server/routes/context.ts";
 
 let appPromise: ReturnType<typeof loadApp> | undefined;
+let restartHandler: (() => Promise<void>) | undefined;
+
+export function setServerRestartHandler(handler: () => Promise<void>): void {
+	restartHandler = handler;
+}
 
 export const routes = Object.fromEntries(
 	Object.entries(appRoutes).map(([pathname, handlers]) => [
@@ -60,5 +65,12 @@ async function loadApp() {
 			import("#src/server/compression.ts"),
 		]);
 	registerBunOAuthFlows();
-	return { app: await createApp(), compressResponse };
+	return {
+		app: await createApp({
+			onRestart: async () => {
+				await restartHandler?.();
+			},
+		}),
+		compressResponse,
+	};
 }

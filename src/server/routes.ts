@@ -15,6 +15,7 @@ import { sessionRoutes } from "#src/server/routes/sessions.ts";
 import { streamRoutes } from "#src/server/routes/stream.ts";
 import { themeRoutes } from "#src/server/routes/theme.ts";
 import { treeRoutes } from "#src/server/routes/tree.ts";
+import { updateRoutes } from "#src/server/routes/update.ts";
 import { workspaceReviewRoutes } from "#src/server/routes/workspace-review.ts";
 import { workspaceRoutes } from "#src/server/routes/workspace.ts";
 
@@ -35,5 +36,6 @@ export const appRoutes: RouteMap<RouteContext> = {
 	...authRoutes,
 	...llamaRoutes,
 	...treeRoutes,
+	...updateRoutes,
 	...fileRoutes,
 };

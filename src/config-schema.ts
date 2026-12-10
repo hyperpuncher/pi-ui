@@ -13,6 +13,7 @@ import { defaultWorkspaceReviewPreferences } from "#src/workspace-review-types.t
 export const appConfigSchemaUrl = "https://pi-ui.app/config.schema.json";
 
 export type AppTheme = "system" | "light" | "dark";
+export type UpdateMode = "auto" | "check" | "off";
 
 type AppPreferences = Readonly<{
 	keybindHints: boolean;
@@ -21,7 +22,7 @@ type AppPreferences = Readonly<{
 	theme: AppTheme;
 	toolOutputHidden: boolean;
 	toolbarHidden: boolean;
-	updateCheck: boolean;
+	updates: UpdateMode;
 }>;
 
 export const defaultAppPreferences: AppPreferences = {
@@ -31,11 +32,23 @@ export const defaultAppPreferences: AppPreferences = {
 	theme: "system",
 	toolOutputHidden: true,
 	toolbarHidden: false,
-	updateCheck: true,
+	updates: "auto",
 };
 
 function booleanOrDefault(value: JsonObject[string], fallback: boolean): boolean {
 	return isBoolean(value) ? value : fallback;
+}
+
+function parseUpdateMode(config: JsonObject): UpdateMode {
+	if (
+		config.updates === "auto" ||
+		config.updates === "check" ||
+		config.updates === "off"
+	) {
+		return config.updates;
+	}
+	if (config.updateCheck === false) return "off";
+	return defaultAppPreferences.updates;
 }
 
 export function parseAppPreferences(config: JsonObject): AppPreferences {
@@ -61,10 +74,7 @@ export function parseAppPreferences(config: JsonObject): AppPreferences {
 			config.toolbarHidden,
 			defaultAppPreferences.toolbarHidden,
 		),
-		updateCheck: booleanOrDefault(
-			config.updateCheck,
-			defaultAppPreferences.updateCheck,
-		),
+		updates: parseUpdateMode(config),
 	};
 }
 
@@ -85,6 +95,6 @@ export function defaultAppConfig() {
 		theme: defaultAppPreferences.theme,
 		toolOutputHidden: defaultAppPreferences.toolOutputHidden,
 		toolbarHidden: defaultAppPreferences.toolbarHidden,
-		updateCheck: defaultAppPreferences.updateCheck,
+		updates: defaultAppPreferences.updates,
 	};
 }

@@ -388,10 +388,14 @@
 			"default": false,
 			"description": "Hide the toolbar"
 		},
-		"updateCheck": {
-			"type": "boolean",
-			"default": true,
-			"description": "Check for newer pi-ui releases"
+		"updates": {
+			"enum": [
+				"auto",
+				"check",
+				"off"
+			],
+			"default": "auto",
+			"description": "Update behavior (auto downloads standalone updates and restarts when idle, check only notifies, off disables checks)"
 		}
 	},
 	"title": "pi-ui configuration",

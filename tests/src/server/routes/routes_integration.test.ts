@@ -1335,6 +1335,10 @@ function fakeContext(
 			hasOwnedPath: () => false,
 			importStream: async () => "",
 		},
+		updates: {
+			install: async () => {},
+			restart: async () => {},
+		},
 		openWorkspace: async () => true,
 		serveStatic: async () => new Response("static"),
 	};
