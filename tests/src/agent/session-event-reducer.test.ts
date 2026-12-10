@@ -709,7 +709,7 @@ test("successful compaction appends its timeline entry", () => {
 			id: "message-1",
 			role: "compaction",
 			text: "shorter",
-			options: { meta: "compacted from 12,345 tokens" },
+			options: { meta: "from 12k tokens" },
 		},
 	]);
 	assertEquals(state.activity, [undefined]);

@@ -1001,7 +1001,7 @@ function renderErrorMessage(message: AppMessage): string {
 function renderContextMessage(message: AppMessage): string {
 	const label =
 		message.role === "compaction"
-			? "compaction"
+			? "compacted"
 			: message.role === "summary"
 				? "summarize"
 				: "skill";

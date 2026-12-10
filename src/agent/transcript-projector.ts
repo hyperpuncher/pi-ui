@@ -31,6 +31,7 @@ import {
 	attachmentDisplayName,
 	splitLeadingAttachmentReferences,
 } from "#src/utils/attachment-references.ts";
+import { formatTokens } from "#src/utils/format.ts";
 import { isRecord, isString } from "#src/utils/type-guards.ts";
 
 export type ProjectedTranscript = Pick<TranscriptState, "replaceMessages">;
@@ -109,7 +110,7 @@ export class TranscriptProjector {
 					role: "compaction",
 					text: entry.summary,
 					timestamp,
-					meta: `compacted from ${entry.tokensBefore.toLocaleString()} tokens`,
+					meta: `from ${formatTokens(entry.tokensBefore)} tokens`,
 				},
 			];
 		}
@@ -193,7 +194,7 @@ export class TranscriptProjector {
 						role: "compaction",
 						text: message.summary,
 						timestamp,
-						meta: `compacted from ${message.tokensBefore.toLocaleString()} tokens`,
+						meta: `from ${formatTokens(message.tokensBefore)} tokens`,
 					},
 				];
 		}

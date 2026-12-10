@@ -12,6 +12,7 @@ import type {
 	TranscriptMessageInput,
 	TranscriptMessageOptions,
 } from "#src/state/transcript-state.ts";
+import { formatTokens } from "#src/utils/format.ts";
 import { isString, type JsonValue } from "#src/utils/type-guards.ts";
 
 type EventOf<Type extends AgentSessionEvent["type"]> = Extract<
@@ -390,7 +391,7 @@ export function reduceSessionEvent(
 			state.setActivityText(undefined);
 			if (event.result) {
 				state.appendMessage("compaction", event.result.summary, {
-					meta: `compacted from ${event.result.tokensBefore.toLocaleString()} tokens`,
+					meta: `from ${formatTokens(event.result.tokensBefore)} tokens`,
 				});
 				state.showRecentMessages();
 			}
