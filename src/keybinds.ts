@@ -6,6 +6,7 @@ import {
 	shortcutMatchExpression,
 	type ShortcutSpec,
 } from "#src/utils/keyboard.ts";
+import { operatingSystem } from "#src/utils/platform.ts";
 import { isRecord, isString, type JsonValue } from "#src/utils/type-guards.ts";
 
 const focusKeybindIds = [
@@ -125,6 +126,20 @@ export function setActiveKeybinds(overrides: KeybindOverrides): void {
 
 export function activeKeybind(id: KeybindId): string {
 	return activeDefinitions.get(id)?.shortcut ?? "";
+}
+
+export function activeKeybindSpecs() {
+	const raw = [
+		...activeDefinitions.values().map((definition) => definition.shortcut),
+		...Array.from({ length: 9 }, (_, index) => `ctrl ${index + 1}`),
+	];
+	return {
+		darwin: operatingSystem === "darwin",
+		shortcuts: raw.flatMap((shortcut) => {
+			const spec = parseShortcut(shortcut);
+			return spec ? [spec] : [];
+		}),
+	};
 }
 
 export function keybindAria(...ids: KeybindId[]): string {

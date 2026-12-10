@@ -1,3 +1,4 @@
+import { isString } from "#src/utils/type-guards.ts";
 import { copyText } from "#static/app/code-copy.js";
 
 const maxPageHeight = 12_000;
@@ -23,6 +24,11 @@ function pageFrames() {
 	return document.querySelectorAll("iframe.html-page");
 }
 
+function findFrame(source) {
+	for (const frame of pageFrames()) if (frame.contentWindow === source) return frame;
+	return undefined;
+}
+
 function rememberHeight(src, pixels) {
 	if (!src) return;
 	measuredHeights.delete(src);
@@ -45,6 +51,55 @@ function readTheme() {
 function sendTheme(frames, theme = readTheme()) {
 	for (const frame of frames)
 		frame.contentWindow?.postMessage({ piUiTheme: theme }, "*");
+}
+
+export function canForwardFrameKey(frame, payload, activeElement, userActive) {
+	if (!payload || !isString(payload.key) || !isString(payload.code)) return false;
+	if (activeElement !== frame) return false;
+	if (payload.type === "keydown") {
+		// Escape never triggers transient user activation per HTML spec.
+		return payload.code === "Escape" || Boolean(userActive);
+	}
+	return payload.type === "keyup";
+}
+
+function forwardFrameKey(frame, payload) {
+	if (
+		!canForwardFrameKey(
+			frame,
+			payload,
+			document.activeElement,
+			navigator.userActivation.isActive,
+		)
+	)
+		return;
+	frame.dispatchEvent(
+		new KeyboardEvent(payload.type, {
+			key: payload.key,
+			code: payload.code,
+			ctrlKey: Boolean(payload.ctrlKey),
+			metaKey: Boolean(payload.metaKey),
+			altKey: Boolean(payload.altKey),
+			shiftKey: Boolean(payload.shiftKey),
+			repeat: Boolean(payload.repeat),
+			bubbles: true,
+			cancelable: true,
+		}),
+	);
+}
+
+function handleFrameAutoscroll(frame, scroll, autoscroll) {
+	if (!autoscroll) return;
+	if (scroll.phase === "up") {
+		autoscroll.release();
+		return;
+	}
+	const y = Number(scroll.y);
+	if (!Number.isFinite(y)) return;
+	const viewportY = frame.getBoundingClientRect().top + y;
+	if (scroll.phase === "start" && navigator.userActivation.isActive)
+		autoscroll.start(viewportY);
+	else if (scroll.phase === "move") autoscroll.move(viewportY);
 }
 
 function canActForFrame(frame) {
@@ -85,18 +140,22 @@ export function restorePageHeights(root = document) {
 		applyRememberedHeight(frame);
 }
 
-/** Sizes agent page frames, syncs the app's theme, and handles links and clipboard copy. */
-export function bindHtmlPages({ onAboveViewportResize } = {}) {
+/** Sizes agent page frames, syncs theme, and bridges scroll, keys, links, and copy. */
+export function bindHtmlPages({ onAboveViewportResize, onUnpin, autoscroll } = {}) {
+	const existing = pageFrames();
+	if (existing.length) sendTheme(existing);
 	window.addEventListener("message", (event) => {
-		const frame = [...pageFrames()].find(
-			(item) => item.contentWindow === event.source,
-		);
+		const frame = findFrame(event.source);
 		if (!frame) return;
 		const src = frame.getAttribute("src");
 		if (event.data?.piUiPageReady) {
 			sendTheme([frame]);
 			applyRememberedHeight(frame);
 		}
+		if (event.data?.piUiKey) forwardFrameKey(frame, event.data.piUiKey);
+		if (event.data?.piUiUnpin) onUnpin?.();
+		if (event.data?.piUiAutoscroll)
+			handleFrameAutoscroll(frame, event.data.piUiAutoscroll, autoscroll);
 		if (event.data?.piUiOpenLink) openLink(frame, event.data.piUiOpenLink);
 		if (event.data?.piUiCopyText) void copyFromFrame(frame, event.data.piUiCopyText);
 		const height = Number(event.data?.piUiPageHeight);

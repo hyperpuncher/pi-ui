@@ -1,4 +1,5 @@
 import { activeFontStacks } from "#src/fonts.ts";
+import { activeKeybindSpecs } from "#src/keybinds.ts";
 import { endpoints } from "#src/server/routes/endpoints.ts";
 import icons from "#src/ui/icons.json";
 
@@ -42,7 +43,7 @@ export function htmlPageDocument(html: string, colorScheme: string): string {
 	// A second doctype would be ignored, so the page's own one is dropped.
 	const body = html.replace(/^\s*<!doctype[^>]*>/i, "");
 	const fonts = activeFontStacks();
-	return `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><style>:root { color-scheme: ${colorScheme}; --font-sans: ${fonts.sans}; --font-mono: ${fonts.mono}; ${iconVars} }\n${frameCss}</style><script>${frameScript}</script>${body}`;
+	return `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><style>:root { color-scheme: ${colorScheme}; --font-sans: ${fonts.sans}; --font-mono: ${fonts.mono}; ${iconVars} }\n${frameCss}</style><script>globalThis.__piUiKeybinds=${JSON.stringify(activeKeybindSpecs())};${frameScript}</script>${body}`;
 }
 
 /** Opaque origin. Blocks fetch, network form submissions and popups, but allows HTTPS assets. */

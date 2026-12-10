@@ -2,6 +2,7 @@ import { afterEach, test } from "bun:test";
 
 import {
 	activeKeybind,
+	activeKeybindSpecs,
 	keybindAction,
 	keybindAria,
 	parseKeybindOverrides,
@@ -119,4 +120,21 @@ test("keybind aria reflects the effective chord", () => {
 	setActiveKeybinds({ "new-chat": "ctrl N" });
 	assertEquals(keybindAria("new-chat"), "Control+N Meta+N");
 	assertEquals(keybindAria("focus-prompt"), "Alt+P");
+});
+
+test("activeKeybindSpecs includes effective overrides and session digit shortcuts", () => {
+	setActiveKeybinds({ "new-chat": "ctrl alt N" });
+	const { darwin, shortcuts } = activeKeybindSpecs();
+	const has = (code: string, alt: boolean) =>
+		shortcuts.some(
+			(s) =>
+				s.primary &&
+				s.alt === alt &&
+				!s.shift &&
+				s.key.kind === "code" &&
+				s.key.code === code,
+		);
+	assertEquals(darwin, operatingSystem === "darwin");
+	assertEquals(has("KeyN", true), true);
+	assertEquals(has("Digit9", false), true);
 });

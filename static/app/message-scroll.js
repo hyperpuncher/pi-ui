@@ -13,6 +13,7 @@ const minFirstFollowFrameMs = 1000 / 60;
 // Count at most one 30 fps frame per step so a main-thread stall slows follow
 // down instead of turning it into a jump.
 const maxFollowFrameMs = 1000 / 30;
+const autoscrollDeadzonePx = 12;
 
 const state = {
 	middleScrolling: false,
@@ -31,6 +32,7 @@ let scrollHoverLocked = false;
 let heldRow;
 let previousUserPending = false;
 let followFrame;
+let autoscroll;
 let sessionSettling = false;
 let sessionSettleFrame;
 let scrollSyncFrame;
@@ -51,6 +53,12 @@ function setScrollHoverLock(messages, locked) {
 
 function bottomOffset(messages) {
 	return Math.max(0, messages.scrollHeight - messages.clientHeight);
+}
+
+function frameElapsedMs(time, lastTime) {
+	return lastTime === undefined
+		? minFirstFollowFrameMs
+		: Math.min(maxFollowFrameMs, Math.max(0, time - lastTime));
 }
 
 function cancelFollow() {
@@ -130,10 +138,7 @@ function followBottom(messages) {
 		// Read latest target before writing scrollTop so mid-animation DOM growth
 		// starts smoothly on this frame instead of waiting a frame for ResizeObserver.
 		const currentTarget = bottomOffset(messages);
-		const elapsed =
-			lastTime === undefined
-				? minFirstFollowFrameMs
-				: Math.min(maxFollowFrameMs, Math.max(0, time - lastTime));
+		const elapsed = frameElapsedMs(time, lastTime);
 		lastTime = time;
 		const next = reducedMotion.matches
 			? { position: currentTarget, velocity: 0, done: true }
@@ -437,6 +442,7 @@ export function enterSession(key, restored) {
 	sessionPositions.delete(key);
 	const messages = messagesEl();
 	if (!messages) return;
+	stopFrameAutoscroll();
 	cancelFollow();
 	cancelSessionSettle();
 	heldRow = undefined;
@@ -629,6 +635,118 @@ export function scrollPreviousUser() {
 			?.dispatchEvent(new CustomEvent("pi-ui-older"));
 	}
 }
+
+function stepFrameAutoscroll(time) {
+	const active = autoscroll;
+	if (!active) return;
+	active.frame = undefined;
+	const target = messagesEl();
+	if (!target) {
+		stopFrameAutoscroll();
+		return;
+	}
+	const dy = active.currentY - active.originY;
+	const excess = Math.abs(dy) - autoscrollDeadzonePx;
+	if (excess <= 0) {
+		active.lastTime = undefined;
+		active.remainder = 0;
+		return;
+	}
+	const elapsed = frameElapsedMs(time, active.lastTime);
+	active.lastTime = time;
+	const speed = Math.sign(dy) * (excess * 5 + excess * excess * 0.035);
+	const wanted = (speed * elapsed) / 1000 + active.remainder;
+	const before = target.scrollTop;
+	const max = bottomOffset(target);
+	const next = Math.max(0, Math.min(before + wanted, max));
+	target.scrollTop = next;
+	active.remainder = wanted - (next - before);
+	if ((dy > 0 && next < max) || (dy < 0 && next > 0))
+		active.frame = requestAnimationFrame(stepFrameAutoscroll);
+	else active.lastTime = undefined;
+}
+
+function startFrameAutoscroll(originY) {
+	const messages = messagesEl();
+	if (!messages || messages.scrollHeight <= messages.clientHeight) return;
+	stopFrameAutoscroll();
+	markUnpinned();
+	state.middleScrolling = true;
+	const controller = new AbortController();
+	const { signal } = controller;
+	const overlay = document.createElement("div");
+	overlay.className = "autoscroll-overlay";
+	document.body.append(overlay);
+	overlay.addEventListener("pointermove", (e) => moveFrameAutoscroll(e.clientY), {
+		signal,
+	});
+	overlay.addEventListener(
+		"pointerup",
+		(e) => {
+			if (e.button === 1) releaseFrameAutoscroll();
+		},
+		{ signal },
+	);
+	for (const type of ["pointerdown", "contextmenu"]) {
+		overlay.addEventListener(
+			type,
+			(e) => {
+				e.preventDefault();
+				stopFrameAutoscroll();
+			},
+			{ signal },
+		);
+	}
+	overlay.addEventListener("wheel", stopFrameAutoscroll, { passive: true, signal });
+	window.addEventListener("keydown", stopFrameAutoscroll, { capture: true, signal });
+	window.addEventListener("blur", stopFrameAutoscroll, { signal });
+	autoscroll = {
+		controller,
+		cursor: "ns-resize",
+		overlay,
+		originY,
+		currentY: originY,
+		dragged: false,
+		frame: undefined,
+		lastTime: undefined,
+		remainder: 0,
+	};
+}
+
+function moveFrameAutoscroll(y) {
+	if (!autoscroll) return;
+	autoscroll.currentY = y;
+	const dy = y - autoscroll.originY;
+	const pastDeadzone = Math.abs(dy) > autoscrollDeadzonePx;
+	if (pastDeadzone) autoscroll.dragged = true;
+	const cursor = pastDeadzone ? (dy < 0 ? "n-resize" : "s-resize") : "ns-resize";
+	if (cursor !== autoscroll.cursor) {
+		autoscroll.cursor = cursor;
+		autoscroll.overlay.style.cursor = cursor;
+	}
+	if (autoscroll.frame === undefined && pastDeadzone)
+		autoscroll.frame = requestAnimationFrame(stepFrameAutoscroll);
+}
+
+function releaseFrameAutoscroll() {
+	if (autoscroll?.dragged) stopFrameAutoscroll();
+}
+
+function stopFrameAutoscroll() {
+	if (!autoscroll) return;
+	const active = autoscroll;
+	autoscroll = undefined;
+	if (active.frame !== undefined) cancelAnimationFrame(active.frame);
+	active.controller.abort();
+	active.overlay.remove();
+	state.middleScrolling = false;
+}
+
+export const frameAutoscroll = {
+	start: startFrameAutoscroll,
+	move: moveFrameAutoscroll,
+	release: releaseFrameAutoscroll,
+};
 
 export function scrollNextUser() {
 	const messages = messagesEl();

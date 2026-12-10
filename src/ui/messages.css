@@ -565,6 +565,12 @@
 			transition: none;
 		}
 	}
+	.autoscroll-overlay {
+		position: fixed;
+		inset: 0;
+		z-index: 90;
+		cursor: ns-resize;
+	}
 	.tool-image-attachments {
 		justify-content: flex-start;
 		margin-block: 0.5rem;

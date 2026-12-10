@@ -16,8 +16,10 @@ import {
 	bindMessageResize,
 	bindMessageScroll,
 	enterSession,
+	frameAutoscroll,
 	holdPosition,
 	leaveSession,
+	markUnpinned,
 	restorePosition,
 	scrollBottom,
 	scrollPreviousUser,
@@ -121,7 +123,11 @@ window.addEventListener("DOMContentLoaded", async () => {
 	bindCodeCopy();
 	bindCodeHighlights();
 	bindStreamFade();
-	bindHtmlPages({ onAboveViewportResize: snapIfPinned });
+	bindHtmlPages({
+		onAboveViewportResize: snapIfPinned,
+		onUnpin: markUnpinned,
+		autoscroll: frameAutoscroll,
+	});
 	bindImageLightbox();
 	bindTooltips();
 	bindVimScroll();
