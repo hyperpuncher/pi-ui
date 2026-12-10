@@ -128,9 +128,10 @@ export function createWorkspaceFiles(options: WorkspaceFilesOptions) {
 		gitStatus: options.initialGitStatus,
 		id: "workspace-files-tree",
 		initialExpansion: "closed",
+		labels: { searchAriaLabel: "Search workspace files" },
 		paths: [],
 		search: true,
-		searchBlurBehavior: "retain",
+		searchBlurBehavior: "keep",
 		stickyFolders: false,
 		unsafeCSS: workspaceTreeUnsafeCss,
 		onSelectionChange(paths) {

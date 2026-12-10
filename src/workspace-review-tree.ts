@@ -37,8 +37,9 @@ export const workspaceReviewTreeOptions = {
 	id: "review-file-tree",
 	initialExpansion: "open" as const,
 	initialVisibleRowCount: 20,
+	labels: { searchAriaLabel: "Search changed files" },
 	search: true,
-	searchBlurBehavior: "retain" as const,
+	searchBlurBehavior: "keep" as const,
 	stickyFolders: false,
 	unsafeCSS: workspaceTreeUnsafeCss,
 };
