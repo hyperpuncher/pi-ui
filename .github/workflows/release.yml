@@ -24,6 +24,9 @@ jobs:
                       os: macos-26
                     - name: windows-x64
                       os: windows-2025
+                    - name: windows-arm64
+                      os: windows-2025
+                      target: bun-windows-arm64
 
         steps:
             - uses: actions/checkout@v7
@@ -31,6 +34,8 @@ jobs:
             - name: install dependencies
               run: bun ci
             - name: build executable
+              env:
+                  PI_UI_BUILD_TARGET: ${{ matrix.target }}
               run: bun run build
             - name: package artifact
               shell: bash
@@ -73,6 +78,9 @@ jobs:
                   path: dist
                   merge-multiple: true
                   skip-decompress: true
+            - uses: oven-sh/setup-bun@v2
+            - name: generate release manifest
+              run: bun scripts/generate-release-manifest.ts dist "$GITHUB_REF_NAME"
             - uses: hyperpuncher/release-notes@v1
               id: notes
             - run: gh release create "$GITHUB_REF_NAME" dist/* --verify-tag --title "$GITHUB_REF_NAME" --notes-file "${{ steps.notes.outputs.path }}"
