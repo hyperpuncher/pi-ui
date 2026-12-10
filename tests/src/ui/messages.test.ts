@@ -285,7 +285,9 @@ test("codemode shows nested calls inline in default mode and full script/output 
 
 	const running = renderMessage({ ...message, state: "running" });
 	assertStringIncludes(running, 'aria-label="Running"');
+	assertStringIncludes(running, 'aria-expanded="false"');
 	assertStringIncludes(running, "data-elapsed-start=");
+	assertStringExcludes(running, "parent output");
 	assertStringExcludes(running, "unfinished");
 });
 

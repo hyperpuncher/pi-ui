@@ -44,7 +44,7 @@ function verifyDirectHighlighter(): void {
 			},
 		]);
 		const renderer = new MessageRenderService(store, () => {});
-		if (state === "success") renderer.toggleMessageExpand(store.messages[0]!.id);
+		renderer.toggleMessageExpand(store.messages[0]!.id);
 		const html = renderer.renderMessageElement(store.messages[0]!.id);
 		assert(html?.includes("output &lt;ready&gt;"));
 		assert(html?.includes("color:light-dark("));

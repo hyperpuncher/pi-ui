@@ -14,8 +14,7 @@ export function isSignalTool(message: TranscriptMessage): boolean {
 		message.format === "diff" ||
 		message.format === "code" ||
 		message.state === "error" ||
-		Boolean(message.attachments?.some((attachment) => attachment.image)) ||
-		(message.state === "running" && Boolean(message.text.trim()))
+		Boolean(message.attachments?.some((attachment) => attachment.image))
 	);
 }
 
