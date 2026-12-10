@@ -2,12 +2,14 @@ import { test } from "bun:test";
 
 import {
 	enableServerAutostart,
+	isSupervisedService,
 	launchAgent,
 	serverAutostartConfig,
 	systemdService,
 	windowsRunCommand,
 } from "#src/server-autostart.ts";
 import {
+	assert,
 	assertEquals,
 	assertFalse,
 	assertRejects,
@@ -109,5 +111,41 @@ test("autostart rejects a transient bunx package", async () => {
 			}),
 		Error,
 		"bun i -g @hyperpuncher/pi-ui",
+	);
+});
+
+test("isSupervisedService detects systemd and launchd managers", () => {
+	assert(
+		isSupervisedService(
+			"linux",
+			{ INVOCATION_ID: "abc123", SYSTEMD_EXEC_PID: "4242" },
+			"",
+			4242,
+		),
+	);
+	assertFalse(
+		isSupervisedService(
+			"linux",
+			{ INVOCATION_ID: "abc123", SYSTEMD_EXEC_PID: "1126" },
+			"0::/user.slice/tmux-spawn.scope",
+			4242,
+		),
+	);
+	assert(isSupervisedService("linux", {}, "0::/user.slice/pi-ui.service", 4242));
+	assertFalse(isSupervisedService("linux", {}, "0::/user.slice/session.scope", 4242));
+
+	assert(isSupervisedService("darwin", { XPC_SERVICE_NAME: "dev.pi.ui" }));
+	assert(isSupervisedService("darwin", { XPC_SERVICE_NAME: "homebrew.mxcl.pi-ui" }));
+	assertFalse(
+		isSupervisedService("darwin", { XPC_SERVICE_NAME: "com.apple.Terminal" }),
+	);
+
+	assertFalse(
+		isSupervisedService(
+			"win32",
+			{ INVOCATION_ID: "abc123", SYSTEMD_EXEC_PID: "4242" },
+			"",
+			4242,
+		),
 	);
 });

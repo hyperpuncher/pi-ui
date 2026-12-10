@@ -1,7 +1,9 @@
+import { readFileSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname } from "node:path";
 
+import { isHomebrewPath } from "#src/update-check.ts";
 import { outputCommand } from "#src/utils/command.ts";
 import { isNotFound } from "#src/utils/fs-errors.ts";
 import { operatingSystem } from "#src/utils/platform.ts";
@@ -9,6 +11,9 @@ import { operatingSystem } from "#src/utils/platform.ts";
 const serviceName = "pi-ui";
 const launchAgentLabel = "dev.pi.ui";
 const windowsRunKey = "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run";
+
+/** Non-zero exit code that asks systemd/launchd to restart the service immediately. */
+export const RESTART_EXIT_CODE = 75;
 
 export type ServerAutostartPlatform = "linux" | "darwin" | "windows";
 
@@ -20,6 +25,12 @@ export type ServerAutostartConfig = {
 	uid?: number;
 	transient?: boolean;
 };
+
+type ServerServiceStatus = Readonly<{
+	installed: boolean;
+	running: boolean;
+	manager: "systemd" | "launchd" | "homebrew" | "windows-run";
+}>;
 
 type ServerRuntime = Readonly<{
 	executable: string;
@@ -88,6 +99,94 @@ export async function disableServerAutostart(
 	}
 }
 
+/** Restart an installed background service, returning false when none is installed. */
+export async function restartServerService(
+	config = serverAutostartConfig(),
+): Promise<boolean> {
+	switch (config.platform) {
+		case "linux": {
+			if (!(await Bun.file(systemdServicePath(config)).exists())) return false;
+			await command("systemctl", ["--user", "restart", `${serviceName}.service`]);
+			return true;
+		}
+		case "darwin":
+			return await restartDarwinService(config);
+		case "windows": {
+			const status = await windowsServiceStatus(config);
+			if (!status.installed && !status.running) return false;
+			await stopWindowsServer(config);
+			spawnDetachedWindowsServer(config);
+			return true;
+		}
+	}
+}
+
+export async function serverServiceStatus(
+	config = serverAutostartConfig(),
+): Promise<ServerServiceStatus> {
+	switch (config.platform) {
+		case "linux": {
+			const [installed, active] = await Promise.all([
+				Bun.file(systemdServicePath(config)).exists(),
+				outputCommand("systemctl", {
+					args: ["--user", "is-active", "--quiet", `${serviceName}.service`],
+				}),
+			]);
+			return { installed, running: active.success, manager: "systemd" };
+		}
+		case "darwin": {
+			if (isHomebrewPath(config.executable)) {
+				const list = await outputCommand("brew", { args: ["services", "list"] });
+				const stdout = new TextDecoder().decode(list.stdout);
+				const line = stdout
+					.split("\n")
+					.find((entry) => entry.trim().startsWith(`${serviceName} `));
+				const running = Boolean(line && /\bstarted\b/i.test(line));
+				return { installed: running, running, manager: "homebrew" };
+			}
+			const [installed, check] = await Promise.all([
+				Bun.file(launchAgentPath(config)).exists(),
+				outputCommand("launchctl", {
+					args: ["print", `${launchDomain(config)}/${launchAgentLabel}`],
+				}),
+			]);
+			const stdout = new TextDecoder().decode(check.stdout);
+			const running = check.success && /state = running/i.test(stdout);
+			return { installed, running, manager: "launchd" };
+		}
+		case "windows":
+			return await windowsServiceStatus(config);
+	}
+}
+
+/** True when systemd or launchd supervises the current server and will restart it on exit. */
+export function isSupervisedService(
+	platform: string = process.platform,
+	env: Readonly<Record<string, string | undefined>> = process.env,
+	cgroup?: string,
+	pid: number = process.pid,
+): boolean {
+	if (platform === "darwin") {
+		const job = env.XPC_SERVICE_NAME;
+		return (
+			job === launchAgentLabel ||
+			job === "homebrew.mxcl.pi-ui" ||
+			job === "sh.brew.pi-ui"
+		);
+	}
+	if (platform === "linux") {
+		if (env.SYSTEMD_EXEC_PID) {
+			return env.SYSTEMD_EXEC_PID === String(pid);
+		}
+		const text = cgroup ?? readLinuxCgroup();
+		return (
+			text.includes(`/${serviceName}.service`) ||
+			text.includes(`/homebrew.${serviceName}.service`)
+		);
+	}
+	return false;
+}
+
 export function systemdService(config: ServerAutostartConfig): string {
 	return `[Unit]
 Description=pi-ui server
@@ -97,7 +196,7 @@ PartOf=graphical-session.target
 [Service]
 ExecStart=${serverCommand(config).map(systemdArgument).join(" ")}
 Restart=on-failure
-RestartSec=2
+RestartSec=1
 
 [Install]
 WantedBy=graphical-session.target
@@ -173,6 +272,24 @@ async function disableLaunchAgent(config: ServerAutostartConfig): Promise<void> 
 	await removeIfPresent(path);
 }
 
+async function restartDarwinService(config: ServerAutostartConfig): Promise<boolean> {
+	if (isHomebrewPath(config.executable)) {
+		await command("brew", ["services", "restart", serviceName]);
+		return true;
+	}
+	const path = launchAgentPath(config);
+	if (!(await Bun.file(path).exists())) return false;
+	const domain = launchDomain(config);
+	const kick = await outputCommand("launchctl", {
+		args: ["kickstart", "-k", `${domain}/${launchAgentLabel}`],
+	});
+	if (!kick.success) {
+		await command("launchctl", ["bootout", domain, path], true);
+		await command("launchctl", ["bootstrap", domain, path]);
+	}
+	return true;
+}
+
 async function enableWindowsAutostart(config: ServerAutostartConfig): Promise<void> {
 	await stopWindowsServer(config);
 	await command("reg.exe", [
@@ -186,6 +303,10 @@ async function enableWindowsAutostart(config: ServerAutostartConfig): Promise<vo
 		windowsRunCommand(config),
 		"/F",
 	]);
+	spawnDetachedWindowsServer(config);
+}
+
+function spawnDetachedWindowsServer(config: ServerAutostartConfig): void {
 	const child = Bun.spawn(serverCommand(config), {
 		stdin: "ignore",
 		stdout: "ignore",
@@ -196,24 +317,59 @@ async function enableWindowsAutostart(config: ServerAutostartConfig): Promise<vo
 	child.unref();
 }
 
+async function windowsServiceStatus(
+	config: ServerAutostartConfig,
+): Promise<ServerServiceStatus> {
+	const [reg, proc] = await Promise.all([
+		outputCommand("reg.exe", {
+			args: ["QUERY", windowsRunKey, "/V", serviceName],
+		}),
+		outputCommand("powershell.exe", {
+			args: [
+				"-NoProfile",
+				"-NonInteractive",
+				"-Command",
+				`@(${windowsProcessFilter(config)}).Count`,
+			],
+		}),
+	]);
+	const count = Number.parseInt(new TextDecoder().decode(proc.stdout).trim(), 10);
+	return {
+		installed: reg.success,
+		running: proc.success && Number.isFinite(count) && count > 0,
+		manager: "windows-run",
+	};
+}
+
+function readLinuxCgroup(): string {
+	try {
+		return readFileSync("/proc/self/cgroup", "utf8");
+	} catch {
+		return "";
+	}
+}
+
 async function disableWindowsAutostart(config: ServerAutostartConfig): Promise<void> {
 	await command("reg.exe", ["DELETE", windowsRunKey, "/V", serviceName, "/F"], true);
 	await stopWindowsServer(config);
 }
 
 async function stopWindowsServer(config: ServerAutostartConfig): Promise<void> {
+	await command("powershell.exe", [
+		"-NoProfile",
+		"-NonInteractive",
+		"-Command",
+		`${windowsProcessFilter(config)} | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }`,
+	]);
+}
+
+function windowsProcessFilter(config: ServerAutostartConfig): string {
 	const executable = powershellString(config.executable);
 	const scriptPath = config.args?.[0];
 	const commandMatch = scriptPath
 		? ` -and $_.CommandLine -and $_.CommandLine.Contains('${powershellString(scriptPath)}')`
 		: "";
-	const script = `Get-CimInstance Win32_Process | Where-Object { $_.ProcessId -ne ${process.pid} -and $_.ExecutablePath -eq '${executable}'${commandMatch} } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }`;
-	await command("powershell.exe", [
-		"-NoProfile",
-		"-NonInteractive",
-		"-Command",
-		script,
-	]);
+	return `Get-CimInstance Win32_Process | Where-Object { $_.ProcessId -ne ${process.pid} -and $_.ExecutablePath -eq '${executable}'${commandMatch} }`;
 }
 
 function currentServerRuntime(): ServerRuntime {

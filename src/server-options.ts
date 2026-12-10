@@ -55,7 +55,8 @@ export function parseServerOptions(
 }
 
 export const serverUsage = `usage: pi-ui [options]
-       pi-ui service install|uninstall
+       pi-ui update [--check]
+       pi-ui service install|uninstall|restart|status
 
 options:
       --host <hostname>  listen hostname (default: ${defaultServerHostname}; env: PI_UI_HOST)

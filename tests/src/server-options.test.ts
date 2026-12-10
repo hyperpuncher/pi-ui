@@ -40,7 +40,8 @@ test("server options support help", () => {
 		help: true,
 	});
 	assertStringIncludes(serverUsage, "usage: pi-ui [options]");
-	assertStringIncludes(serverUsage, "pi-ui service install|uninstall");
+	assertStringIncludes(serverUsage, "pi-ui update [--check]");
+	assertStringIncludes(serverUsage, "pi-ui service install|uninstall|restart|status");
 	assertStringIncludes(serverUsage, "PI_UI_HOST");
 	assertStringIncludes(serverUsage, "PI_UI_PORT");
 });

@@ -1,6 +1,8 @@
 import { readdir, readFile } from "node:fs/promises";
 import { relative, resolve, sep } from "node:path";
 
+import { version as appVersion } from "#src/version.ts";
+
 export interface StaticAssetServer {
 	readonly version: string;
 	serve(request: Request): Promise<Response>;
@@ -49,6 +51,7 @@ async function staticContentVersion(root: string): Promise<string> {
 	const paths = await staticVersionPaths(root);
 	const contents = await Promise.all(paths.map((path) => readFile(path)));
 	const hasher = new Bun.CryptoHasher("sha256");
+	hasher.update(`${appVersion}\0`);
 	for (const [index, path] of paths.entries()) {
 		hasher.update(`${relative(root, path)}\0`);
 		hasher.update(contents[index]!);
