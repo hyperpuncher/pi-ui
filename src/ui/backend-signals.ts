@@ -50,7 +50,7 @@ export function promptPlaceholder(
 		return `ask ${modelPlaceholderSubject(state.currentModel)} anything…`;
 	}
 	if (state.activityText) return "steer or queue a follow-up…";
-	return "@ for files, / for commands…";
+	return "@ files, / commands…";
 }
 
 export function projectBackendSignals(state: AppStateSnapshot): BackendSignals {

@@ -117,7 +117,7 @@ test("empty chat refreshes login on auth and updates placeholder on first messag
 	);
 	assertIncludes(started, "data: selector #messages");
 	assertNotIncludes(started, "messages-empty-login");
-	assertIncludes(started, '"_promptPlaceholder":"@ for files, / for commands…"');
+	assertIncludes(started, '"_promptPlaceholder":"@ files, / commands…"');
 });
 
 test("promptPlaceholder normalizes model ids and follows chat state", () => {
@@ -138,7 +138,7 @@ test("promptPlaceholder normalizes model ids and follows chat state", () => {
 		],
 		[{ currentModel: "custom/12345" }, "ask pi anything…"],
 		[{ messages: msg, activityText: "Working" }, "steer or queue a follow-up…"],
-		[{ messages: msg }, "@ for files, / for commands…"],
+		[{ messages: msg }, "@ files, / commands…"],
 	] as const;
 	for (const [overrides, expected] of cases) {
 		assertEqual(
