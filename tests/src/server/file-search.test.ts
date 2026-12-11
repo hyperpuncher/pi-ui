@@ -144,6 +144,22 @@ test("file search ranks exact filenames, word boundaries, entry points, git chan
 		// Typo fallback catches transpositions and single-char typos.
 		assertEquals((await searchFiles(workspace, "picekr"))[0]?.label, "pickers.tsx");
 		assertEquals((await searchFiles(workspace, "pockers"))[0]?.label, "pickers.tsx");
+
+		// Slash queries require the trailing segment to match the filename.
+		assertEquals(
+			(await searchFiles(workspace, "router/index"))[0]?.label,
+			"index.ts",
+		);
+		assertEquals(await searchFiles(workspace, "router/zzz"), []);
+
+		// Empty root browse surfaces recent/dirty files first, then visible dirs ahead of dotfiles.
+		await mkdir(`${workspace}/.config-dir`);
+		const rootBrowse = await searchFiles(workspace, "");
+		assertEquals(rootBrowse[0]?.value, "@alpha-report.ts");
+		assertEquals(rootBrowse[1]?.value, "@beta-report.ts");
+		const srcIdx = rootBrowse.findIndex((item) => item.label === "src/");
+		const dotIdx = rootBrowse.findIndex((item) => item.label === ".config-dir/");
+		assertEquals(srcIdx >= 0 && dotIdx > srcIdx, true);
 	} finally {
 		await rm(workspace, { recursive: true });
 	}

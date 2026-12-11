@@ -194,26 +194,62 @@ export async function searchFiles(
 	const skipStatus = options.modifiedFiles !== undefined;
 
 	if (scope.browseOnly) {
-		const ancestorLayers = await collectAncestorIgnoreLayers(scope.baseDir, signal);
+		const [ancestorLayers, loadedGit] = await Promise.all([
+			collectAncestorIgnoreLayers(scope.baseDir, signal),
+			scope.isWorkspaceRoot && !skipGit
+				? raceWithAbort(
+						Promise.race([
+							loadGitSignals(workspacePath, skipStatus),
+							Bun.sleep(25).then(() => EMPTY_GIT_SIGNALS),
+						]),
+						signal,
+					)
+				: Promise.resolve(EMPTY_GIT_SIGNALS),
+		]);
 		signal.throwIfAborted();
 		const entries = await listDirectoryEntries(scope.baseDir, ancestorLayers, signal);
-		entries.sort((a, b) =>
-			a.isDirectory !== b.isDirectory
+		entries.sort((a, b) => {
+			if (scope.isWorkspaceRoot) {
+				const aHidden = a.name.startsWith(".");
+				const bHidden = b.name.startsWith(".");
+				if (aHidden !== bHidden) return aHidden ? 1 : -1;
+			}
+			return a.isDirectory !== b.isDirectory
 				? a.isDirectory
 					? -1
 					: 1
-				: compareNames(a.name, b.name),
-		);
-		const result = entries
-			.slice(0, BROWSE_LIMIT)
-			.map((entry) =>
+				: compareNames(a.name, b.name);
+		});
+		const result: AutocompleteItem[] = [];
+		const seen = new Set<string>();
+		if (scope.isWorkspaceRoot) {
+			const modified =
+				!skipGit && options.modifiedFiles !== undefined
+					? options.modifiedFiles
+					: loadedGit.modifiedFiles;
+			const hot = await collectHotWorkspaceFiles(
+				workspacePath,
+				modified,
+				loadedGit.gitRecency,
+				frecencyHistory.get(workspacePath),
+			);
+			signal.throwIfAborted();
+			for (const relPath of hot) {
+				seen.add(relPath);
+				const slash = relPath.lastIndexOf("/");
+				const name = slash === -1 ? relPath : relPath.slice(slash + 1);
+				result.push(toAutocompleteItem(relPath, name, false, scope));
+			}
+		}
+		for (const entry of entries) {
+			if (result.length >= BROWSE_LIMIT) break;
+			if (seen.has(entry.name)) continue;
+			result.push(
 				toAutocompleteItem(entry.name, entry.name, entry.isDirectory, scope),
 			);
+		}
 		if (scope.isWorkspaceRoot) {
-			queueMicrotask(() => {
-				prewarmWalk(scope.baseDir, WORKSPACE_MAX_DEPTH);
-				if (!skipGit) prewarmGitSignals(workspacePath, skipStatus);
-			});
+			queueMicrotask(() => prewarmWalk(scope.baseDir, WORKSPACE_MAX_DEPTH));
 		}
 		return result;
 	}
@@ -395,17 +431,27 @@ function scoreIndexEntry(
 	if (!hasSubsequence(lowerFilter, lowerPath)) return 0;
 	const rawPath = index.paths[i]!;
 
-	if (!hasSlash) {
-		const offset = index.nameOffsets[i]!;
-		const lowerName = offset === 0 ? lowerPath : lowerPath.slice(offset);
-		const rawName = offset === 0 ? rawPath : rawPath.slice(offset);
-		const nameSubseq =
-			(index.nameMasks[i]! & filterMask) === filterMask &&
-			hasSubsequence(lowerFilter, lowerName);
+	const offset = index.nameOffsets[i]!;
 
-		const nameScore = nameSubseq
-			? scoreMatch(filter, lowerFilter, rawName, lowerName, hasUppercase)
-			: 0;
+	if (!hasSlash) {
+		if ((index.nameMasks[i]! & filterMask) === filterMask) {
+			const lowerName = offset === 0 ? lowerPath : lowerPath.slice(offset);
+			if (hasSubsequence(lowerFilter, lowerName)) {
+				const rawName = offset === 0 ? rawPath : rawPath.slice(offset);
+				const nameScore = scoreMatch(
+					filter,
+					lowerFilter,
+					rawName,
+					lowerName,
+					hasUppercase,
+				);
+				if (nameScore > 0) {
+					const bonus = lowerName === lowerFilter ? 40 : 20;
+					return nameScore + Math.round((nameScore * bonus) / 100);
+				}
+			}
+		}
+
 		const pathScore = scoreMatch(
 			filter,
 			lowerFilter,
@@ -413,28 +459,30 @@ function scoreIndexEntry(
 			lowerPath,
 			hasUppercase,
 		);
-
-		const base = Math.max(nameScore, pathScore);
-		if (base <= 0) return 0;
-		if (lowerName === lowerFilter) return base + Math.round((base * 40) / 100);
-		if (nameScore > 0) return base + Math.round((nameScore * 20) / 100);
+		if (pathScore <= 0) return 0;
 		if ((index.flags[i]! & FLAG_SPECIAL_ENTRY) !== 0) {
-			return base + Math.round((base * 5) / 100);
+			return pathScore + Math.round((pathScore * 5) / 100);
 		}
-		return base;
+		return pathScore;
 	}
+
+	const tail = lowerFilter.slice(lowerFilter.lastIndexOf("/") + 1);
+	const lowerName = offset === 0 ? lowerPath : lowerPath.slice(offset);
+	const tailInName = tail.length > 0 && hasSubsequence(tail, lowerName);
+	if (tail.length >= 2 && !tailInName) return 0;
 
 	const base = scoreMatch(filter, lowerFilter, rawPath, lowerPath, hasUppercase);
 	if (base <= 0) return 0;
 
+	let score = tailInName ? base + Math.round((base * 20) / 100) : base;
 	if (lowerFilter.length >= 6) {
 		const suffixLen = commonSuffixLength(lowerPath, lowerFilter);
 		if (suffixLen >= 6) {
 			const coverage = suffixLen / lowerFilter.length;
-			if (coverage >= 0.3) return base + Math.round(base * coverage);
+			if (coverage >= 0.3) score += Math.round(base * coverage);
 		}
 	}
-	return base;
+	return score;
 }
 
 function scoreMatch(
@@ -509,6 +557,7 @@ function scoreSubsequence(
 ): number {
 	const n = lowerNeedle.length;
 	let score = 0;
+	let firstPos = -1;
 	let lastPos = -1;
 	let consecutive = 0;
 
@@ -546,14 +595,32 @@ function scoreSubsequence(
 			}
 		}
 		if (hasUppercase && rawNeedle[i] === rawHaystack[pos]) score += 6;
+		if (firstPos === -1) firstPos = pos;
 		lastPos = pos;
 	}
 
+	const span = lastPos - firstPos + 1;
+	score -= Math.min(30, (span - n) * 2);
 	score -= Math.min(24, Math.floor((lowerHaystack.length - n) / 2));
 	return Math.max(1, score);
 }
 
 function scoreOneTypo(lowerNeedle: string, lowerTarget: string): number {
+	const scaled = (needle: string, idx: number, factor: number) =>
+		Math.max(
+			1,
+			Math.round(
+				scoreContiguousSpan(
+					needle,
+					needle,
+					lowerTarget,
+					lowerTarget,
+					idx,
+					false,
+				) * factor,
+			),
+		);
+
 	// 1. Adjacent transposition (e.g. "picekr" -> "picker").
 	for (let i = 0; i < lowerNeedle.length - 1; i += 1) {
 		if (lowerNeedle[i] === lowerNeedle[i + 1]) continue;
@@ -563,42 +630,14 @@ function scoreOneTypo(lowerNeedle: string, lowerTarget: string): number {
 			lowerNeedle[i]! +
 			lowerNeedle.slice(i + 2);
 		const idx = lowerTarget.indexOf(swapped);
-		if (idx !== -1) {
-			return Math.max(
-				1,
-				Math.round(
-					scoreContiguousSpan(
-						swapped,
-						swapped,
-						lowerTarget,
-						lowerTarget,
-						idx,
-						false,
-					) * 0.65,
-				),
-			);
-		}
+		if (idx !== -1) return scaled(swapped, idx, 0.65);
 	}
 
 	// 2. Single extra char in query.
 	for (let i = 0; i < lowerNeedle.length; i += 1) {
 		const reduced = lowerNeedle.slice(0, i) + lowerNeedle.slice(i + 1);
 		const idx = lowerTarget.indexOf(reduced);
-		if (idx !== -1) {
-			return Math.max(
-				1,
-				Math.round(
-					scoreContiguousSpan(
-						reduced,
-						reduced,
-						lowerTarget,
-						lowerTarget,
-						idx,
-						false,
-					) * 0.55,
-				),
-			);
-		}
+		if (idx !== -1) return scaled(reduced, idx, 0.55);
 	}
 
 	// 3. Single substituted char in an equal-length window.
@@ -615,21 +654,7 @@ function scoreOneTypo(lowerNeedle: string, lowerTarget: string): number {
 				if (start === 0 || isBoundaryChar(lowerTarget[start - 1]!)) break;
 			}
 		}
-		if (bestIdx !== -1) {
-			return Math.max(
-				1,
-				Math.round(
-					scoreContiguousSpan(
-						lowerNeedle,
-						lowerNeedle,
-						lowerTarget,
-						lowerTarget,
-						bestIdx,
-						false,
-					) * 0.6,
-				),
-			);
-		}
+		if (bestIdx !== -1) return scaled(lowerNeedle, bestIdx, 0.6);
 	}
 	return 0;
 }
@@ -1737,6 +1762,44 @@ function commonSuffixLength(a: string, b: string): number {
 		j -= 1;
 	}
 	return len;
+}
+
+async function collectHotWorkspaceFiles(
+	workspacePath: string,
+	modifiedFiles: ReadonlySet<string>,
+	gitRecency: ReadonlyMap<string, number>,
+	workspaceFrecency: ReadonlyMap<string, number[]> | undefined,
+): Promise<string[]> {
+	const scores = new Map<string, number>();
+	const now = Date.now();
+	if (workspaceFrecency) {
+		for (const [path, timestamps] of workspaceFrecency) {
+			const score = computeFrecencyScore(timestamps, now);
+			if (score > 0) scores.set(path, (scores.get(path) ?? 0) + score * 4);
+		}
+	}
+	for (const path of modifiedFiles) {
+		scores.set(path, (scores.get(path) ?? 0) + 60);
+	}
+	for (const [path, count] of gitRecency) {
+		scores.set(path, (scores.get(path) ?? 0) + Math.min(10, count) * 5);
+	}
+	if (scores.size === 0) return [];
+	const candidates = [...scores.entries()]
+		.sort((a, b) => b[1] - a[1] || compareNames(a[0], b[0]))
+		.slice(0, 12);
+	const checks = await Promise.all(
+		candidates.map(async ([relPath]) => {
+			try {
+				return (await stat(join(workspacePath, relPath))).isFile()
+					? relPath
+					: undefined;
+			} catch {
+				return undefined;
+			}
+		}),
+	);
+	return checks.filter((path): path is string => path !== undefined);
 }
 
 function computeFrecencyScore(timestamps: readonly number[], now: number): number {
