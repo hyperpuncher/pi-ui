@@ -51,7 +51,7 @@ export const appCommandCatalog: AppCommandMetadata[] = [
 	{
 		id: "resume-session",
 		title: "Resume session",
-		description: "Browse recent sessions for this workspace",
+		description: "Browse and search recent sessions",
 		shortcut: "ctrl R",
 	},
 	{
@@ -94,7 +94,7 @@ export const appCommandCatalog: AppCommandMetadata[] = [
 	{
 		id: "toggle-minimal-mode",
 		title: "Toggle minimal mode",
-		description: "Hide thinking, keybind hints, and tool outputs",
+		description: "Collapse thinking and tool calls into a compact summary",
 		shortcut: "alt M",
 	},
 	{

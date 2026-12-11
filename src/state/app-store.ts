@@ -246,8 +246,8 @@ function emptyChatHints(): AppKeybindHint[] {
 	});
 	return [
 		...commandHints,
-		{ keys: "@", description: "Attach a file path." },
-		{ keys: "/", description: "Open slash commands and skills." },
+		{ keys: "@", description: "Attach a file path" },
+		{ keys: "/", description: "Open slash commands and skills" },
 	];
 }
 
