@@ -1,7 +1,5 @@
-import { sessionTransitionOverlayVisible } from "#src/agent/session-transition-controller.ts";
 import { endpoints } from "#src/server/routes/endpoints.ts";
 import type { AppStateSnapshot } from "#src/state/app-store.ts";
-import { loaderIcon } from "#src/ui/status-icon.tsx";
 import { syncHtml } from "#src/ui/sync-html.ts";
 import { primaryModifierExpression } from "#src/utils/keyboard.ts";
 
@@ -70,18 +68,16 @@ export function previousSessionAction(): string {
 
 export function renderSessionTransition(state: AppStateSnapshot): string {
 	const transition = state.sessionTransition;
-	const visible = sessionTransitionOverlayVisible(transition);
-	const targetPath = transition.status === "idle" ? "" : transition.targetPath;
+	const hasError = transition.status === "error";
 	return syncHtml(
-		<main
+		<div
 			id="session-transition"
 			class="session-transition"
-			style={visible ? undefined : "display: none"}
-			role={transition.status === "error" ? "alert" : "status"}
+			style={hasError ? undefined : "display: none"}
+			role={hasError ? "alert" : undefined}
 			aria-live="polite"
-			aria-busy={transition.status === "loading" ? "true" : "false"}
 		>
-			{transition.status === "error" ? (
+			{hasError && (
 				<div class="session-transition-error">
 					<p class="error-foreground session-transition-title">
 						Session transition failed
@@ -90,14 +86,7 @@ export function renderSessionTransition(state: AppStateSnapshot): string {
 						{transition.message}
 					</p>
 				</div>
-			) : (
-				<div class="session-transition-loading">
-					{loaderIcon()}
-					<span class="sr-only" safe>
-						{targetPath}
-					</span>
-				</div>
 			)}
-		</main>,
+		</div>,
 	);
 }

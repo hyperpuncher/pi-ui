@@ -610,7 +610,6 @@ test("initial page signals match live state after activity and session transitio
 				status: "loading",
 				generation: 1,
 				targetPath: "/session.jsonl",
-				overlay: true,
 			}),
 		() => {
 			state.setModels([], "provider/model");

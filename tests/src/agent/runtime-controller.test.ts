@@ -801,19 +801,10 @@ test("RuntimeController keeps chat when new session is cancelled", async () => {
 test("RuntimeController ignores callbacks captured before in-place replacement", async () => {
 	const fake = fakeRuntime();
 	const store = new AppStore();
-	const loadingOverlays: boolean[] = [];
-	const setSessionTransition = store.setSessionTransition.bind(store);
-	store.setSessionTransition = (transition) => {
-		if (transition.status === "loading") {
-			loadingOverlays.push(transition.overlay);
-		}
-		setSessionTransition(transition);
-	};
 	const controller = await activate(store, [fake], "/workspace");
 	const oldInvalidate = fake.beforeInvalidate[0];
 	const oldRebind = fake.rebind[0];
 	assertEquals((await controller.newSession()).status, "success");
-	assertEquals(loadingOverlays, [false]);
 	const callsAfterReplacement = fake.calls.length;
 	await oldInvalidate();
 	await oldRebind();

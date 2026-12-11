@@ -566,10 +566,8 @@ export class RuntimeController {
 	}
 
 	async newSession(): Promise<SessionTransitionResult> {
-		return await this.transitionController.run(
-			"New session",
-			() => this.createNewSession(),
-			{ overlay: false },
+		return await this.transitionController.run("New session", () =>
+			this.createNewSession(),
 		);
 	}
 
@@ -606,10 +604,8 @@ export class RuntimeController {
 	}
 
 	async newTemporarySession(): Promise<SessionTransitionResult> {
-		return await this.transitionController.run(
-			"New temporary session",
-			() => this.createNewTemporarySession(),
-			{ overlay: false },
+		return await this.transitionController.run("New temporary session", () =>
+			this.createNewTemporarySession(),
 		);
 	}
 
@@ -863,10 +859,8 @@ export class RuntimeController {
 			return { status: "cancelled" };
 		}
 		const cwd = manager.getCwd();
-		return await this.transitionController.run(
-			"Fork session",
-			() => this.forkAndResumeSession(sourcePath, cwd),
-			{ overlay: false },
+		return await this.transitionController.run("Fork session", () =>
+			this.forkAndResumeSession(sourcePath, cwd),
 		);
 	}
 
@@ -887,10 +881,8 @@ export class RuntimeController {
 			return { status: "cancelled" };
 		}
 
-		return await this.transitionController.run(
-			`Fork to ${formatHomePath(cwd)}`,
-			() => this.forkAndResumeSession(sourcePath, cwd),
-			{ overlay: false },
+		return await this.transitionController.run(`Fork to ${formatHomePath(cwd)}`, () =>
+			this.forkAndResumeSession(sourcePath, cwd),
 		);
 	}
 
@@ -898,10 +890,8 @@ export class RuntimeController {
 		if (sessionPath === this.runtime.session.sessionManager.getSessionFile()) {
 			return { status: "success" };
 		}
-		return await this.transitionController.run(
-			sessionPath,
-			() => this.resumeSessionWithRecovery(sessionPath),
-			{ overlay: false },
+		return await this.transitionController.run(sessionPath, () =>
+			this.resumeSessionWithRecovery(sessionPath),
 		);
 	}
 

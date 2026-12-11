@@ -36,21 +36,6 @@ test("session transition controller surfaces errors and remains recoverable", as
 	assertEquals((await controller.run("next", () => true)).status, "success");
 });
 
-test("session transition controller supports non-overlay loading", async () => {
-	const states: unknown[] = [];
-	const controller = new SessionTransitionController((state) => states.push(state));
-	assertEquals(
-		(await controller.run("new", () => true, { overlay: false })).status,
-		"success",
-	);
-	assertEquals(states[1], {
-		status: "loading",
-		generation: 1,
-		targetPath: "new",
-		overlay: false,
-	});
-});
-
 test("session transition controller ignores concurrent transitions", async () => {
 	let release = () => {};
 	const pending = new Promise<void>((resolve) => (release = resolve));

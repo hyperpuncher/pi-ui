@@ -17,46 +17,32 @@ import {
 } from "#testing/assertions";
 import { readUntil, responseReader } from "#testing/streams.ts";
 import { appRenderSnapshot } from "#tests/src/ui/test-fixtures.ts";
-test("session transition renderer escapes targets and renders loading and errors", () => {
-	const targetPath = '<session name="bad">';
+test("session transition renderer hides loading and renders escaped errors", () => {
 	const loading = renderSessionTransition(
 		appRenderSnapshot({
 			sessionTransition: {
 				status: "loading",
 				generation: 1,
-				targetPath,
-				overlay: true,
-			},
-		}),
-	);
-	assertStringIncludes(loading, 'role="status"');
-	assertStringIncludes(loading, "&lt;session name=&quot;bad&quot;&gt;");
-	assertStringExcludes(loading, targetPath);
-
-	const quiet = renderSessionTransition(
-		appRenderSnapshot({
-			sessionTransition: {
-				status: "loading",
-				generation: 2,
 				targetPath: "New session",
-				overlay: false,
 			},
 		}),
 	);
-	assertStringIncludes(quiet, 'style="display: none"');
+	assertStringIncludes(loading, 'style="display: none"');
 
+	const message = '<bad "error">';
 	const error = renderSessionTransition(
 		appRenderSnapshot({
 			sessionTransition: {
 				status: "error",
 				generation: 2,
-				targetPath,
-				message: "Try another session.",
+				targetPath: "broken",
+				message,
 			},
 		}),
 	);
 	assertStringIncludes(error, 'role="alert"');
-	assertStringIncludes(error, "Try another session.");
+	assertStringIncludes(error, "&lt;bad &quot;error&quot;&gt;");
+	assertStringExcludes(error, message);
 });
 
 test("a picker shortcut is not also handled by the sidebar after closing the dialog", () => {
@@ -204,7 +190,6 @@ function openTransitionStream() {
 		status: "loading",
 		generation: 1,
 		targetPath: "/sessions/one.jsonl",
-		overlay: true,
 	});
 	return {
 		state,
