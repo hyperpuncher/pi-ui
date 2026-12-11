@@ -15,7 +15,11 @@ import { setCodeThemes } from "#src/pierre-theme.ts";
 import { ensureAppConfig } from "#src/server/app-config.ts";
 import { DatastarClientHub } from "#src/server/datastar-client-hub.ts";
 import { HtmlPageStore } from "#src/server/html-page-store.ts";
-import { readPinnedSessions } from "#src/server/pinned-sessions.ts";
+import {
+	readCollapsedWorkspaces,
+	readPinnedSessions,
+	writeCollapsedWorkspaces,
+} from "#src/server/pinned-sessions.ts";
 import type { RouteContext, RouteResources } from "#src/server/routes/context.ts";
 import { SessionImageStore } from "#src/server/session-image-store.ts";
 import { createStaticAssetServer } from "#src/server/static-assets.ts";
@@ -35,11 +39,13 @@ export type CreateAppOptions = Readonly<{
 
 export async function createApp(options: CreateAppOptions = {}) {
 	const transferredFilesReady = TransferredFileStore.create();
-	const [staticAssets, appConfig, pinnedSessionPaths] = await Promise.all([
-		createStaticAssetServer(staticRoot),
-		ensureAppConfig(),
-		readPinnedSessions(),
-	]);
+	const [staticAssets, appConfig, pinnedSessionPaths, collapsedSessionWorkspaces] =
+		await Promise.all([
+			createStaticAssetServer(staticRoot),
+			ensureAppConfig(),
+			readPinnedSessions(),
+			readCollapsedWorkspaces(),
+		]);
 	setActiveKeybinds(parseKeybindOverrides(appConfig.keybinds));
 	const codeTheme = validCodeThemes(appConfig.codeTheme) ?? defaultCodeThemes();
 	const fonts = validFonts(appConfig.fonts) ?? defaultFonts();
@@ -59,6 +65,10 @@ export async function createApp(options: CreateAppOptions = {}) {
 	store.toolbarHidden = preferences.toolbarHidden;
 	store.sessionSidebar = preferences.sessionSidebar;
 	store.pinnedSessionPaths = pinnedSessionPaths;
+	store.collapsedSessionWorkspaces = collapsedSessionWorkspaces;
+	store.onCollapsedWorkspacesChange = (collapsed) => {
+		void writeCollapsedWorkspaces(collapsed);
+	};
 	store.setWorkspaceReviewPreferences(workspaceReviewPreferences);
 	const sessionImages = new SessionImageStore();
 	const htmlPages = new HtmlPageStore();

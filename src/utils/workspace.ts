@@ -66,3 +66,34 @@ export function managedWorktreeParts(
 		branch: worktree.replace(/-[0-9a-f]{8}$/i, "").replaceAll("~", "/"),
 	};
 }
+
+/** Maps each workspace display name to its unique non-worktree path, or undefined if ambiguous. */
+export function parentWorkspacesByName(
+	sessions: Iterable<{ cwd: string }>,
+): Map<string, string | undefined> {
+	const parents = new Map<string, string | undefined>();
+	for (const { cwd } of sessions) {
+		if (managedWorktreeParts(cwd)) continue;
+		const label = workspaceDisplayName(cwd);
+		if (!parents.has(label)) parents.set(label, cwd);
+		else if (parents.get(label) !== cwd) parents.set(label, undefined);
+	}
+	return parents;
+}
+
+/** Resolves a session's workspace group metadata, joining managed worktrees to a unique parent. */
+export function resolveSessionWorkspace(
+	cwd: string,
+	parents: ReadonlyMap<string, string | undefined>,
+) {
+	const managed = managedWorktreeParts(cwd);
+	const parentCwd = managed ? parents.get(managed.project) : undefined;
+	const targetCwd = parentCwd ?? cwd;
+	return {
+		key: managed ? (parentCwd ?? `worktree:${managed.project}`) : cwd,
+		label: managed ? managed.project : workspaceDisplayName(cwd),
+		path: managed && !parentCwd ? managed.project : formatHomePath(targetCwd),
+		faviconCwd: targetCwd,
+		branch: managed?.branch,
+	};
+}

@@ -52,11 +52,11 @@
 		cursor: pointer;
 	}
 
-	:where(button, [role="button"], [role^="menuitem"]) {
+	:where(button, summary, [role="button"], [role^="menuitem"]) {
 		-webkit-tap-highlight-color: transparent;
 	}
 
-	:where(button, input, textarea, select):focus-visible,
+	:where(button, input, textarea, select, summary):focus-visible,
 	:where([tabindex], [role^="menuitem"]):focus-visible {
 		outline: 2px solid var(--focus-ring);
 		outline-offset: 2px;

@@ -79,7 +79,12 @@ export class UiRenderer implements AppStorePresentation {
 	private agentActive: boolean;
 	private readonly streamEpoch = crypto.randomUUID().slice(0, 8);
 	private revision = 0;
-	private sidebar = { html: "", layout: "" };
+	private sidebar = {
+		html: "",
+		layout: "",
+		inlineWorkspaceIds: new Set<string>(),
+	};
+	private seenAutoExpandRevision = 0;
 	private readonly regionKeys = new Map<CachedRegion, string>();
 
 	constructor(
@@ -107,6 +112,7 @@ export class UiRenderer implements AppStorePresentation {
 		this.agentActive = Boolean(store.activityText);
 		this.transcriptWasEmpty = store.messages.length === 0;
 		this.transcriptSessionKey = store.promptSessionKey;
+		this.seenAutoExpandRevision = store.autoExpandedWorkspace?.revision ?? 0;
 		store.attachPresentation(this);
 	}
 
@@ -116,7 +122,7 @@ export class UiRenderer implements AppStorePresentation {
 		for (const region of cachedRegions) {
 			this.regionKeys.set(region, this.regionKey(region, snapshot));
 		}
-		this.sidebar = sessionSidebarContent(snapshot);
+		this.syncSidebar(snapshot);
 		this.transcriptWasEmpty = snapshot.messages.length === 0;
 		this.transcriptSessionKey = snapshot.promptSessionKey;
 		return {
@@ -154,7 +160,7 @@ export class UiRenderer implements AppStorePresentation {
 					if (canSkipInitialReplay) return { elements: "", signals: "{}" };
 					const snapshot = this.store;
 					this.regionKeys.set("sidebar", this.regionKey("sidebar", snapshot));
-					this.sidebar = sessionSidebarContent(snapshot);
+					this.syncSidebar(snapshot);
 					this.transcriptWasEmpty = snapshot.messages.length === 0;
 					this.transcriptSessionKey = snapshot.promptSessionKey;
 					const elements =
@@ -401,10 +407,23 @@ export class UiRenderer implements AppStorePresentation {
 			...overrides,
 		});
 	}
+	private syncSidebar(snapshot: AppStateSnapshot): void {
+		this.sidebar = sessionSidebarContent(snapshot);
+		this.seenAutoExpandRevision = snapshot.autoExpandedWorkspace?.revision ?? 0;
+	}
 	private patchSidebar(state: AppStateSnapshot): void {
 		// Most commits leave the sidebar as it was; skip rendering and morphing it.
 		if (!this.regionChanged("sidebar", this.regionKey("sidebar", state))) return;
-		const sidebar = sessionSidebarContent(state);
+		const forceOpenGroupId =
+			state.autoExpandedWorkspace &&
+			state.autoExpandedWorkspace.revision !== this.seenAutoExpandRevision
+				? state.autoExpandedWorkspace.id
+				: undefined;
+		this.seenAutoExpandRevision = state.autoExpandedWorkspace?.revision ?? 0;
+		const sidebar = sessionSidebarContent(state, {
+			forceOpenGroupId,
+			previousWorkspaceIds: this.sidebar.inlineWorkspaceIds,
+		});
 		if (sidebar.html === this.sidebar.html) return;
 		this.hub.patchElement(sidebar.html, "#session-sidebar-content", {
 			useViewTransition: sidebar.layout !== this.sidebar.layout,
@@ -430,6 +449,10 @@ export class UiRenderer implements AppStorePresentation {
 					Boolean(snapshot.activityText),
 					snapshot.sessionSidebar.archive,
 					snapshot.sessionSidebar.archiveAfterDays,
+					snapshot.sessionSidebar.groupByWorkspace,
+					snapshot.sessionSidebar.workspaceSort,
+					snapshot.collapsedSessionWorkspaces.join("\x1f"),
+					snapshot.autoExpandedWorkspace?.revision ?? 0,
 					new Date().toDateString(),
 				].join("\0");
 

@@ -3,21 +3,23 @@ import { join } from "node:path";
 
 import { operatingSystem } from "#src/utils/platform.ts";
 
-type AppDirectory = "cache" | "config" | "data";
+type AppDirectory = "cache" | "config" | "data" | "state";
 
 const xdgVariables = {
 	cache: "XDG_CACHE_HOME",
 	config: "XDG_CONFIG_HOME",
 	data: "XDG_DATA_HOME",
+	state: "XDG_STATE_HOME",
 } as const;
 
 const fallbackDirectories = {
 	cache: ".cache",
 	config: ".config",
 	data: join(".local", "share"),
+	state: join(".local", "state"),
 } as const;
 
-/** Platform directory that holds this app's cache, config, or data files. */
+/** Platform directory that holds this app's cache, config, data, or state files. */
 function appDirectory(kind: AppDirectory): string {
 	const home = os.homedir();
 	if (operatingSystem === "windows") {
@@ -29,7 +31,8 @@ function appDirectory(kind: AppDirectory): string {
 	}
 	if (operatingSystem === "darwin") {
 		if (kind === "cache") return join(home, "Library", "Caches", "pi-ui");
-		if (kind === "data") return join(home, "Library", "Application Support", "pi-ui");
+		if (kind === "data" || kind === "state")
+			return join(home, "Library", "Application Support", "pi-ui");
 	}
 	return join(
 		process.env[xdgVariables[kind]] ?? join(home, fallbackDirectories[kind]),
@@ -47,4 +50,8 @@ export function appConfigPath(): string {
 
 export function appDataPath(...segments: string[]): string {
 	return join(appDirectory("data"), ...segments);
+}
+
+export function appStatePath(...segments: string[]): string {
+	return join(appDirectory("state"), ...segments);
 }

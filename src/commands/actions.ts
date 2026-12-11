@@ -87,6 +87,8 @@ export const commandActions = {
 	"toggle-tool-output": `document.getElementById('command-dialog')?.close(); ${toggleToolOutputAction()}`,
 	"toggle-toolbar": `document.getElementById('command-dialog')?.close(); ${toggleToolbarAction()}`,
 	"toggle-archive": `document.getElementById('command-dialog')?.close(); ${toggleArchiveAction()}`,
+	"toggle-workspace-grouping": `document.getElementById('command-dialog')?.close(); @post('${endpoints.sessionSidebarGroupByWorkspace}', { payload: {}, retry: 'never' })`,
+	"toggle-workspace-sort": `document.getElementById('command-dialog')?.close(); @post('${endpoints.sessionSidebarWorkspaceSort}', { payload: {}, retry: 'never' })`,
 	"switch-model":
 		"document.getElementById('command-dialog')?.close(); setTimeout(() => document.getElementById('model-select-trigger')?.click(), 0)",
 	"cycle-model": cycleModelAction("forward"),

@@ -9,6 +9,7 @@ import {
 	sessionSidebarArchiveAfterDaysMin,
 	sessionSidebarWidthMax,
 	sessionSidebarWidthMin,
+	sessionWorkspaceSortValues,
 } from "#src/session-sidebar-types.ts";
 import {
 	changesRatioMax,
@@ -194,6 +195,19 @@ const schema = obj(
 							maximum: sessionSidebarArchiveAfterDaysMax,
 							default: defaults.sessionSidebar.archiveAfterDays,
 							description: "Days before older sessions move to Archive",
+						}),
+					),
+					groupByWorkspace: opt(
+						bool({
+							default: defaults.sessionSidebar.groupByWorkspace,
+							description: "Group sidebar sessions by workspace",
+						}),
+					),
+					workspaceSort: opt(
+						oneOf(sessionWorkspaceSortValues, {
+							default: defaults.sessionSidebar.workspaceSort,
+							description:
+								"Sort workspace groups alphabetically (name) or by most recent session (recent)",
 						}),
 					),
 				},

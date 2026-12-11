@@ -364,6 +364,19 @@
 					"maximum": 365,
 					"default": 1,
 					"description": "Days before older sessions move to Archive"
+				},
+				"groupByWorkspace": {
+					"type": "boolean",
+					"default": true,
+					"description": "Group sidebar sessions by workspace"
+				},
+				"workspaceSort": {
+					"enum": [
+						"name",
+						"recent"
+					],
+					"default": "name",
+					"description": "Sort workspace groups alphabetically (name) or by most recent session (recent)"
 				}
 			},
 			"additionalProperties": false,

@@ -2,6 +2,7 @@ import { realpath, stat } from "node:fs/promises";
 
 import type { SessionTransitionResult } from "#src/agent/session-transition-controller.ts";
 import {
+	optionalString,
 	readActionSignals,
 	requiredString,
 	stringField,
@@ -18,6 +19,7 @@ import {
 	WORKSPACE_FAVICON_MAX_AGE_SECONDS,
 	type WorkspaceIconName,
 } from "#src/server/workspace-favicon.ts";
+import { sessionWorkspacePageSize } from "#src/session-sidebar-types.ts";
 import { clientScripts } from "#src/ui/client-scripts.ts";
 import icons from "#src/ui/icons.json";
 import { renderSessionPickerContent } from "#src/ui/pickers.tsx";
@@ -63,7 +65,18 @@ export const sessionRoutes = {
 		},
 	},
 	[endpoints.sessionsMore]: {
-		POST: (_request, context) => {
+		POST: async (request, context) => {
+			const signals = request.headers.get("content-type")?.includes("json")
+				? await readActionSignals(request)
+				: {};
+			const groupId = optionalString(signals, "groupId")?.trim();
+			if (groupId) {
+				context.store.loadMoreWorkspaceSessions(
+					groupId,
+					sessionWorkspacePageSize(groupId),
+				);
+				return datastarResponse();
+			}
 			context.store.loadMoreSessions();
 			return datastarResponse([
 				{ type: "script", script: clientScripts.refreshOpenSessionPicker },
@@ -124,8 +137,10 @@ export const sessionRoutes = {
 	},
 	[endpoints.sessionsFavicon]: {
 		GET: async (_request, context, url) => {
+			const fallback: WorkspaceIconName =
+				url.searchParams.get("open") === "1" ? "folder-open" : "folder";
 			const cwd = url.searchParams.get("cwd");
-			if (!cwd) return workspaceIconResponse("folder");
+			if (!cwd) return workspaceIconResponse(fallback);
 
 			const specialIcon = specialWorkspaceIcon(cwd);
 			if (specialIcon) return workspaceIconResponse(specialIcon);
@@ -133,12 +148,12 @@ export const sessionRoutes = {
 			const knownWorkspace = context.store
 				.getSessionCatalog()
 				.some((candidate) => candidate.cwd === cwd);
-			if (!knownWorkspace) return workspaceIconResponse("folder");
+			if (!knownWorkspace) return workspaceIconResponse(fallback);
 
 			const favicon = await readWorkspaceFavicon(cwd);
 			return favicon
 				? new Response(favicon, { headers: faviconHeaders(favicon.type) })
-				: workspaceIconResponse("folder");
+				: workspaceIconResponse(fallback);
 		},
 	},
 	[endpoints.sessionsBackgroundAbort]: {

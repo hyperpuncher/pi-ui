@@ -53,6 +53,7 @@ const MISS_TTL_MS = WORKSPACE_FAVICON_MAX_AGE_SECONDS * 1000;
 
 export type WorkspaceIconName =
 	| "folder"
+	| "folder-open"
 	| "house"
 	| "folder-down"
 	| "monitor"

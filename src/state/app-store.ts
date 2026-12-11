@@ -2,7 +2,10 @@ import type { SessionTransitionState } from "#src/agent/session-transition-contr
 import { appCommandCatalog } from "#src/commands/catalog.ts";
 import { type AppTheme, defaultAppPreferences } from "#src/config-schema.ts";
 import { activeKeybind } from "#src/keybinds.ts";
-import type { SessionSidebarConfig } from "#src/session-sidebar-types.ts";
+import {
+	type SessionSidebarConfig,
+	sessionWorkspaceGroupId,
+} from "#src/session-sidebar-types.ts";
 import {
 	type TranscriptMessage,
 	type TranscriptMessageInput,
@@ -15,7 +18,12 @@ import type { AvailableUpdate } from "#src/update-check.ts";
 import { formatMessageCount, uniqueStrings } from "#src/utils/format.ts";
 import { formatShortcut } from "#src/utils/keyboard.ts";
 import type { JsonObject } from "#src/utils/type-guards.ts";
-import { defaultWorkspacePath, managedWorktreeParts } from "#src/utils/workspace.ts";
+import {
+	defaultWorkspacePath,
+	managedWorktreeParts,
+	parentWorkspacesByName,
+	resolveSessionWorkspace,
+} from "#src/utils/workspace.ts";
 import {
 	unloadedWorkspaceReviewSnapshot,
 	type WorkspaceReviewPreferences,
@@ -172,6 +180,7 @@ export type AppStateSnapshot = Readonly<{
 	models: readonly AppModel[];
 	modelsRevision: number;
 	sessions: readonly AppSessionSummary[];
+	allSessions: readonly AppSessionSummary[];
 	pinnedSessionPaths: readonly string[];
 	sessionsHasMore: boolean;
 	sessionCatalogLoading: boolean;
@@ -197,6 +206,9 @@ export type AppStateSnapshot = Readonly<{
 	toolOutputHidden: boolean;
 	toolbarHidden: boolean;
 	sessionSidebar: SessionSidebarConfig;
+	collapsedSessionWorkspaces: readonly string[];
+	autoExpandedWorkspace: Readonly<{ id: string; revision: number }> | undefined;
+	sessionWorkspaceLimits: Readonly<Record<string, number>>;
 	usage: Readonly<AppUsage>;
 	activityText: string | undefined;
 	queuedSteeringMessages: readonly string[];
@@ -288,6 +300,9 @@ export class AppStore {
 	toolbarHidden = defaultAppPreferences.toolbarHidden;
 	sessionSidebar: SessionSidebarConfig = defaultAppPreferences.sessionSidebar;
 	pinnedSessionPaths: readonly string[] = [];
+	collapsedSessionWorkspaces: readonly string[] = [];
+	autoExpandedWorkspace: Readonly<{ id: string; revision: number }> | undefined;
+	sessionWorkspaceLimits: Readonly<Record<string, number>> = {};
 	usage: AppUsage = { text: "$0.000 • 0 tokens", costText: "$0.000" };
 	workspacePath = defaultWorkspacePath();
 	projectRoot = this.workspacePath;
@@ -297,6 +312,7 @@ export class AppStore {
 	workspaceReviewPreferences: WorkspaceReviewPreferences = {};
 	recentWorkspaces: string[] = [];
 	prepareWorkspace?: (path: string) => Promise<WorkspaceReviewSnapshot>;
+	onCollapsedWorkspacesChange?: (collapsed: readonly string[]) => void;
 	private workspacePathListener: ((path: string) => void) | undefined;
 	sessionTransition: SessionTransitionState = { status: "idle", generation: 0 };
 
@@ -314,6 +330,9 @@ export class AppStore {
 	}
 	get sessions(): readonly AppSessionSummary[] {
 		return this.orderedSessions.slice(0, this.sessionLimit);
+	}
+	get allSessions(): readonly AppSessionSummary[] {
+		return this.orderedSessions;
 	}
 	private get orderedSessions(): AppSessionSummary[] {
 		const pinnedPaths = this.pinnedSessionPaths;
@@ -496,6 +515,15 @@ export class AppStore {
 		this.sessionsRevision += 1;
 		this.commit();
 	}
+	loadMoreWorkspaceSessions(groupId: string, pageSize: number): void {
+		const current = this.sessionWorkspaceLimits[groupId] ?? pageSize;
+		this.sessionWorkspaceLimits = {
+			...this.sessionWorkspaceLimits,
+			[groupId]: current + pageSize,
+		};
+		this.sessionsRevision += 1;
+		this.commit();
+	}
 	getSessionCatalog(): readonly AppSessionSummary[] {
 		return this.sessionCatalog;
 	}
@@ -630,8 +658,32 @@ export class AppStore {
 		if (value && value !== this.currentSessionPath && this.currentSessionPath) {
 			this.previousSessionPath = this.currentSessionPath;
 		}
+		const changed = value !== this.currentSessionPath;
 		this.currentSessionPath = value;
+		if (changed && value) {
+			this.expandWorkspaceGroupForSession(value);
+		}
 		this.commit();
+	}
+	expandWorkspaceGroupForSession(sessionPath: string): void {
+		if (!this.sessionSidebar.groupByWorkspace) return;
+		const cwd =
+			this.sessionCatalog.find((candidate) => candidate.path === sessionPath)
+				?.cwd ?? this.workspacePath;
+		const { key } = resolveSessionWorkspace(
+			cwd,
+			parentWorkspacesByName(this.sessionCatalog),
+		);
+		const id = sessionWorkspaceGroupId(key, false);
+		this.autoExpandedWorkspace = {
+			id,
+			revision: (this.autoExpandedWorkspace?.revision ?? 0) + 1,
+		};
+		if (!this.collapsedSessionWorkspaces.includes(id)) return;
+		this.collapsedSessionWorkspaces = this.collapsedSessionWorkspaces.filter(
+			(groupId) => groupId !== id,
+		);
+		this.onCollapsedWorkspacesChange?.(this.collapsedSessionWorkspaces);
 	}
 	setPreviousSessionPath(value: string | undefined): void {
 		if (this.previousSessionPath === value) return;

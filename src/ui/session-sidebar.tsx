@@ -4,6 +4,8 @@ import {
 	defaultSessionSidebarConfig,
 	sessionSidebarWidthMax,
 	sessionSidebarWidthMin,
+	sessionWorkspaceGroupId,
+	sessionWorkspacePageSize,
 } from "#src/session-sidebar-types.ts";
 import {
 	type AppSessionSummary,
@@ -27,6 +29,7 @@ import { loaderIcon, StatusIcon } from "#src/ui/status-icon.tsx";
 import { syncHtml } from "#src/ui/sync-html.ts";
 import { calendarDayDifference, formatCalendarDay } from "#src/utils/date-time-format.ts";
 import { systemTimeLocale } from "#src/utils/locale.ts";
+import { parentWorkspacesByName, resolveSessionWorkspace } from "#src/utils/workspace.ts";
 
 const sidebarPointerWidthExpression = `Math.round(Math.min(
 	Math.max(${sessionSidebarWidthMin}, Math.min(${sessionSidebarWidthMax}, innerWidth * 0.5)),
@@ -46,23 +49,26 @@ function restoreSessionSidebar(desktopOpen: boolean): string {
 `;
 }
 const focusSessionSidebarShortcut = `el.dispatchEvent(new CommandEvent('command', { command: '--show' }));
-	const target = el.querySelector(
-		'li > button[aria-current="true"], li > button[data-active="true"], li > button',
-	) ?? el.querySelector('nav');
-	const group = target?.closest('details');
-	if (group) group.open = true;
+	const active = el.querySelector('li > button[aria-current="true"], li > button[data-active="true"]');
+	const target = active?.checkVisibility()
+		? active
+		: active?.closest('details:not([open])')?.querySelector(':scope > summary')
+			?? [...el.querySelectorAll('li > button:not(:disabled), summary')].find((n) => n.checkVisibility())
+			?? el.querySelector('nav');
 	target?.focus({ preventScroll: true });`;
 
 type SessionSidebarState = Pick<
 	AppStateSnapshot,
 	| "activityText"
+	| "collapsedSessionWorkspaces"
 	| "currentSessionPath"
 	| "pinnedSessionPaths"
 	| "sessionCatalogLoading"
 	| "sessionSidebar"
 	| "sessions"
 	| "sessionsHasMore"
->;
+> &
+	Partial<Pick<AppStateSnapshot, "allSessions" | "sessionWorkspaceLimits">>;
 
 export function renderSessionSidebar(state: SessionSidebarState): string {
 	const desktopOpen = state.sessionSidebar.open;
@@ -155,8 +161,8 @@ export function renderSessionSidebar(state: SessionSidebarState): string {
 							!evt.shiftKey &&
 							['ArrowDown', 'ArrowUp', 'KeyJ', 'KeyK'].includes(evt.code)
 						) {
-							const rows = [...el.querySelectorAll('li > button:not(:disabled)')].filter((row) =>
-								row.checkVisibility(),
+							const rows = [...el.querySelectorAll('summary, li > button:not(:disabled)')].filter(
+								(row) => row.checkVisibility(),
 							);
 							const current = rows.indexOf(document.activeElement);
 							if (current >= 0) {
@@ -207,43 +213,116 @@ export function renderSessionSidebar(state: SessionSidebarState): string {
 	);
 }
 
+const workspaceCollator = new Intl.Collator(undefined, {
+	sensitivity: "base",
+	numeric: true,
+});
+
+function workspaceGroupLimit(id: string, state: SessionSidebarState): number {
+	return state.sessionWorkspaceLimits?.[id] ?? sessionWorkspacePageSize(id);
+}
+
+/** Maps session paths to their active `ctrl 1..9` shortcut in the sidebar. */
+export function sidebarSessionShortcuts(state: SessionSidebarState): Map<string, string> {
+	let ordered: readonly AppSessionSummary[];
+	if (state.sessionSidebar.groupByWorkspace) {
+		const grouped = groupSessionsByWorkspace(state, { includeArchive: false });
+		const collapsed = new Set(state.collapsedSessionWorkspaces);
+		ordered = [
+			...grouped.pinned,
+			...grouped.inlineWorkspaces.flatMap((group) => {
+				const id = sessionWorkspaceGroupId(group.key, false);
+				const visible = group.sessions
+					.slice(0, workspaceGroupLimit(id, state))
+					.map(({ session }) => session);
+				return collapsed.has(id)
+					? visible.filter(
+							(session) => sessionStatus(session, state) === "completed",
+						)
+					: visible;
+			}),
+		];
+	} else {
+		ordered = state.sessions;
+	}
+	return new Map(
+		ordered.slice(0, 9).map((session, index) => [session.path, `ctrl ${index + 1}`]),
+	);
+}
+
 /** The sidebar HTML, and a key that changes only when rendered headings or row order change. */
-export function sessionSidebarContent(state: SessionSidebarState) {
+export function sessionSidebarContent(
+	state: SessionSidebarState,
+	options: {
+		forceOpenGroupId?: string;
+		previousWorkspaceIds?: ReadonlySet<string>;
+	} = {},
+) {
+	if (state.sessionSidebar.groupByWorkspace) {
+		const grouped = groupSessionsByWorkspace(state);
+		return {
+			html: renderWorkspaceGroups(state, grouped, options),
+			layout: JSON.stringify([
+				"workspace",
+				grouped.pinned.map((session) => `p:${session.path}`),
+				workspaceLayout(grouped.inlineWorkspaces, false, state),
+				workspaceLayout(grouped.archiveWorkspaces, true, state),
+			]),
+			inlineWorkspaceIds: new Set(
+				grouped.inlineWorkspaces.map((group) =>
+					sessionWorkspaceGroupId(group.key, false),
+				),
+			),
+		};
+	}
 	const groups = groupSessionsByDate(state);
 	const archiveGroups = state.sessionSidebar.archive
 		? groups.filter((group) => group.archived)
 		: [];
 	const inlineGroups =
 		archiveGroups.length > 0 ? groups.filter((group) => !group.archived) : groups;
-	return {
-		html: renderGroups(state, inlineGroups, archiveGroups),
-		layout: sidebarLayoutKey(inlineGroups, archiveGroups),
-	};
-}
-
-function sidebarLayoutKey(
-	inlineGroups: readonly SessionDateGroup[],
-	archiveGroups: readonly SessionDateGroup[],
-): string {
-	const describe = (groups: readonly SessionDateGroup[]) =>
-		groups.flatMap((group) => [
+	const describe = (list: readonly SessionDateGroup[]) =>
+		list.flatMap((group) => [
 			...(group.label ? [`h:${group.label}`] : []),
 			...group.sessions.map(({ session }) => `s:${session.path}`),
 		]);
-	return JSON.stringify([describe(inlineGroups), describe(archiveGroups)]);
+	return {
+		html: renderDateGroups(state, inlineGroups, archiveGroups),
+		layout: JSON.stringify(["date", describe(inlineGroups), describe(archiveGroups)]),
+		inlineWorkspaceIds: new Set<string>(),
+	};
 }
 
-function renderGroups(
+function workspaceLayout(
+	groups: readonly SessionWorkspaceGroup[],
+	archived: boolean,
 	state: SessionSidebarState,
-	inlineGroups: SessionDateGroup[],
-	archiveGroups: SessionDateGroup[],
+) {
+	return groups.flatMap((group) => {
+		const id = sessionWorkspaceGroupId(group.key, archived);
+		return [
+			`w:${group.key}`,
+			...group.sessions
+				.slice(0, workspaceGroupLimit(id, state))
+				.map(({ session }) => `s:${session.path}`),
+		];
+	});
+}
+
+function pinnedReorder(paths: readonly string[], position: number) {
+	if (paths.length <= 1) return undefined;
+	return {
+		prevPath: paths[position - 1] ?? "",
+		nextPath: paths[position + 1] ?? "",
+	};
+}
+
+function renderSidebarShell(
+	state: SessionSidebarState,
+	body: JSX.Element,
+	archiveBody?: JSX.Element,
+	pageTrigger?: JSX.Element,
 ): string {
-	const pageTrigger = state.sessionsHasMore
-		? renderSessionPageTrigger(`session-sidebar-page-${state.sessions.length}`)
-		: undefined;
-	const showArchive =
-		state.sessionSidebar.archive &&
-		(archiveGroups.length > 0 || state.sessionsHasMore);
 	return syncHtml(
 		<div
 			id="session-sidebar-content"
@@ -256,25 +335,21 @@ function renderGroups(
 			data-on:contextmenu={sessionContextMenuAction()}
 			data-indicator:_session-switching
 		>
-			<ul id="session-sidebar-recent-list">
-				{inlineGroups.map((group) => renderSessionDateGroup(group, state))}
-			</ul>
-			{showArchive && (
+			{body}
+			{archiveBody && (
 				<details id="session-sidebar-archive" data-preserve-attr="open">
 					<summary class="session-group-heading">
 						<span>Archive</span>
 						<span class="session-group-rule" aria-hidden="true" />
 						<Icon name="chevron-left" />
 					</summary>
-					<ul id="session-sidebar-archive-list">
-						{archiveGroups.map((group) =>
-							renderSessionDateGroup(group, state),
-						)}
-					</ul>
-					{pageTrigger}
+					<div class="session-archive-body">
+						{archiveBody}
+						{pageTrigger}
+					</div>
 				</details>
 			)}
-			{!showArchive && pageTrigger}
+			{!archiveBody && pageTrigger}
 			{state.sessionCatalogLoading && (
 				<div class="session-sidebar-loading">{loaderIcon()}</div>
 			)}
@@ -282,7 +357,169 @@ function renderGroups(
 	);
 }
 
+function renderWorkspaceGroups(
+	state: SessionSidebarState,
+	grouped: WorkspaceGroupedSessions,
+	options: {
+		forceOpenGroupId?: string;
+		previousWorkspaceIds?: ReadonlySet<string>;
+	},
+): string {
+	const collapsed = new Set(state.collapsedSessionWorkspaces);
+	const pinnedPaths = grouped.pinned.map((session) => session.path);
+	let shortcutCursor = 0;
+	const nextIndex = () => shortcutCursor++;
+	const renderGroup = (group: SessionWorkspaceGroup, archived: boolean) => {
+		const id = sessionWorkspaceGroupId(group.key, archived);
+		const open = !archived && !collapsed.has(id);
+		const visible = group.sessions.slice(0, workspaceGroupLimit(id, state));
+		const remaining = group.sessions.length - visible.length;
+		const peek: SessionWorkspaceGroup["sessions"] = [];
+		const body: SessionWorkspaceGroup["sessions"] = [];
+		for (const entry of visible) {
+			(!archived && !open && sessionStatus(entry.session, state) === "completed"
+				? peek
+				: body
+			).push(entry);
+		}
+		const hasActive = group.sessions.some(
+			({ session }) => session.path === state.currentSessionPath,
+		);
+		const forceOpen =
+			open &&
+			(id === options.forceOpenGroupId ||
+				(options.previousWorkspaceIds !== undefined &&
+					!options.previousWorkspaceIds.has(id)));
+		const faviconUrl = `${endpoints.sessionsFavicon}?cwd=${encodeURIComponent(group.faviconCwd)}`;
+		return (
+			<>
+				<details
+					id={id}
+					class="session-workspace-group"
+					data-active={hasActive && "true"}
+					open={open}
+					data-preserve-attr={forceOpen ? undefined : "open"}
+					{...(!archived
+						? {
+								// Wait for the 150ms ::details-content transition before morphing the sidebar.
+								"data-on:toggle__debounce.200ms": `@post('${endpoints.sessionSidebarGroupToggle}', { payload: { groupId: ${JSON.stringify(id)}, open: el.open }, retry: 'never' });`,
+							}
+						: {})}
+				>
+					<summary class="session-workspace-heading" title={group.path}>
+						<span
+							class="session-favicon session-workspace-favicon"
+							style={`--favicon: url("${faviconUrl}"); --favicon-open: url("${faviconUrl}&open=1")`}
+							aria-hidden="true"
+						/>
+						<span class="session-workspace-name" safe>
+							{group.label}
+						</span>
+						<Icon name="chevron-left" />
+					</summary>
+					<ul class="session-workspace-list">
+						{body.map(({ session, branch }) =>
+							renderSessionSidebarRow(
+								session,
+								open ? nextIndex() : undefined,
+								state,
+								false,
+								{ compact: true, worktreeBranch: branch },
+							),
+						)}
+						{remaining > 0 && (
+							<li id={`${id}-more`}>
+								<button
+									type="button"
+									class="session-workspace-more-button"
+									data-on:click={`el.blur(); @post('${endpoints.sessionsMore}', { payload: { groupId: ${JSON.stringify(id)} }, retry: 'never' })`}
+								>
+									<span>show more</span>
+									<span class="session-workspace-more-count">
+										{remaining}
+									</span>
+								</button>
+							</li>
+						)}
+					</ul>
+				</details>
+				{peek.length > 0 && (
+					<ul
+						id={`${id}-completed`}
+						class="session-workspace-list session-workspace-peek"
+					>
+						{peek.map(({ session, branch }) =>
+							renderSessionSidebarRow(session, nextIndex(), state, false, {
+								compact: true,
+								worktreeBranch: branch,
+							}),
+						)}
+					</ul>
+				)}
+			</>
+		);
+	};
+
+	return renderSidebarShell(
+		state,
+		<>
+			{grouped.pinned.length > 0 && (
+				<ul id="session-sidebar-pinned-list">
+					<li class="session-date-heading">
+						<h3 id="session-sidebar-pinned" class="session-group-heading">
+							<span>Pinned</span>
+							<span class="session-group-rule" aria-hidden="true" />
+						</h3>
+					</li>
+					{grouped.pinned.map((session, position) =>
+						renderSessionSidebarRow(session, nextIndex(), state, true, {
+							compact: true,
+							showWorkspaceIcon: true,
+							reorder: pinnedReorder(pinnedPaths, position),
+						}),
+					)}
+				</ul>
+			)}
+			<div id="session-sidebar-workspace-list" class="session-workspace-groups">
+				{grouped.inlineWorkspaces.map((group) => renderGroup(group, false))}
+			</div>
+		</>,
+		state.sessionSidebar.archive && grouped.archiveWorkspaces.length > 0 ? (
+			<div id="session-sidebar-archive-list" class="session-workspace-groups">
+				{grouped.archiveWorkspaces.map((group) => renderGroup(group, true))}
+			</div>
+		) : undefined,
+	);
+}
+
+function renderDateGroups(
+	state: SessionSidebarState,
+	inlineGroups: SessionDateGroup[],
+	archiveGroups: SessionDateGroup[],
+): string {
+	const pageTrigger = state.sessionsHasMore
+		? renderSessionPageTrigger(`session-sidebar-page-${state.sessions.length}`)
+		: undefined;
+	const showArchive =
+		state.sessionSidebar.archive &&
+		(archiveGroups.length > 0 || state.sessionsHasMore);
+	return renderSidebarShell(
+		state,
+		<ul id="session-sidebar-recent-list">
+			{inlineGroups.map((group) => renderSessionDateGroup(group, state))}
+		</ul>,
+		showArchive ? (
+			<ul id="session-sidebar-archive-list">
+				{archiveGroups.map((group) => renderSessionDateGroup(group, state))}
+			</ul>
+		) : undefined,
+		pageTrigger,
+	);
+}
+
 function renderSessionDateGroup(group: SessionDateGroup, state: SessionSidebarState) {
+	const pinnedPaths =
+		group.key === "pinned" ? group.sessions.map(({ session }) => session.path) : [];
 	return (
 		<>
 			{group.label && (
@@ -294,20 +531,9 @@ function renderSessionDateGroup(group: SessionDateGroup, state: SessionSidebarSt
 				</li>
 			)}
 			{group.sessions.map(({ session, index }, position) =>
-				renderSessionSidebarRow(
-					session,
-					index,
-					state,
-					group.key === "pinned",
-					group.key === "pinned" && group.sessions.length > 1
-						? {
-								prevPath:
-									group.sessions[position - 1]?.session.path ?? "",
-								nextPath:
-									group.sessions[position + 1]?.session.path ?? "",
-							}
-						: undefined,
-				),
+				renderSessionSidebarRow(session, index, state, group.key === "pinned", {
+					reorder: pinnedReorder(pinnedPaths, position),
+				}),
 			)}
 		</>
 	);
@@ -338,6 +564,75 @@ type SessionDateGroup = {
 	archived: boolean;
 	sessions: Array<{ session: AppSessionSummary; index: number }>;
 };
+
+type SessionWorkspaceGroup = {
+	key: string;
+	label: string;
+	path: string;
+	faviconCwd: string;
+	sessions: Array<{ session: AppSessionSummary; branch?: string }>;
+};
+
+type WorkspaceGroupedSessions = {
+	pinned: AppSessionSummary[];
+	inlineWorkspaces: SessionWorkspaceGroup[];
+	archiveWorkspaces: SessionWorkspaceGroup[];
+};
+
+function groupSessionsByWorkspace(
+	state: SessionSidebarState,
+	options: { includeArchive?: boolean; now?: Date } = {},
+): WorkspaceGroupedSessions {
+	const { includeArchive = true, now = new Date() } = options;
+	const { archive, archiveAfterDays, workspaceSort } = state.sessionSidebar;
+	const pinnedPaths = new Set(state.pinnedSessionPaths);
+	const pinned: AppSessionSummary[] = [];
+	const source = state.allSessions ?? state.sessions;
+	const parents = parentWorkspacesByName(source);
+	const inlineMap = new Map<string, SessionWorkspaceGroup>();
+	const archiveMap = new Map<string, SessionWorkspaceGroup>();
+
+	for (const session of source) {
+		if (pinnedPaths.has(session.path)) {
+			pinned.push(session);
+			continue;
+		}
+		const date = sessionDate(session.modifiedAt);
+		const diff = date ? calendarDayDifference(date, now) : undefined;
+		const archived =
+			archive &&
+			!sessionStatus(session, state) &&
+			session.path !== state.currentSessionPath &&
+			(diff === undefined || diff >= archiveAfterDays);
+		if (archived && !includeArchive) continue;
+		const workspace = resolveSessionWorkspace(session.cwd, parents);
+		const target = archived ? archiveMap : inlineMap;
+		let group = target.get(workspace.key);
+		if (!group) {
+			group = { ...workspace, sessions: [] };
+			target.set(workspace.key, group);
+		}
+		group.sessions.push({ session, branch: workspace.branch });
+	}
+
+	const order = (map: Map<string, SessionWorkspaceGroup>) => {
+		const groups = map.values().toArray();
+		return workspaceSort === "recent"
+			? groups
+			: groups.toSorted(
+					(a, b) =>
+						workspaceCollator.compare(a.label, b.label) ||
+						a.path.localeCompare(b.path) ||
+						a.key.localeCompare(b.key),
+				);
+	};
+
+	return {
+		pinned,
+		inlineWorkspaces: order(inlineMap),
+		archiveWorkspaces: includeArchive ? order(archiveMap) : [],
+	};
+}
 
 function groupSessionsByDate(
 	state: SessionSidebarState,
@@ -414,22 +709,44 @@ function sessionGroupLabel(
 
 function renderSessionSidebarRow(
 	session: AppSessionSummary,
-	index: number,
+	index: number | undefined,
 	state: SessionSidebarState,
 	pinned: boolean,
-	reorder?: { prevPath: string; nextPath: string },
+	options: {
+		compact?: boolean;
+		showWorkspaceIcon?: boolean;
+		worktreeBranch?: string;
+		reorder?: { prevPath: string; nextPath: string };
+	} = {},
 ): string {
+	const {
+		compact = false,
+		showWorkspaceIcon = false,
+		worktreeBranch,
+		reorder,
+	} = options;
 	const current = session.path === state.currentSessionPath;
 	const status = sessionStatus(session, state);
-	const shortcut = index < 9 ? `ctrl ${index + 1}` : undefined;
+	const shortcut = index !== undefined && index < 9 ? `ctrl ${index + 1}` : undefined;
 	const deletable = status !== "running";
 	const path = JSON.stringify(session.path);
 	const prevPath = reorder ? JSON.stringify(reorder.prevPath) : "";
 	const nextPath = reorder ? JSON.stringify(reorder.nextPath) : "";
+	const faviconUrl = showWorkspaceIcon
+		? `${endpoints.sessionsFavicon}?cwd=${encodeURIComponent(session.cwd)}`
+		: undefined;
+	const rowAction = (
+		<SessionRowAction
+			session={session}
+			shortcut={current ? undefined : shortcut}
+			deletable={deletable}
+			pinned={pinned}
+		/>
+	);
 	return syncHtml(
 		<li
 			id={sessionSidebarRowId(session.path)}
-			class="session-sidebar-row"
+			class={["session-sidebar-row", compact && "session-sidebar-row-compact"]}
 			draggable={reorder ? "true" : undefined}
 			data-attr={
 				reorder &&
@@ -506,13 +823,20 @@ function renderSessionSidebarRow(
 				data-session-pinned={pinned}
 				data-session-running={status === "running"}
 				data-on:keydown__window={
-					shortcut
+					shortcut && index !== undefined
 						? resumeSessionShortcutAction(session.path, index)
 						: undefined
 				}
 			/>
 			<span class="session-sidebar-row-content">
 				<span class="session-row-heading">
+					{faviconUrl && (
+						<span
+							class="session-favicon"
+							style={`--favicon: url("${faviconUrl}")`}
+							aria-hidden="true"
+						/>
+					)}
 					<span
 						class={[
 							"session-status-transition",
@@ -528,21 +852,24 @@ function renderSessionSidebarRow(
 						)}
 					</span>
 					<SessionSidebarRenameTitle session={session} current={current} />
+					{compact && worktreeBranch && (
+						<span class="session-worktree-branch" title={worktreeBranch} safe>
+							{worktreeBranch}
+						</span>
+					)}
+					{compact && rowAction}
 				</span>
-				<span class="session-row-meta">
-					<SessionSubtitle
-						session={session}
-						class="fine-print session-row-subtitle"
-						workspaceNameOnly
-						showSubtitle={false}
-					/>
-					<SessionRowAction
-						session={session}
-						shortcut={current ? undefined : shortcut}
-						deletable={deletable}
-						pinned={pinned}
-					/>
-				</span>
+				{!compact && (
+					<span class="session-row-meta">
+						<SessionSubtitle
+							session={session}
+							class="fine-print session-row-subtitle"
+							workspaceNameOnly
+							showSubtitle={false}
+						/>
+						{rowAction}
+					</span>
+				)}
 			</span>
 		</li>,
 	);

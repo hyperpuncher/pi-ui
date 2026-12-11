@@ -7,6 +7,7 @@ export function appRenderSnapshot(
 	const store = new AppStore();
 	const values = {
 		...overrides,
+		allSessions: overrides.allSessions ?? overrides.sessions ?? store.allSessions,
 		projectRoot:
 			overrides.projectRoot ?? overrides.workspacePath ?? store.projectRoot,
 	};

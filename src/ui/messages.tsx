@@ -60,6 +60,7 @@ export type MessageRenderOptions = {
 	minimalMode?: boolean;
 	agentActive?: boolean;
 	workspacePath?: string;
+	sessionShortcuts?: ReadonlyMap<string, string>;
 };
 
 export function renderMessages(
@@ -111,6 +112,7 @@ export function renderMessages(
 								sessions.slice(0, 3),
 								authenticated,
 								sessionCatalogLoading,
+								options.sessionShortcuts,
 							)
 						: messages.map((message) =>
 								renderMessage(message, compactTools, options),
@@ -149,6 +151,7 @@ function renderEmptyMessages(
 	sessions: readonly AppSessionSummary[],
 	authenticated: boolean,
 	sessionCatalogLoading: boolean,
+	sessionShortcuts?: ReadonlyMap<string, string>,
 ) {
 	return (
 		<div class="messages-empty-state">
@@ -185,7 +188,11 @@ function renderEmptyMessages(
 							) : (
 								<div class="recent-sessions-list">
 									{sessions.map((session, index) =>
-										renderRecentSession(session, index),
+										renderRecentSession(
+											session,
+											index,
+											sessionShortcuts,
+										),
 									)}
 								</div>
 							)}
@@ -197,8 +204,14 @@ function renderEmptyMessages(
 	);
 }
 
-function renderRecentSession(session: AppSessionSummary, index: number) {
-	const shortcut = `ctrl ${index + 1}`;
+function renderRecentSession(
+	session: AppSessionSummary,
+	index: number,
+	sessionShortcuts?: ReadonlyMap<string, string>,
+) {
+	const shortcut = sessionShortcuts
+		? sessionShortcuts.get(session.path)
+		: `ctrl ${index + 1}`;
 	return (
 		<button
 			type="button"
@@ -215,7 +228,7 @@ function renderRecentSession(session: AppSessionSummary, index: number) {
 			</span>
 			<span class="recent-session-meta">
 				<DateTime dateTime={session.modifiedAt} label={session.modified} />
-				<ShortcutKbd shortcut={shortcut} />
+				{shortcut && <ShortcutKbd shortcut={shortcut} />}
 			</span>
 		</button>
 	);

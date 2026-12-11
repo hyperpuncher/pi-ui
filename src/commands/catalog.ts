@@ -13,6 +13,8 @@ export type AppCommandId =
 	| "toggle-tool-output"
 	| "toggle-toolbar"
 	| "toggle-archive"
+	| "toggle-workspace-grouping"
+	| "toggle-workspace-sort"
 	| "switch-model"
 	| "cycle-model"
 	| "cycle-thinking"
@@ -110,6 +112,16 @@ export const appCommandCatalog: AppCommandMetadata[] = [
 		id: "toggle-archive",
 		title: "Toggle session archive",
 		description: "Group or reveal older sessions in the sidebar",
+	},
+	{
+		id: "toggle-workspace-grouping",
+		title: "Toggle workspace grouping",
+		description: "Group sidebar sessions by workspace or by date",
+	},
+	{
+		id: "toggle-workspace-sort",
+		title: "Toggle workspace sort order",
+		description: "Sort workspace groups alphabetically or by recency",
 	},
 	{
 		id: "switch-model",

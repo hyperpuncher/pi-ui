@@ -213,8 +213,10 @@ all options with their defaults:
 	"sessionSidebar": {
 		"archive": true,
 		"archiveAfterDays": 1,
+		"groupByWorkspace": true,
 		"open": true,
-		"width": 288
+		"width": 288,
+		"workspaceSort": "name"
 	},
 	"theme": "system",
 	"toolOutputHidden": true,

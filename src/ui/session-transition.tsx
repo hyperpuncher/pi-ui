@@ -36,6 +36,11 @@ export function sessionListClickAction(options: { closeDialog?: boolean } = {}):
 	const target = evt.target.closest('[data-session-path]');
 	if (target && $_sessionTransitionStatus !== 'loading') {
 		${options.closeDialog ? "document.getElementById('session-dialog')?.close();" : ""}
+		const archive = target.closest('#session-sidebar-archive');
+		if (archive) {
+			archive.querySelectorAll('details[open]').forEach((group) => (group.open = false));
+			archive.open = false;
+		}
 		@post('${endpoints.sessionsResume}', {
 			payload: { sessionPath: target.dataset.sessionPath },
 			retry: 'never',

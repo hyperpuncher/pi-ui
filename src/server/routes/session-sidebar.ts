@@ -3,6 +3,7 @@ import { updateAppConfig } from "#src/server/app-config.ts";
 import { datastarResponse } from "#src/server/datastar.ts";
 import {
 	reorderPinnedSessions,
+	writeCollapsedWorkspaces,
 	writePinnedSessions,
 } from "#src/server/pinned-sessions.ts";
 import type { RouteMap } from "#src/server/route.ts";
@@ -13,6 +14,7 @@ import {
 	normalizeSessionSidebarPreferences,
 	type SessionSidebarPreferences,
 } from "#src/session-sidebar-types.ts";
+import { isBoolean } from "#src/utils/type-guards.ts";
 
 async function persistSessionSidebar(
 	context: RouteContext,
@@ -53,6 +55,46 @@ export const sessionSidebarRoutes = {
 			return datastarResponse();
 		},
 	},
+	[endpoints.sessionSidebarGroupByWorkspace]: {
+		POST: async (_request, context) => {
+			await persistSessionSidebar(context, {
+				groupByWorkspace: !context.store.sessionSidebar.groupByWorkspace,
+			});
+			context.renderer.requestCommit();
+			return datastarResponse();
+		},
+	},
+	[endpoints.sessionSidebarWorkspaceSort]: {
+		POST: async (_request, context) => {
+			await persistSessionSidebar(context, {
+				workspaceSort:
+					context.store.sessionSidebar.workspaceSort === "name"
+						? "recent"
+						: "name",
+			});
+			context.renderer.requestCommit();
+			return datastarResponse();
+		},
+	},
+	[endpoints.sessionSidebarGroupToggle]: {
+		POST: async (request, context) => {
+			const signals = await readActionSignals(request);
+			const groupId = requiredString(signals, "groupId").trim();
+			const current = context.store.collapsedSessionWorkspaces;
+			const shouldCollapse = isBoolean(signals.open)
+				? !signals.open
+				: !current.includes(groupId);
+			if (shouldCollapse !== current.includes(groupId)) {
+				const next = shouldCollapse
+					? [...current, groupId]
+					: current.filter((id) => id !== groupId);
+				context.store.collapsedSessionWorkspaces =
+					await writeCollapsedWorkspaces(next);
+				context.renderer.requestCommit();
+			}
+			return datastarResponse();
+		},
+	},
 	[endpoints.sessionSidebarPin]: {
 		POST: async (request, context) => {
 			const path = requiredString(
@@ -60,9 +102,11 @@ export const sessionSidebarRoutes = {
 				"sessionPath",
 			).trim();
 			const current = context.store.pinnedSessionPaths;
-			const pinned = current.includes(path)
+			const unpinning = current.includes(path);
+			const pinned = unpinning
 				? current.filter((candidate) => candidate !== path)
 				: [path, ...current];
+			if (unpinning) context.store.expandWorkspaceGroupForSession(path);
 			await persistPinnedSessions(context, pinned);
 			context.renderer.requestCommit();
 			return datastarResponse();
