@@ -116,10 +116,7 @@ function handleClick(event) {
 	if (!(target instanceof Element)) return;
 	const slash = target.closest('[data-picker-kind="slash"]');
 	const file = target.closest('[data-picker-kind="file"]');
-	if (target.closest("[data-file-trigger]")) {
-		event.preventDefault();
-		insertFilePrefix();
-	} else if (target.closest("[data-send-trigger]") || slash instanceof HTMLElement) {
+	if (target.closest("[data-send-trigger]") || slash instanceof HTMLElement) {
 		closePickers(true);
 	} else if (file instanceof HTMLElement) {
 		event.preventDefault();
@@ -190,19 +187,6 @@ export function completeSlashText(replacement) {
 
 export function completeSlashCommand(name) {
 	completeSlashText(`/${name} `);
-}
-
-function insertFilePrefix() {
-	const input = promptInput();
-	if (!input) return;
-	filePickerSuppressUntilInput = false;
-	const cursor = input.selectionStart;
-	const needsSpace = cursor > 0 && !/\s/.test(input.value[cursor - 1] ?? "");
-	const insert = `${needsSpace ? " " : ""}@`;
-	input.setRangeText(insert, cursor, input.selectionEnd, "end");
-	input.dispatchEvent(new Event("input", { bubbles: true }));
-	input.focus();
-	queueFileSearch(input);
 }
 
 export function closePickers(suppressUntilInput = false) {

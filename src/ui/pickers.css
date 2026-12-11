@@ -78,7 +78,6 @@
 	.picker-row-content {
 		min-width: 0;
 	}
-	.picker-row-title,
 	.picker-row-description,
 	.command-item-title,
 	.command-item-description,
@@ -87,9 +86,6 @@
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
-	}
-	.picker-row-title {
-		font-weight: 500;
 	}
 	.picker-row-description,
 	.command-item-description {

@@ -3,7 +3,7 @@ import type { AppStateSnapshot } from "#src/state/app-store.ts";
 import { syncHtml } from "#src/ui/sync-html.ts";
 import { primaryModifierExpression } from "#src/utils/keyboard.ts";
 
-export function resumeSessionAction(
+function resumeSessionAction(
 	path: string,
 	options: { closeDialog?: boolean } = {},
 ): string {
