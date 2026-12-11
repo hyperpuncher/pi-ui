@@ -16,7 +16,8 @@
 		transition: transform 220ms cubic-bezier(0.32, 0.72, 0, 1);
 	}
 
-	#chat-pane:has(> #messages.messages-empty) > .prompt-box {
+	/* Avoid :has() on #chat-pane (a @container ancestor): it forces interleaved style recalc across #messages during streaming. */
+	#messages.messages-empty ~ .prompt-box {
 		transform: translateY(
 			min(0px, max(calc(-100cqh + 100% + 2rem), calc(-52cqh + 50%)))
 		);
@@ -40,7 +41,7 @@
 			display 150ms allow-discrete;
 	}
 
-	#chat-pane:has(> #messages.messages-empty) .prompt-empty-hint {
+	#messages.messages-empty ~ .prompt-box .prompt-empty-hint {
 		display: flex;
 		opacity: 1;
 
