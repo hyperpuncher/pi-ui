@@ -131,7 +131,10 @@ export async function regenerateAutoTitle(
 		messages: [
 			{
 				role: "user" as const,
-				content: parts.join("\n\n").slice(0, conversationLimit),
+				content: formatUserMessage(
+					parts.join("\n\n").slice(0, conversationLimit),
+					config.prompt,
+				),
 				timestamp: Date.now(),
 			},
 		],
@@ -154,7 +157,10 @@ function initialTitleContext(
 		messages: [
 			{
 				role: "user" as const,
-				content: `First user message:\n<user-message>\n${firstUserMessage}\n</user-message>`,
+				content: formatUserMessage(
+					`First user message:\n<user-message>\n${firstUserMessage}\n</user-message>`,
+					userPrompt,
+				),
 				timestamp: Date.now(),
 			},
 		],
@@ -167,14 +173,22 @@ function formatSystemPrompt(
 	userPrompt: string,
 ): string {
 	return [
+		userPrompt
+			? `Required title style (always obey, overrides all other rules): ${userPrompt}`
+			: "",
 		`${intro} ${sharedTitleRules}`,
 		projectName
 			? `Never include the workspace name (${JSON.stringify(projectName)}); the sidebar already shows it next to the title.`
 			: "",
-		userPrompt ? `Follow this user-configured title style: ${userPrompt}` : "",
 	]
 		.filter(Boolean)
 		.join("\n");
+}
+
+function formatUserMessage(body: string, userPrompt: string): string {
+	return userPrompt
+		? `${body}\n\nReply with only the title (style: ${userPrompt}).`
+		: body;
 }
 
 function sessionProjectName(cwd: string | undefined): string | undefined {
