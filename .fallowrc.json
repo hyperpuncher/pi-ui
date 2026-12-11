@@ -6,10 +6,8 @@
 		"src/extensions/codemode/worker.ts",
 		"scripts/*.ts",
 		"src/client/code-theme.ts",
-		"src/client/theme-lab.js",
 		"src/client/workspace-review.ts",
 		"src/ui/app.css",
-		"src/ui/theme-lab.css",
 		"static/app/main.js",
 		"static/theme.js",
 		"tools/oxlint/anti-slop/index.ts"

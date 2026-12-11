@@ -11,7 +11,6 @@ export const assetRoutes = {
 				renderPage(context.store, initial.transcript, {
 					appVersion: context.appVersion,
 					streamRevision: initial.revision,
-					themeLab: context.themeLab,
 				}),
 				{
 					headers: {

@@ -30,7 +30,6 @@ import {
 } from "#src/ui/session-transition.tsx";
 import { syncHtml } from "#src/ui/sync-html.ts";
 import { renderThemeDialog } from "#src/ui/theme-dialog.tsx";
-import { renderThemeLab } from "#src/ui/theme-lab.tsx";
 import { renderToolbar } from "#src/ui/toolbar.tsx";
 import { renderTreePicker } from "#src/ui/tree-picker.tsx";
 import { renderWorkspaceReview } from "#src/ui/workspace-review.tsx";
@@ -44,17 +43,12 @@ import { gitPaneRatioDefault } from "#src/workspace-review-types.ts";
 type PageRenderOptions = {
 	appVersion?: string;
 	streamRevision?: string;
-	themeLab?: boolean;
 };
 
 export function renderPage(
 	state: AppStateSnapshot,
 	transcript: string,
-	{
-		appVersion = "development",
-		streamRevision,
-		themeLab = false,
-	}: PageRenderOptions = {},
+	{ appVersion = "development", streamRevision }: PageRenderOptions = {},
 ): string {
 	const staticBase = `/static/${appVersion}`;
 	const streamQuery =
@@ -71,7 +65,6 @@ export function renderPage(
 			<html
 				lang="en"
 				style={`--font-sans: ${fonts.sans}; --font-mono: ${fonts.mono};`}
-				data-theme-lab={themeLab}
 			>
 				<head>
 					<meta charset="utf-8" />
@@ -98,16 +91,7 @@ export function renderPage(
 					<link rel="apple-touch-icon" href={`${staticBase}/icon-180.png`} />
 					<script src={`${staticBase}/theme.js`}></script>
 					<link rel="stylesheet" href={`${staticBase}/app.css`} />
-					{themeLab && (
-						<link rel="stylesheet" href={`${staticBase}/theme-lab.css`} />
-					)}
 					<script type="module" src={`${staticBase}/build/main.js`}></script>
-					{themeLab && (
-						<script
-							type="module"
-							src={`${staticBase}/build/theme-lab.js`}
-						></script>
-					)}
 					<script
 						type="module"
 						src={`${staticBase}/vendor/datastar.js`}
@@ -203,7 +187,6 @@ export function renderPage(
 					}`}
 				>
 					{state.datastarInspector && <datastar-inspector />}
-					{themeLab && renderThemeLab()}
 					{renderDebugOverlay(state)}
 					<div
 						id="file-drop-overlay"

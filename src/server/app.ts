@@ -122,7 +122,6 @@ export async function createApp(options: CreateAppOptions = {}) {
 		transferredFiles,
 		updates,
 		appVersion: staticAssets.version,
-		themeLab: process.env.PI_UI_THEME_LAB === "1",
 		serveStatic: (request) => staticAssets.serve(request),
 		openWorkspace: (path) =>
 			openWorkspace(path, store, resources, transitions, autoTitle, onSessionDone),

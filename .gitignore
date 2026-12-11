@@ -7,7 +7,6 @@ static/vendor/datastar-inspector.min.js
 
 src/ui/fonts.css
 static/app.css
-static/theme-lab.css
 static/build/
 /plans
 /docs

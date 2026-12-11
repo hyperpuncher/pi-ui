@@ -1,18 +1,10 @@
 import { rm } from "node:fs/promises";
 
-const themeLab = process.env.PI_UI_THEME_LAB === "1";
-
-await Promise.all([
-	rm("static/build", { recursive: true, force: true }),
-	rm("static/theme-lab.css", { force: true }),
-]);
+await rm("static/build", { recursive: true, force: true });
 
 const results = await Promise.all([
 	Bun.build({
-		entrypoints: [
-			"static/app/main.js",
-			...(themeLab ? ["src/client/theme-lab.js"] : []),
-		],
+		entrypoints: ["static/app/main.js"],
 		outdir: "static/build",
 		target: "browser",
 		format: "esm",
@@ -34,7 +26,7 @@ const results = await Promise.all([
 		ignoreDCEAnnotations: true,
 	}),
 	Bun.build({
-		entrypoints: ["src/ui/app.css", ...(themeLab ? ["src/ui/theme-lab.css"] : [])],
+		entrypoints: ["src/ui/app.css"],
 		outdir: "static",
 		naming: "[name].[ext]",
 		minify: true,

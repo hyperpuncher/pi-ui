@@ -17,7 +17,6 @@ export interface RouteResources {
 export interface RouteContext {
 	clientAddress?: string;
 	appVersion: string;
-	themeLab: boolean;
 	store: AppStore;
 	renderer: UiRenderer;
 	notificationClients: DatastarClientHub;

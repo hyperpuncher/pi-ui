@@ -65,18 +65,6 @@ test("page assets use the current immutable content version", async () => {
 	assertStringIncludes(html, `appVersion=${context.appVersion}`);
 	assertStringIncludes(html, " data-keybind-hints ");
 	assertStringExcludes(html, " data-minimal-mode ");
-	assertStringExcludes(html, 'id="theme-lab"');
-	assertStringExcludes(html, "/theme-lab.css");
-	assertStringExcludes(html, "/build/theme-lab.js");
-
-	context.themeLab = true;
-	const themeLabPage = await createRouter(context).fetch(
-		new Request("http://localhost/"),
-	);
-	const themeLabHtml = await themeLabPage.text();
-	assertStringIncludes(themeLabHtml, 'id="theme-lab"');
-	assertStringIncludes(themeLabHtml, "/theme-lab.css");
-	assertStringIncludes(themeLabHtml, "/build/theme-lab.js");
 
 	context.store.keybindHints = false;
 	context.store.minimalMode = true;
@@ -1320,14 +1308,12 @@ function fakeContext(
 	overrides: {
 		host?: RuntimeController;
 		renderer?: UiRenderer;
-		themeLab?: boolean;
 		transferredFiles?: RouteContext["transferredFiles"];
 	} = {},
 ): RouteContext {
 	const store = new AppStore();
 	return {
 		appVersion: "test-version",
-		themeLab: overrides.themeLab ?? false,
 		store,
 		renderer:
 			overrides.renderer ??
