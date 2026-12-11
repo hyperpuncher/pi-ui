@@ -9,8 +9,7 @@
 		"src/client/workspace-review.ts",
 		"src/ui/app.css",
 		"static/app/main.js",
-		"static/theme.js",
-		"tools/oxlint/anti-slop/index.ts"
+		"static/theme.js"
 	],
 	"ignorePatterns": ["static/vendor/**"],
 	"ignoreBinaries": ["dsfmt"],
@@ -20,7 +19,6 @@
 		"@earendil-works/pi-schema",
 		"@earendil-works/pi-tui",
 		"@iconify-json/lucide",
-		"@oxlint/plugins",
 		"@pierre/diffs",
 		"@pierre/highlights",
 		"@pierre/trees",

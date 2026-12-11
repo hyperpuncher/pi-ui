@@ -59,7 +59,6 @@
 		"@earendil-works/pi-tui": "^1.9.1",
 		"@iconify-json/lucide": "^1.2.165",
 		"@kitajs/html": "^5.0.0-next.4",
-		"@oxlint/plugins": "^1.97.0",
 		"@pierre/diffs": "^1.7.3",
 		"@pierre/highlights": "^0.7.0",
 		"@pierre/trees": "^1.2.0",
