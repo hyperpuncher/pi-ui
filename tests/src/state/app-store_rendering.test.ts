@@ -8,7 +8,7 @@ import {
 	type TranscriptMessageInput,
 	TranscriptState,
 } from "#src/state/transcript-state.ts";
-import { projectBackendSignals } from "#src/ui/backend-signals.ts";
+import { projectBackendSignals, promptPlaceholder } from "#src/ui/backend-signals.ts";
 import { loadHighlighter } from "#src/ui/diffs.ts";
 import { renderPage } from "#src/ui/page.tsx";
 import { UiRenderer } from "#src/ui/ui-renderer.ts";
@@ -94,13 +94,14 @@ test("asynchronous state changes send one latest view instead of intermediate tr
 	assertNotIncludes(output, "batch usage 0");
 });
 
-test("empty chat refreshes login, catalog loading, and recent sessions", async () => {
+test("empty chat refreshes login on auth and updates placeholder on first message", async () => {
 	const state = createState();
 	const reader = responseReader(state.createStream(connection().signal));
 	const initial = await readUntil(reader, (text) =>
 		text.includes("event: datastar-patch-signals"),
 	);
 	assertIncludes(initial, "messages-empty-login");
+	assertIncludes(initial, '"_promptPlaceholder":"ask pi anything…"');
 
 	state.setModels([configuredModel], "fixture/fixture-model");
 	const authenticated = await readUntil(reader, (text) =>
@@ -108,27 +109,49 @@ test("empty chat refreshes login, catalog loading, and recent sessions", async (
 	);
 	assertIncludes(authenticated, "data: selector #messages");
 	assertNotIncludes(authenticated, "messages-empty-login");
-	assertIncludes(authenticated, "recent-sessions-loading");
+	assertIncludes(authenticated, '"_promptPlaceholder":"ask fixture anything…"');
 
-	state.setSessionCatalog([
-		{
-			path: "/sessions/recent.jsonl",
-			cwd: "/workspace",
-			title: "Recent fixture",
-			messageCount: 1,
-			modified: "now",
-		},
-	]);
-	state.setSessionCatalogLoading(false);
-	const loaded = await readUntil(reader, (text) =>
+	state.appendMessage("user", "hello");
+	const started = await readUntil(reader, (text) =>
 		text.includes("event: datastar-patch-signals"),
 	);
-	const transcript =
-		loaded
-			.split("\n\n")
-			.find((event) => event.includes("data: selector #messages\n")) ?? "";
-	assertIncludes(transcript, "Recent fixture");
-	assertNotIncludes(transcript, "recent-sessions-loading");
+	assertIncludes(started, "data: selector #messages");
+	assertNotIncludes(started, "messages-empty-login");
+	assertIncludes(started, '"_promptPlaceholder":"@ for files, / for commands…"');
+});
+
+test("promptPlaceholder normalizes model ids and follows chat state", () => {
+	const msg = [{ id: "m-1", role: "user" as const, text: "hi", timestamp }];
+	const cases = [
+		[
+			{ isTemporarySession: true, currentModel: "google/gemini-4-neon" },
+			"temporary chat…",
+		],
+		[{ currentModel: "google/gemini-4-neon" }, "ask gemini anything…"],
+		[
+			{ currentModel: "amazon-bedrock/us.anthropic.claude-sonnet-4-v1:0" },
+			"ask claude anything…",
+		],
+		[
+			{ currentModel: "openrouter/meta-llama/llama-3.3-70b-instruct:free" },
+			"ask llama anything…",
+		],
+		[{ currentModel: "custom/12345" }, "ask pi anything…"],
+		[{ messages: msg, activityText: "Working" }, "steer or queue a follow-up…"],
+		[{ messages: msg }, "@ for files, / for commands…"],
+	] as const;
+	for (const [overrides, expected] of cases) {
+		assertEqual(
+			promptPlaceholder({
+				isTemporarySession: false,
+				messages: [],
+				activityText: undefined,
+				currentModel: undefined,
+				...overrides,
+			}),
+			expected,
+		);
+	}
 });
 
 test("tool display changes rerender only the active presentation", async () => {

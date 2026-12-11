@@ -14,7 +14,7 @@ import type {
 import { FrameScheduler } from "#src/state/frame-scheduler.ts";
 import type { TranscriptMessage } from "#src/state/transcript-state.ts";
 import { renderAuthDialog } from "#src/ui/auth-dialog.tsx";
-import { projectBackendSignals } from "#src/ui/backend-signals.ts";
+import { projectBackendSignals, promptPlaceholder } from "#src/ui/backend-signals.ts";
 import {
 	clientScripts,
 	enterTranscriptSession,
@@ -31,7 +31,7 @@ import {
 import { renderOlderMessagesTrigger } from "#src/ui/messages.tsx";
 import { renderSlashPicker, renderWorkspaceDialogMenu } from "#src/ui/pickers.tsx";
 import { renderPromptAction } from "#src/ui/prompt-action.tsx";
-import { renderPromptQueue } from "#src/ui/prompt-box.tsx";
+import { renderPromptEmptyHint, renderPromptQueue } from "#src/ui/prompt-box.tsx";
 import { renderModelPicker, renderThinkingPicker } from "#src/ui/prompt-pickers.tsx";
 import { renderPromptStart } from "#src/ui/prompt-start.tsx";
 import { renderPromptStatus } from "#src/ui/prompt-status.tsx";
@@ -281,6 +281,8 @@ export class UiRenderer implements AppStorePresentation {
 					);
 					this.transcriptSessionKey = sessionKey;
 				}
+				const wasEmpty = this.transcriptWasEmpty;
+				const nextEmpty = state.messages.length === 0;
 				this.hub.patchElement(
 					this.messages.renderTranscript(state),
 					"#messages",
@@ -288,7 +290,12 @@ export class UiRenderer implements AppStorePresentation {
 						scripts,
 					},
 				);
-				this.transcriptWasEmpty = state.messages.length === 0;
+				this.transcriptWasEmpty = nextEmpty;
+				if (wasEmpty !== nextEmpty && !viewPending) {
+					this.hub.patchSignals(
+						JSON.stringify({ _promptPlaceholder: promptPlaceholder(state) }),
+					);
+				}
 			}
 			this.transcriptPending = false;
 		}
@@ -383,6 +390,7 @@ export class UiRenderer implements AppStorePresentation {
 			`<title id="document-title">${Bun.escapeHTML(snapshot.documentTitle)}</title>` +
 			renderPromptAction(snapshot) +
 			renderPromptQueue(snapshot) +
+			renderPromptEmptyHint(snapshot) +
 			renderToolbar(snapshot) +
 			renderPromptStatus(snapshot) +
 			renderExtensionWidgets(snapshot, "aboveEditor") +

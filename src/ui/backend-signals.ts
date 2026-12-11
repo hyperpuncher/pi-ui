@@ -11,6 +11,7 @@ export type BackendSignals = {
 	_fontMono: string;
 	_fontSans: string;
 	_promptHistory: readonly string[];
+	_promptPlaceholder: string;
 	_promptSessionKey: string;
 	_thinkingHidden: boolean;
 	_theme: AppStateSnapshot["theme"];
@@ -28,6 +29,30 @@ export type BackendSignals = {
 	_workspaceReviewStatsKnown: boolean;
 };
 
+function modelPlaceholderSubject(currentModel?: string): string {
+	const base = currentModel?.slice(currentModel.lastIndexOf("/") + 1) ?? "";
+	const token = base
+		.replace(/^(?:[a-z]+\.)+(?=[a-z])/i, "")
+		.split(/[-_.:]/, 1)[0]
+		?.replace(/\d+$/, "")
+		.toLowerCase();
+	return token && /^[a-z]{2,16}$/.test(token) ? token : "pi";
+}
+
+export function promptPlaceholder(
+	state: Pick<
+		AppStateSnapshot,
+		"isTemporarySession" | "messages" | "activityText" | "currentModel"
+	>,
+): string {
+	if (state.isTemporarySession) return "temporary chat…";
+	if (state.messages.length === 0) {
+		return `ask ${modelPlaceholderSubject(state.currentModel)} anything…`;
+	}
+	if (state.activityText) return "steer or queue a follow-up…";
+	return "@ for files, / for commands…";
+}
+
 export function projectBackendSignals(state: AppStateSnapshot): BackendSignals {
 	const codeThemes = activeCodeThemes;
 	const fonts = getActiveFonts();
@@ -40,6 +65,7 @@ export function projectBackendSignals(state: AppStateSnapshot): BackendSignals {
 		_fontMono: fonts.mono,
 		_fontSans: fonts.sans,
 		_promptHistory: state.promptHistory,
+		_promptPlaceholder: promptPlaceholder(state),
 		_promptSessionKey: state.promptSessionKey,
 		_thinkingHidden: state.thinkingHidden,
 		_theme: state.theme,

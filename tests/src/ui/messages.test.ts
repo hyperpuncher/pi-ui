@@ -429,14 +429,14 @@ test("older messages use one wrapper with a load spinner", () => {
 		text: "hello",
 		timestamp: new Date(0),
 	};
-	const html = renderMessages([message], { description: "Send", keys: "enter" }, true);
+	const html = renderMessages([message], true);
 	assertStringIncludes(html, "data-indicator:_history-loading");
 	assertStringIncludes(html, 'data-show="$_historyLoading"');
 	assertStringIncludes(html, "@post('/messages/older'");
 	assertStringIncludes(html, "data-on:pi-ui-older=");
 	assertStringIncludes(html, "!$_historyLoading");
 	assertStringIncludes(html, "Loading older messages");
-	const idle = renderMessages([message], { description: "Send", keys: "enter" }, false);
+	const idle = renderMessages([message], false);
 	assertStringIncludes(idle, 'id="older-messages-trigger"');
 	assertStringExcludes(idle, 'data-active="1"');
 	assertStringExcludes(idle, "@post('/messages/older'");
@@ -454,27 +454,6 @@ test("thought visibility does not wait for per-row signal effects", () => {
 	assertStringIncludes(html, '<strong data-markdown="strong">reasoning</strong>');
 	assertStringExcludes(html, "data-show");
 	assertStringExcludes(html, "data-ignore-morph");
-});
-
-test("partial recent sessions stay visible during full catalog loading", () => {
-	const loading = renderMessages(
-		[],
-		{ description: "Send", keys: "enter" },
-		false,
-		[
-			{
-				path: "/sessions/recent.jsonl",
-				cwd: "/workspace",
-				title: "Recent session",
-				messageCount: 1,
-				modified: "Now",
-			},
-		],
-		true,
-		true,
-	);
-	assertStringIncludes(loading, "Recent session");
-	assertStringExcludes(loading, 'aria-label="Loading recent sessions"');
 });
 
 test("collapsed thinking renders expandable details with active and completed states", () => {

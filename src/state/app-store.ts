@@ -7,6 +7,7 @@ import {
 	sessionWorkspaceGroupId,
 } from "#src/session-sidebar-types.ts";
 import {
+	type TranscriptEmptyHint,
 	type TranscriptMessage,
 	type TranscriptMessageInput,
 	type TranscriptMessageOptions,
@@ -155,7 +156,7 @@ export type AppUsage = {
 	compactionCount?: number;
 	limits?: Readonly<AppUsageLimits>;
 };
-export type AppKeybindHint = { keys: string; description: string };
+export type AppKeybindHint = TranscriptEmptyHint;
 
 export type UiCommitEffect =
 	| { type: "script"; script: string }

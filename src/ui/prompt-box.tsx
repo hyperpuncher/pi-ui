@@ -1,6 +1,7 @@
 import { activeKeybind, keybindAction, keybindAria } from "#src/keybinds.ts";
 import { endpoints } from "#src/server/routes/endpoints.ts";
 import type { AppStateSnapshot } from "#src/state/app-store.ts";
+import { promptPlaceholder } from "#src/ui/backend-signals.ts";
 import { renderExtensionWidgets } from "#src/ui/extension-widgets.tsx";
 import { Icon } from "#src/ui/icon.tsx";
 import { ShortcutKbd, ShortcutTooltip } from "#src/ui/keyboard.tsx";
@@ -80,12 +81,8 @@ export function renderPromptBox(state: AppStateSnapshot): string {
 						<textarea
 							id="prompt-input"
 							class="prompt-input"
-							placeholder={
-								state.isTemporarySession
-									? "Temporary chat"
-									: "Ask pi anything…"
-							}
-							data-attr:placeholder="$_temporarySession ? 'Temporary chat' : 'Ask pi anything…'"
+							placeholder={promptPlaceholder(state)}
+							data-attr:placeholder="$_promptPlaceholder"
 							aria-label="Message"
 							aria-autocomplete="list"
 							aria-haspopup="listbox"
@@ -205,7 +202,17 @@ export function renderPromptBox(state: AppStateSnapshot): string {
 					{renderThinkingPicker(state)}
 				</div>
 			</footer>
+			{renderPromptEmptyHint(state)}
 		</div>,
+	);
+}
+
+export function renderPromptEmptyHint(state: AppStateSnapshot): string {
+	return syncHtml(
+		<p id="prompt-empty-hint" class="prompt-empty-hint" data-keybind-hint>
+			<ShortcutKbd shortcut={state.emptyChatHint.keys} />
+			<span safe>{state.emptyChatHint.description}</span>
+		</p>,
 	);
 }
 

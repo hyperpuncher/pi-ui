@@ -88,29 +88,13 @@ test("a picker shortcut is not also handled by the sidebar after closing the dia
 	}
 });
 
-test("empty chat shows login instead of recent sessions without auth", () => {
-	const html = renderMessages(
-		[],
-		{ keys: "/", description: "Open commands" },
-		false,
-		[
-			{
-				path: "/sessions/one.json",
-				cwd: "/workspace",
-				title: "One",
-				messageCount: 1,
-				modified: "Today",
-			},
-		],
-		false,
-	);
+test("empty chat shows login without auth", () => {
+	const html = renderMessages([], false, false);
 	assertStringIncludes(html, "/login");
 	assertStringIncludes(html, "/auth/open-login");
-	assertStringExcludes(html, "Recent sessions");
-	assertStringExcludes(html, "/sessions/resume");
 });
 
-test("resume renderers share loading behavior and disable controls", () => {
+test("session picker shares loading behavior and disables controls", () => {
 	const session = {
 		path: "/sessions/one.json",
 		cwd: "/workspace",
@@ -118,19 +102,14 @@ test("resume renderers share loading behavior and disable controls", () => {
 		messageCount: 1,
 		modified: "Today",
 	};
-	const recent = renderMessages([], { keys: "ctrl 1", description: "Resume" }, false, [
-		session,
-	]);
 	const picker = renderSessionPicker(
 		appRenderSnapshot({
 			sessions: [session],
 			currentSessionPath: undefined,
 		}),
 	);
-	for (const html of [recent, picker]) {
-		assertStringIncludes(html, "/sessions/resume");
-		assertStringIncludes(html, "$_sessionTransitionStatus");
-	}
+	assertStringIncludes(picker, "/sessions/resume");
+	assertStringIncludes(picker, "$_sessionTransitionStatus");
 });
 
 test("session picker command state morphs on the app stream", async () => {

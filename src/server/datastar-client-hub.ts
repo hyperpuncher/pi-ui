@@ -72,6 +72,11 @@ export class DatastarClientHub {
 		this.broadcast((client) => client.executeScript(script));
 	}
 
+	patchSignals(signals: string): void {
+		if (!signals || signals === "{}") return;
+		this.broadcast((client) => client.patchSignals(signals));
+	}
+
 	patchElement(
 		elements: string,
 		selector: string,

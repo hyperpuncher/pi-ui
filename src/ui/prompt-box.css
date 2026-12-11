@@ -13,6 +13,46 @@
 		max-width: var(--prompt-max-width);
 		margin-inline: auto;
 		font-size: var(--text-base);
+		transition: transform 220ms cubic-bezier(0.32, 0.72, 0, 1);
+	}
+
+	#chat-pane:has(> #messages.messages-empty) > .prompt-box {
+		transform: translateY(
+			min(0px, max(calc(-100cqh + 100% + 2rem), calc(-52cqh + 50%)))
+		);
+	}
+
+	.prompt-empty-hint {
+		position: absolute;
+		inset-inline: 0;
+		inset-block-start: 100%;
+		display: none;
+		align-items: center;
+		justify-content: center;
+		gap: 0.5rem;
+		margin-block-start: 1rem;
+		color: var(--text-muted);
+		font-size: var(--text-sm);
+		opacity: 0;
+		pointer-events: none;
+		transition:
+			opacity 150ms var(--ease-out),
+			display 150ms allow-discrete;
+	}
+
+	#chat-pane:has(> #messages.messages-empty) .prompt-empty-hint {
+		display: flex;
+		opacity: 1;
+
+		@starting-style {
+			opacity: 0;
+		}
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.prompt-box {
+			transition: none;
+		}
 	}
 
 	.prompt-popovers {

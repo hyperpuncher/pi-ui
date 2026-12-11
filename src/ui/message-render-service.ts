@@ -25,7 +25,6 @@ import {
 } from "#src/ui/messages.tsx";
 import { BoundedCache, deleteStringKeysWithPrefix } from "#src/ui/render-cache.ts";
 import type { AppMessage } from "#src/ui/render-state.ts";
-import { sidebarSessionShortcuts } from "#src/ui/session-sidebar.tsx";
 import { formatElapsedSeconds } from "#src/utils/format.ts";
 import { probeImageDimensions } from "#src/utils/image-dimensions.ts";
 import { attachmentFileKind } from "#static/app/attachment-file.js";
@@ -181,21 +180,14 @@ export class MessageRenderService {
 	renderTranscript(snapshot: AppStateSnapshot): string {
 		return renderMessages(
 			this.projectMessages(snapshot.messages),
-			snapshot.emptyChatHint,
 			snapshot.hasOlderMessages,
-			snapshot.sessions,
 			snapshot.models.some((model) => model.configured),
-			snapshot.sessionCatalogLoading,
 			snapshot.minimalMode || snapshot.toolOutputHidden,
 			{
 				thinkingHidden: snapshot.thinkingHidden,
 				minimalMode: snapshot.minimalMode,
 				agentActive: Boolean(snapshot.activityText),
 				workspacePath: snapshot.projectRoot,
-				sessionShortcuts:
-					snapshot.messages.length === 0
-						? sidebarSessionShortcuts(snapshot)
-						: undefined,
 			},
 		);
 	}

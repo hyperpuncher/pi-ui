@@ -7,7 +7,6 @@ import { authDialogAction } from "#src/commands/actions.ts";
 import { keybindActions, keybindAria } from "#src/keybinds.ts";
 import { codeThemeKey } from "#src/pierre-theme.ts";
 import { endpoints } from "#src/server/routes/endpoints.ts";
-import type { AppKeybindHint, AppSessionSummary } from "#src/state/app-store.ts";
 import type { TranscriptMessageTitlePart } from "#src/state/transcript-state.ts";
 import {
 	type CodeSnippet,
@@ -17,14 +16,10 @@ import {
 	highlightCodemode,
 } from "#src/ui/bash-highlight.ts";
 import { createHighlightPalette, encodeHighlightLines } from "#src/ui/code-highlights.ts";
-import { DateTime } from "#src/ui/date-time.tsx";
 import { Icon } from "#src/ui/icon.tsx";
-import { ShortcutKbd } from "#src/ui/keyboard.tsx";
 import { renderMarkdownStreaming } from "#src/ui/markdown.tsx";
 import { BoundedCache } from "#src/ui/render-cache.ts";
 import type { AppMessage } from "#src/ui/render-state.ts";
-import { SessionSubtitle } from "#src/ui/session-summary.tsx";
-import { resumeSessionAction } from "#src/ui/session-transition.tsx";
 import { loaderIcon, StatusIcon } from "#src/ui/status-icon.tsx";
 import { syncHtml } from "#src/ui/sync-html.ts";
 import { splitFileMentions } from "#src/utils/file-mentions.ts";
@@ -60,16 +55,12 @@ export type MessageRenderOptions = {
 	minimalMode?: boolean;
 	agentActive?: boolean;
 	workspacePath?: string;
-	sessionShortcuts?: ReadonlyMap<string, string>;
 };
 
 export function renderMessages(
 	messages: readonly AppMessage[],
-	emptyHint: AppKeybindHint,
 	hasOlderMessages = false,
-	sessions: readonly AppSessionSummary[] = [],
 	authenticated = true,
-	sessionCatalogLoading = false,
 	compactTools = true,
 	options: MessageRenderOptions = {},
 ): string {
@@ -107,13 +98,7 @@ export function renderMessages(
 					</div>
 					{renderOlderMessagesTrigger(hasOlderMessages)}
 					{messages.length === 0
-						? renderEmptyMessages(
-								emptyHint,
-								sessions.slice(0, 3),
-								authenticated,
-								sessionCatalogLoading,
-								options.sessionShortcuts,
-							)
+						? renderEmptyMessages(authenticated)
 						: messages.map((message) =>
 								renderMessage(message, compactTools, options),
 							)}
@@ -146,91 +131,20 @@ export function renderOlderMessagesTrigger(active: boolean): string {
 	);
 }
 
-function renderEmptyMessages(
-	emptyHint: AppKeybindHint,
-	sessions: readonly AppSessionSummary[],
-	authenticated: boolean,
-	sessionCatalogLoading: boolean,
-	sessionShortcuts?: ReadonlyMap<string, string>,
-) {
+function renderEmptyMessages(authenticated: boolean) {
+	if (authenticated) return undefined;
 	return (
-		<div class="messages-empty-state">
-			<div class="messages-empty-content">
-				<p class="messages-empty-title">What can I help with?</p>
-				<p class="messages-empty-hint" data-keybind-hint>
-					<ShortcutKbd shortcut={emptyHint.keys} />
-					<span safe>{emptyHint.description}</span>
-				</p>
-				{!authenticated ? (
-					<p class="messages-empty-login">
-						<button
-							type="button"
-							class="btn messages-login-button"
-							data-variant="link"
-							data-on:click={authDialogAction("login")}
-						>
-							/login
-						</button>{" "}
-						to connect a provider and start chatting
-					</p>
-				) : (
-					(sessionCatalogLoading || sessions.length > 0) && (
-						<div class="recent-sessions">
-							<p class="recent-sessions-heading">Recent sessions</p>
-							{sessionCatalogLoading && sessions.length === 0 ? (
-								<div
-									class="recent-sessions-loading"
-									role="status"
-									aria-label="Loading recent sessions"
-								>
-									{loaderIcon()}
-								</div>
-							) : (
-								<div class="recent-sessions-list">
-									{sessions.map((session, index) =>
-										renderRecentSession(
-											session,
-											index,
-											sessionShortcuts,
-										),
-									)}
-								</div>
-							)}
-						</div>
-					)
-				)}
-			</div>
-		</div>
-	);
-}
-
-function renderRecentSession(
-	session: AppSessionSummary,
-	index: number,
-	sessionShortcuts?: ReadonlyMap<string, string>,
-) {
-	const shortcut = sessionShortcuts
-		? sessionShortcuts.get(session.path)
-		: `ctrl ${index + 1}`;
-	return (
-		<button
-			type="button"
-			class="recent-session"
-			data-attr:disabled="$_sessionTransitionStatus === 'loading'"
-			data-on:click={resumeSessionAction(session.path)}
-			data-indicator:_session-switching
-		>
-			<span class="recent-session-main">
-				<span class="recent-session-title" safe>
-					{session.title}
-				</span>
-				<SessionSubtitle session={session} class="recent-session-subtitle" />
-			</span>
-			<span class="recent-session-meta">
-				<DateTime dateTime={session.modifiedAt} label={session.modified} />
-				{shortcut && <ShortcutKbd shortcut={shortcut} />}
-			</span>
-		</button>
+		<p class="messages-empty-login">
+			<button
+				type="button"
+				class="btn messages-login-button"
+				data-variant="link"
+				data-on:click={authDialogAction("login")}
+			>
+				/login
+			</button>{" "}
+			to connect a provider and start chatting
+		</p>
 	);
 }
 
