@@ -124,7 +124,7 @@ export async function regenerateAutoTitle(
 
 	return completeAutoTitle(modelRuntime, sessionManager, config, {
 		systemPrompt: formatSystemPrompt(
-			"Write a short, natural title for a narrow coding-agent sidebar reflecting the current main work in this session. You are given the current title (if any), an optional compaction summary, and the most recent substantive user messages (oldest to newest). Summarize the durable theme of these recent messages in 3 to 5 words (max 28 characters); do not let a single brief side-question or commit/cleanup follow-up override the main topic.",
+			"Write a short, natural title for a narrow coding-agent sidebar reflecting the current main work in this session. You are given the current title (if any), an optional compaction summary, and the most recent substantive user messages (oldest to newest). Summarize the durable theme of these recent messages in 2 to 4 words (max 24 characters); do not let a single brief side-question or commit/cleanup follow-up override the main topic.",
 			projectName,
 			config.prompt,
 		),
@@ -150,7 +150,7 @@ function initialTitleContext(
 	if (!firstUserMessage) return undefined;
 	return {
 		systemPrompt: formatSystemPrompt(
-			"Write a short, natural title for a narrow coding-agent sidebar. Summarize the user's main goal in 3 to 5 words (max 28 characters).",
+			"Write a short, natural title for a narrow coding-agent sidebar. Summarize the user's main goal in 2 to 4 words (max 24 characters).",
 			projectName,
 			userPrompt,
 		),
