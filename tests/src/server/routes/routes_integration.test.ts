@@ -20,6 +20,7 @@ import { fileRoutes } from "#src/server/routes/files.ts";
 import { SessionImageStore } from "#src/server/session-image-store.ts";
 import { TransferredFileStore } from "#src/server/transferred-files.ts";
 import { AppStore } from "#src/state/app-store.ts";
+import icons from "#src/ui/icons.json";
 import { UiRenderer } from "#src/ui/ui-renderer.ts";
 import { outputCommand } from "#src/utils/command.ts";
 import type { JsonObject } from "#src/utils/type-guards.ts";
@@ -180,7 +181,16 @@ test("session favicons use workspace assets and fall back to a folder", async ()
 			fallback.headers.get("content-type"),
 			"image/svg+xml; charset=utf-8",
 		);
-		assertStringIncludes(await fallback.text(), "<svg");
+		assertStringIncludes(await fallback.text(), icons.folder);
+
+		const downloads = await router.fetch(
+			new Request("http://localhost/sessions/favicon?cwd=%7E%2FDownloads"),
+		);
+		assertEquals(
+			downloads.headers.get("content-type"),
+			"image/svg+xml; charset=utf-8",
+		);
+		assertStringIncludes(await downloads.text(), icons["folder-down"]);
 	} finally {
 		await rm(workspace, { recursive: true });
 	}

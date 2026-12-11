@@ -6,6 +6,7 @@ import {
 	clearWorkspaceFaviconCache,
 	discoverWorkspaceFaviconPath,
 	readWorkspaceFavicon,
+	specialWorkspaceIcon,
 } from "#src/server/workspace-favicon.ts";
 import { assertEquals } from "#testing/assertions";
 import { makeTempDir } from "#testing/temp";
@@ -124,4 +125,22 @@ test("caches misses until TTL expires and invalidates deleted hits immediately",
 	} finally {
 		await rm(workspace, { recursive: true });
 	}
+});
+
+test("maps special user and system directories to built-in icons without matching nested projects", async () => {
+	const opts = { homeDir: "/home/alice", tmpDir: "/var/tmp-custom" };
+
+	assertEquals(specialWorkspaceIcon("/home/alice/", opts), "house");
+	assertEquals(specialWorkspaceIcon("/home/alice/Downloads", opts), "folder-down");
+	assertEquals(specialWorkspaceIcon("/home/alice/downloads", opts), "folder-down");
+	assertEquals(specialWorkspaceIcon("/var/tmp-custom", opts), "folder-clock");
+	assertEquals(specialWorkspaceIcon("/", opts), "hard-drive");
+
+	// Nested project directories remain regular workspaces.
+	assertEquals(specialWorkspaceIcon("/home/alice/projects/app", opts), undefined);
+	assertEquals(specialWorkspaceIcon("/home/alice/Downloads/repo", opts), undefined);
+	assertEquals(specialWorkspaceIcon("/tmp/pi-ui-test-123", opts), undefined);
+
+	// Special directories skip filesystem favicon discovery.
+	assertEquals(await discoverWorkspaceFaviconPath("/tmp"), undefined);
 });

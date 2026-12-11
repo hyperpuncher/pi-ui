@@ -14,9 +14,12 @@ import { endpoints } from "#src/server/routes/endpoints.ts";
 import { persistPinnedSessions } from "#src/server/routes/session-sidebar.ts";
 import {
 	readWorkspaceFavicon,
+	specialWorkspaceIcon,
 	WORKSPACE_FAVICON_MAX_AGE_SECONDS,
+	type WorkspaceIconName,
 } from "#src/server/workspace-favicon.ts";
 import { clientScripts } from "#src/ui/client-scripts.ts";
+import icons from "#src/ui/icons.json";
 import { renderSessionPickerContent } from "#src/ui/pickers.tsx";
 import { expandHomePath } from "#src/utils/workspace.ts";
 
@@ -122,15 +125,20 @@ export const sessionRoutes = {
 	[endpoints.sessionsFavicon]: {
 		GET: async (_request, context, url) => {
 			const cwd = url.searchParams.get("cwd");
+			if (!cwd) return workspaceIconResponse("folder");
+
+			const specialIcon = specialWorkspaceIcon(cwd);
+			if (specialIcon) return workspaceIconResponse(specialIcon);
+
 			const knownWorkspace = context.store
 				.getSessionCatalog()
 				.some((candidate) => candidate.cwd === cwd);
-			if (!cwd || !knownWorkspace) return folderIconResponse();
+			if (!knownWorkspace) return workspaceIconResponse("folder");
 
 			const favicon = await readWorkspaceFavicon(cwd);
 			return favicon
 				? new Response(favicon, { headers: faviconHeaders(favicon.type) })
-				: folderIconResponse();
+				: workspaceIconResponse("folder");
 		},
 	},
 	[endpoints.sessionsBackgroundAbort]: {
@@ -255,8 +263,6 @@ export const sessionRoutes = {
 	},
 } satisfies RouteMap<RouteContext>;
 
-const FOLDER_ICON = `<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24"><style>:root{color:#737373}@media(prefers-color-scheme:dark){:root{color:#a1a1aa}}</style><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg>`;
-
 function faviconHeaders(contentType: string): HeadersInit {
 	return {
 		"cache-control": `private, max-age=${WORKSPACE_FAVICON_MAX_AGE_SECONDS}`,
@@ -265,8 +271,9 @@ function faviconHeaders(contentType: string): HeadersInit {
 	};
 }
 
-function folderIconResponse(): Response {
-	return new Response(FOLDER_ICON, {
+function workspaceIconResponse(name: WorkspaceIconName): Response {
+	const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke-width="2"><style>:root{color:#737373}@media(prefers-color-scheme:dark){:root{color:#a1a1aa}}</style>${icons[name]}</svg>`;
+	return new Response(svg, {
 		headers: faviconHeaders("image/svg+xml; charset=utf-8"),
 	});
 }

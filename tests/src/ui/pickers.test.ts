@@ -316,6 +316,18 @@ test("workspace dialog unifies recent and folder browser controls", () => {
 	assertStringIncludes(browseHtml, ">Projects</span>");
 	assertStringIncludes(browseHtml, 'role="option"');
 	assertStringIncludes(browseHtml, "data-keep-command-open");
+
+	const homeBrowseHtml = renderWorkspaceBrowserContent({
+		path: "/home/igor",
+		parent: "/home",
+		directories: ["/home/igor/Downloads", "/home/igor/docs"],
+		drives: [],
+		breadcrumbs: [{ label: "~", path: "/home/igor" }],
+		homePath: "/home/igor",
+		showHidden: false,
+	});
+	assertStringIncludes(homeBrowseHtml, 'href="#pi-icon-folder-down"');
+	assertStringIncludes(homeBrowseHtml, 'href="#pi-icon-folder"');
 });
 
 test("workspace picker only opens existing workspace suggestions", () => {

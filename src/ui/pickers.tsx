@@ -4,6 +4,10 @@ import { type AutocompleteItem, fuzzyFilter } from "@earendil-works/pi-tui";
 
 import { endpoints } from "#src/server/routes/endpoints.ts";
 import {
+	specialWorkspaceIcon,
+	type WorkspaceIconName,
+} from "#src/server/workspace-favicon.ts";
+import {
 	WORKSPACE_DRIVES_PATH,
 	type WorkspaceDirectoryListing,
 	type WorkspaceSuggestion,
@@ -378,7 +382,8 @@ export function renderWorkspaceBrowserContent(
 						directory,
 						label,
 						`dir-${index}`,
-						"folder",
+						specialWorkspaceIcon(directory, { homeDir: listing.homePath }) ??
+							"folder",
 						listing.showHidden,
 					),
 				)}
@@ -714,7 +719,7 @@ function renderWorkspaceBrowserOption(
 	targetPath: string,
 	label: string,
 	idSuffix: string,
-	icon: "folder" | "arrow-up",
+	icon: WorkspaceIconName | "arrow-up",
 	showHidden: boolean,
 ): string {
 	return syncHtml(

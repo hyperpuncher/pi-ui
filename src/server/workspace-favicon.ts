@@ -1,7 +1,9 @@
 import { readdir } from "node:fs/promises";
-import { basename, join } from "node:path";
+import os from "node:os";
+import { basename, dirname, join, resolve } from "node:path";
 
 import { BoundedCache } from "#src/ui/render-cache.ts";
+import { expandHomePath } from "#src/utils/workspace.ts";
 
 /**
  * Candidate directories in priority order. Parent-to-child traversal is derived
@@ -49,6 +51,65 @@ const ICON_EXTENSIONS = ["svg", "png", "ico", "webp"] as const;
 export const WORKSPACE_FAVICON_MAX_AGE_SECONDS = 300;
 const MISS_TTL_MS = WORKSPACE_FAVICON_MAX_AGE_SECONDS * 1000;
 
+export type WorkspaceIconName =
+	| "folder"
+	| "house"
+	| "folder-down"
+	| "monitor"
+	| "file-text"
+	| "image"
+	| "music"
+	| "film"
+	| "folder-cog"
+	| "folder-clock"
+	| "hard-drive"
+	| "trash";
+
+const HOME_SUBDIR_ICONS = new Map<string, WorkspaceIconName>([
+	["downloads", "folder-down"],
+	["desktop", "monitor"],
+	["documents", "file-text"],
+	["pictures", "image"],
+	["music", "music"],
+	["videos", "film"],
+	["movies", "film"],
+	[".config", "folder-cog"],
+	[".trash", "trash"],
+]);
+
+const TEMP_DIRECTORIES = new Set(["/tmp", "/private/tmp", "/var/tmp"]);
+
+/**
+ * Returns a built-in Lucide icon for well-known non-project directories so
+ * stray downloads or system files are never mistaken for a project favicon.
+ */
+export function specialWorkspaceIcon(
+	cwd: string,
+	options?: { homeDir?: string; tmpDir?: string },
+): WorkspaceIconName | undefined {
+	const trimmed = cwd.trim();
+	if (!trimmed) return undefined;
+	const normalized = resolve(expandHomePath(trimmed));
+
+	const rawHome = options?.homeDir ?? os.homedir();
+	if (rawHome) {
+		const homeDir = resolve(rawHome);
+		if (normalized === homeDir) return "house";
+		if (dirname(normalized) === homeDir) {
+			const subdirIcon = HOME_SUBDIR_ICONS.get(basename(normalized).toLowerCase());
+			if (subdirIcon) return subdirIcon;
+		}
+	}
+
+	const rawTmp = options?.tmpDir ?? os.tmpdir();
+	if (TEMP_DIRECTORIES.has(normalized) || (rawTmp && normalized === resolve(rawTmp))) {
+		return "folder-clock";
+	}
+
+	if (dirname(normalized) === normalized) return "hard-drive";
+	return undefined;
+}
+
 type FileCandidate = {
 	name: string;
 	isSymlink: boolean;
@@ -64,6 +125,7 @@ const faviconCache = new BoundedCache<string, CacheEntry>(200);
 export async function discoverWorkspaceFaviconPath(
 	cwd: string,
 ): Promise<string | undefined> {
+	if (specialWorkspaceIcon(cwd)) return undefined;
 	const filesByDir = new Map<string, Map<string, FileCandidate>>();
 
 	async function scanDir(relDir: string): Promise<void> {
