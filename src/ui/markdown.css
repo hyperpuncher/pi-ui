@@ -41,7 +41,7 @@
 		}
 
 		&:not(:disabled):hover {
-			background: color-mix(in oklch, var(--surface-control) 92%, var(--text));
+			background: color-mix(in oklab, var(--surface-control) 92%, var(--text));
 		}
 
 		& > svg {
@@ -260,7 +260,7 @@
 			border-radius: var(--radius-sm);
 			background: light-dark(
 				var(--surface-muted),
-				color-mix(in oklch, var(--surface-code), var(--surface-muted))
+				color-mix(in oklab, var(--surface-code), var(--surface-muted))
 			);
 			padding: 0.25em 0.5em;
 			font-family: var(--font-mono);

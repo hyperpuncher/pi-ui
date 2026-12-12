@@ -246,12 +246,12 @@
 		vertical-align: top;
 	}
 	.tool-title-accent {
-		color: color-mix(in oklch, var(--text) 84%, var(--text-muted));
+		color: color-mix(in oklab, var(--text) 84%, var(--text-muted));
 		font-weight: 400;
 	}
 	.tool-title-muted,
 	.tool-meta {
-		color: color-mix(in oklch, var(--text-muted) 80%, var(--surface-base));
+		color: color-mix(in oklab, var(--text-muted) 80%, var(--surface-base));
 	}
 	.tool-title-muted {
 		font-weight: 400;
@@ -488,7 +488,7 @@
 
 		&::selection {
 			background: color-mix(
-				in oklch,
+				in oklab,
 				var(--action-primary) 75%,
 				var(--action-primary-text)
 			);
@@ -534,7 +534,7 @@
 	.thought-preview {
 		min-width: 0;
 		overflow: clip;
-		color: color-mix(in oklch, var(--text-muted) 85%, var(--surface-base));
+		color: color-mix(in oklab, var(--text-muted) 85%, var(--surface-base));
 		font-family: var(--font-sans);
 		font-style: italic;
 		font-weight: 400;
@@ -563,7 +563,7 @@
 	}
 	#messages:not([data-scroll-hover-lock])
 		:is(button.minimal-activity, .tool-row-toggle, .context-summary):hover {
-		background: color-mix(in oklch, var(--text) 5%, transparent);
+		background: color-mix(in oklab, var(--text) 5%, transparent);
 	}
 	#messages:not([data-scroll-hover-lock])
 		:is(button.minimal-activity, .tool-row-toggle, .context-summary):hover
@@ -586,7 +586,7 @@
 		white-space: nowrap;
 	}
 	.minimal-step-prefix {
-		color: color-mix(in oklch, var(--text-muted) 80%, var(--surface-base));
+		color: color-mix(in oklab, var(--text-muted) 80%, var(--surface-base));
 		font-weight: 400;
 	}
 	.minimal-live-row .tool-title-accent {
@@ -894,7 +894,7 @@
 		background: var(--surface-code);
 
 		&[data-error] {
-			border-color: color-mix(in oklch, var(--status-error) 35%, var(--border));
+			border-color: color-mix(in oklab, var(--status-error) 35%, var(--border));
 		}
 	}
 	.tool-body > .tool-input-surface:has(+ .tool-output-surface) {

@@ -84,7 +84,7 @@
 		border-radius: 0 0 var(--radius-xl) var(--radius-xl);
 		background: light-dark(
 			var(--surface-muted),
-			color-mix(in oklch, var(--surface-raised) 97%, var(--text))
+			color-mix(in oklab, var(--surface-raised) 97%, var(--text))
 		);
 		padding: 0.75rem 1rem;
 
@@ -98,7 +98,7 @@
 		& > .btn:where([data-variant="outline"], [data-variant="secondary"]) {
 			border-color: light-dark(
 				var(--border),
-				color-mix(in oklch, var(--surface-raised) 85%, var(--text))
+				color-mix(in oklab, var(--surface-raised) 85%, var(--text))
 			);
 			background: var(--surface-raised);
 		}
@@ -107,7 +107,7 @@
 			> .btn:where([data-variant="outline"], [data-variant="secondary"]):where(
 				:not(:disabled):hover
 			) {
-			background: color-mix(in oklch, var(--surface-raised) 92%, var(--text));
+			background: color-mix(in oklab, var(--surface-raised) 92%, var(--text));
 		}
 	}
 

@@ -61,7 +61,7 @@
 		margin: 0;
 	}
 	:is(button, input, select, textarea):hover:not(:disabled) {
-		border-color: color-mix(in oklch, currentColor 30%, var(--border, GrayText));
+		border-color: color-mix(in oklab, currentColor 30%, var(--border, GrayText));
 	}
 
 	/* Inside the control, so a tight row of fields cannot clip or overlap the ring. */
@@ -138,7 +138,7 @@
 			border-radius: calc(var(--radius) - 6px);
 		}
 		select option:hover {
-			background: color-mix(in oklch, currentColor 12%, transparent);
+			background: color-mix(in oklab, currentColor 12%, transparent);
 		}
 		select option:checked {
 			font-weight: 600;

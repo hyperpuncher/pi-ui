@@ -179,7 +179,7 @@
 	}
 
 	.prompt-input-stack[data-has-file-mentions] .prompt-input::selection {
-		background: color-mix(in oklch, var(--text) 20%, transparent);
+		background: color-mix(in oklab, var(--text) 20%, transparent);
 		color: transparent;
 	}
 
