@@ -8,7 +8,7 @@
 	}
 	html {
 		padding: 4px;
-		overflow-x: clip;
+		overflow: clip;
 		color: var(--text, CanvasText);
 		font: 14px/1.5 var(--font-sans, system-ui, sans-serif);
 	}
