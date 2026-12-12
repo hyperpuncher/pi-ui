@@ -1,4 +1,4 @@
-import { prepareFileTreeInput } from "@pierre/trees";
+import { prepareFileTreeInput } from "@pierre/trees/input";
 
 export function sortWorkspaceReviewEntries<T extends Readonly<{ path: string }>>(
 	entries: readonly T[],
