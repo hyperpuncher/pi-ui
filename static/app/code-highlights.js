@@ -4,7 +4,7 @@ const containers = new Map();
 
 const highlightSelector = "[data-hl-palette]";
 const highlightRootMargin = "300px 0px";
-const eagerHighlightLimit = 4;
+const eagerHighlightLimit = 80;
 
 let sheet;
 let intersectionObserver;
