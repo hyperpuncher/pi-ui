@@ -30,6 +30,7 @@ import {
 } from "#src/ui/session-transition.tsx";
 import { syncHtml } from "#src/ui/sync-html.ts";
 import { renderThemeDialog } from "#src/ui/theme-dialog.tsx";
+import { themePaletteStyle } from "#src/ui/theme-palette.ts";
 import { renderToolbar } from "#src/ui/toolbar.tsx";
 import { renderTreePicker } from "#src/ui/tree-picker.tsx";
 import { renderWorkspaceReview } from "#src/ui/workspace-review.tsx";
@@ -64,7 +65,7 @@ export function renderPage(
 		(
 			<html
 				lang="en"
-				style={`--font-sans: ${fonts.sans}; --font-mono: ${fonts.mono};`}
+				style={`--font-sans: ${fonts.sans}; --font-mono: ${fonts.mono}; ${themePaletteStyle(codeThemes)}`}
 			>
 				<head>
 					<meta charset="utf-8" />

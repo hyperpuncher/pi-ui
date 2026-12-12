@@ -1,7 +1,14 @@
 import { rm } from "node:fs/promises";
 
+import { themePalettes } from "./theme-palettes.ts";
+
 await rm("static/build", { recursive: true, force: true });
 
+const palettes = await themePalettes();
+await Bun.write(
+	new URL("../src/ui/theme-palettes.json", import.meta.url),
+	`${JSON.stringify(palettes, null, "\t")}\n`,
+);
 const results = await Promise.all([
 	Bun.build({
 		entrypoints: ["static/app/main.js"],

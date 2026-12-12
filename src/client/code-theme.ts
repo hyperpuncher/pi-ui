@@ -2,11 +2,11 @@ import {
 	createSpanFromToken,
 	getHighlighterIfLoaded,
 	preloadHighlighter,
-	resolveTheme,
 	type ThemedToken,
 } from "@pierre/diffs";
 
-import { type CodeThemes, DEFAULT_CODE_THEMES, isCodeThemes } from "#src/pierre-theme.ts";
+import { type CodeThemes, isCodeThemes } from "#src/pierre-theme.ts";
+import { themePaletteEntries } from "#src/ui/theme-palette.ts";
 
 let previewsPromise: Promise<void> | undefined;
 
@@ -19,85 +19,17 @@ window.piUi.codeTheme = {
 	},
 };
 
-const initialLightTheme = document.body.dataset.codeThemeLight;
-const initialDarkTheme = document.body.dataset.codeThemeDark;
-if (initialLightTheme && initialDarkTheme) {
-	setTimeout(() => {
-		void syncStatusColors({ dark: initialDarkTheme, light: initialLightTheme });
-	});
+function applyThemePalette(themes: CodeThemes) {
+	for (const [name, value] of themePaletteEntries(themes)) {
+		document.documentElement.style.setProperty(name, value);
+	}
 }
+
 window.addEventListener("pi-ui-code-theme-changed", (event) => {
 	if (event instanceof CustomEvent && isCodeThemes(event.detail)) {
-		void syncStatusColors(event.detail);
+		applyThemePalette(event.detail);
 	}
 });
-window.addEventListener("pi-ui-theme-mode-changed", applyStatusColors);
-
-type StatusColors = Readonly<{ error?: string; success?: string; warning?: string }>;
-
-let statusColorGeneration = 0;
-let statusThemeKey = "";
-let statusColors: Readonly<{ dark: StatusColors; light: StatusColors }> | undefined;
-const statusColorLoads = new Map<string, Promise<StatusColors>>();
-
-async function syncStatusColors(themes: CodeThemes): Promise<void> {
-	const themeKey = `${themes.light}:${themes.dark}`;
-	if (themeKey === statusThemeKey) return;
-	statusThemeKey = themeKey;
-	const generation = ++statusColorGeneration;
-	const [light, dark, fallbackLight, fallbackDark] = await Promise.all([
-		loadStatusColors(themes.light),
-		loadStatusColors(themes.dark),
-		loadStatusColors(DEFAULT_CODE_THEMES.light),
-		loadStatusColors(DEFAULT_CODE_THEMES.dark),
-	]);
-	if (generation !== statusColorGeneration) return;
-	statusColors = {
-		light: {
-			error: light.error ?? fallbackLight.error,
-			warning: light.warning ?? fallbackLight.warning,
-			success: light.success ?? fallbackLight.success,
-		},
-		dark: {
-			error: dark.error ?? fallbackDark.error,
-			warning: dark.warning ?? fallbackDark.warning,
-			success: dark.success ?? fallbackDark.success,
-		},
-	};
-	applyStatusColors();
-}
-
-function loadStatusColors(themeName: string): Promise<StatusColors> {
-	const cached = statusColorLoads.get(themeName);
-	if (cached) return cached;
-	// The browser bundle includes Highlights only. Without the explicit backend
-	// this falls back to Shiki, which is external in the client build.
-	const loading = resolveTheme(themeName, "highlights")
-		.then((theme) => ({
-			error:
-				theme.colors?.["gitDecoration.deletedResourceForeground"] ??
-				theme.colors?.["terminal.ansiRed"],
-			warning:
-				theme.colors?.["editorWarning.foreground"] ??
-				theme.colors?.["terminal.ansiYellow"],
-			success:
-				theme.colors?.["gitDecoration.addedResourceForeground"] ??
-				theme.colors?.["terminal.ansiGreen"],
-		}))
-		.catch(() => ({}));
-	statusColorLoads.set(themeName, loading);
-	return loading;
-}
-
-function applyStatusColors(): void {
-	if (!statusColors) return;
-	const mode = window.piUiTheme.currentMode();
-	for (const [name, value] of Object.entries(statusColors[mode])) {
-		const property = `--status-${name}`;
-		if (value) document.documentElement.style.setProperty(property, value);
-		else document.documentElement.style.removeProperty(property);
-	}
-}
 
 async function loadFontPreviews(theme: string): Promise<void> {
 	const previews = document.querySelectorAll<HTMLElement>("[data-font-code-preview]");
