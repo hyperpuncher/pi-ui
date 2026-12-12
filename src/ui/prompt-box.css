@@ -383,11 +383,13 @@
 		border: 0;
 		border-radius: 999px;
 		background: none;
+		color: var(--text-muted);
 		pointer-events: auto;
 		transition:
 			translate 250ms var(--ease-out-back),
 			scale 250ms var(--ease-out-back),
-			opacity 150ms var(--ease-out);
+			opacity 150ms var(--ease-out),
+			color 130ms ease;
 
 		&[inert] {
 			opacity: 0;
@@ -413,8 +415,9 @@
 				scale 70ms var(--ease-out);
 		}
 
-		&:not(:disabled):hover {
+		&:not(:disabled):is(:hover, :focus-visible) {
 			background: none;
+			color: var(--text);
 		}
 
 		&:not(:disabled):hover::before {
