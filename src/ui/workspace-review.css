@@ -124,7 +124,7 @@
 		color: var(--status-success);
 	}
 	.review-deletions {
-		color: var(--status-error);
+		color: var(--git-deleted, var(--status-error));
 	}
 	.review-tree-empty {
 		padding: 0 0.75rem 0.5rem;

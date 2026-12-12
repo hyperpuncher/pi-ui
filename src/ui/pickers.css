@@ -1,9 +1,9 @@
 @layer theme {
 	:root {
-		--tree-user: oklch(from var(--color-7) l c var(--hue-violet));
-		--tree-assistant: oklch(from var(--color-9) l c var(--hue-teal));
-		--tree-tool: oklch(from var(--color-9) l c var(--hue-orange));
-		--tree-summary: oklch(from var(--color-9) l c var(--hue-cyan));
+		--tree-user: var(--chart-4);
+		--tree-assistant: var(--chart-1);
+		--tree-tool: var(--chart-2);
+		--tree-summary: var(--chart-5);
 	}
 }
 

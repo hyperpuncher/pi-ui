@@ -716,7 +716,9 @@
 	.tool-meta-add {
 		color: var(--status-success);
 	}
-	.tool-meta-del,
+	.tool-meta-del {
+		color: var(--git-deleted, var(--status-error));
+	}
 	.tool-meta-error {
 		color: var(--status-error);
 	}

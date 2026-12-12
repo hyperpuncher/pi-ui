@@ -21,6 +21,11 @@ export const workspaceTreeStyle = [
 	"--trees-search-bg-override: light-dark(var(--surface-base), var(--surface-control))",
 	"--trees-selected-bg-override: var(--selection)",
 	"--trees-selected-focused-border-color-override: var(--text-muted)",
+	"--trees-status-added-override: var(--status-success)",
+	"--trees-status-deleted-override: var(--git-deleted, var(--status-error))",
+	"--trees-status-modified-override: var(--git-modified, var(--chart-1))",
+	"--trees-status-renamed-override: var(--git-modified, var(--chart-1))",
+	"--trees-status-untracked-override: var(--status-success)",
 ].join("; ");
 
 // Pierre has no host variables for neutral labels beside colored Git badges

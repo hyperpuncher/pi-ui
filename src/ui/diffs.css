@@ -1,4 +1,10 @@
 @layer components {
+	:where(diffs-container, .pierre-diff, .pierre-code) {
+		--diffs-addition-color-override: var(--status-success);
+		--diffs-deletion-color-override: var(--git-deleted, var(--status-error));
+		--diffs-modified-color-override: var(--git-modified, var(--chart-1));
+	}
+
 	:where(.pierre-diff, .pierre-code) {
 		display: block;
 		width: 100%;
