@@ -117,7 +117,10 @@ export class ModelController {
 		if (force) this.lastForcedRefreshAt = now;
 		const runtime = this.getRuntime();
 		await runtime.services.modelRuntime.refresh({ force, signal });
-		if (runtime === this.getRuntime()) this.sync();
+		if (runtime === this.getRuntime()) {
+			this.sync();
+			this.syncThinking();
+		}
 	}
 
 	setThinking(level: string): boolean {

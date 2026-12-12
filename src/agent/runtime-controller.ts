@@ -299,6 +299,7 @@ export class RuntimeController {
 			state,
 			() => {
 				this.models.sync();
+				this.models.syncThinking();
 				this.clearSessionPool();
 			},
 		);

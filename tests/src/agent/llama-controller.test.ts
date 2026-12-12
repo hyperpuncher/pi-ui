@@ -6,7 +6,7 @@ import { assertEquals } from "#testing/assertions";
 
 test("unload accepts the router's forced-exit status", async () => {
 	let unloaded = false;
-	let refreshes = 0;
+	const refreshCalls: Array<{ providers?: string[]; allowNetwork?: boolean }> = [];
 	const server = Bun.serve({
 		hostname: "127.0.0.1",
 		port: 0,
@@ -37,8 +37,11 @@ test("unload accepts the router's forced-exit status", async () => {
 			modelRuntime: {
 				getAuth: () =>
 					Promise.resolve({ auth: { apiKey: "local", baseUrl: serverUrl } }),
-				refresh: () => {
-					refreshes++;
+				refresh: (options?: { providers?: string[]; allowNetwork?: boolean }) => {
+					refreshCalls.push({
+						providers: options?.providers,
+						allowNetwork: options?.allowNetwork,
+					});
 					return Promise.resolve({ aborted: false, errors: new Map() });
 				},
 			},
@@ -60,7 +63,7 @@ test("unload accepts the router's forced-exit status", async () => {
 		await waitUntil(() => state.llamaDialog?.status === "Unloaded qwen.");
 		assertEquals(state.llamaDialog?.error, undefined);
 		assertEquals(state.llamaDialog?.models[0]?.status, "unloaded");
-		assertEquals(refreshes, 1);
+		assertEquals(refreshCalls, [{ providers: ["llama.cpp"], allowNetwork: true }]);
 	} finally {
 		controller.dispose();
 		await server.stop();

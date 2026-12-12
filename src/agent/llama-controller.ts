@@ -105,6 +105,7 @@ export class LlamaController {
 			const catalog = await client.list({ signal: abortController.signal });
 			await this.getRuntime().services.modelRuntime.refresh({
 				providers: [LLAMA_PROVIDER_ID],
+				allowNetwork: true,
 				signal: abortController.signal,
 			});
 			if (this.operation !== operation || !this.state.llamaDialog) return;
