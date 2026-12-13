@@ -30,13 +30,38 @@ export function findViewportHeightUnit(html: string): string | undefined {
 	return undefined;
 }
 
-const parameters = obj({
+export const htmlToolDescription =
+	"Show a self-contained HTML page inline (~760px desktop, fluid 100% width). Sit flat on the chat background (no outer card/border/filled boxes; use spacing and hairlines). Sandbox allows inline JS, clipboard, and HTTPS assets; blocks fetch. Use theme vars (--text, --text-muted, --surface, --border, --accent, --radius, --font-sans, --font-mono). Use --chart-1..8 for series, --status-success, --status-warning and --status-error for outcomes. Use fixed px heights for charts (no vh units).";
+export const htmlToolResultText =
+	"The page appears above your reply. Do not repeat it. If useful, give one thing to try, an expected result, or a limitation.";
+export const htmlToolParameters = obj({
 	title: str({ minLength: 1, maxLength: 200, description: "Short page title." }),
 	path: str({
 		minLength: 1,
 		description: `Path to a self-contained HTML file (workspace-relative or absolute, e.g. /tmp/page.html; max ${maxHtmlBytes / 1024} KiB, no vh units).`,
 	}),
 });
+
+export async function loadValidatedHtmlPage(
+	cwd: string,
+	title: string,
+	filePath: string,
+): Promise<{ title: string; html: string }> {
+	const trimmedPath = filePath.trim();
+	if (!trimmedPath) throw new Error("Path must not be empty.");
+	const file = Bun.file(resolve(cwd, trimmedPath));
+	if (!(await file.exists())) throw new Error(`HTML file not found: ${trimmedPath}`);
+	if (file.size > maxHtmlBytes) throw new Error(htmlTooLargeMessage);
+	const html = await file.text();
+	if (!html.trim()) throw new Error("HTML must not be empty.");
+	if (Buffer.byteLength(html) > maxHtmlBytes) throw new Error(htmlTooLargeMessage);
+	const viewportUnit = findViewportHeightUnit(html);
+	if (viewportUnit)
+		throw new Error(
+			`The page uses ${viewportUnit}. The frame grows to fit the page, so content that follows the viewport makes it grow forever. Use fixed pixel heights or let content set the height.`,
+		);
+	return { title: title.trim() || "HTML", html };
+}
 
 export function parseHtmlPageEntry<Data>(
 	data: Data,
@@ -65,35 +90,16 @@ export function htmlExtension(pi: ExtensionAPI) {
 		promptGuidelines: [
 			"Use render_html for data with a trend or comparison (charts), mockups, and any visual the user asks to see inline",
 		],
-		description:
-			"Show a self-contained HTML page inline (~760px desktop, fluid 100% width). Sit flat on the chat background (no outer card/border/filled boxes; use spacing and hairlines). Sandbox allows inline JS, clipboard, and HTTPS assets; blocks fetch. Use theme vars (--text, --text-muted, --surface, --border, --accent, --radius, --font-sans, --font-mono). Use --chart-1..8 for series, --status-success, --status-warning and --status-error for outcomes. Use fixed px heights for charts (no vh units).",
-		parameters,
+		description: htmlToolDescription,
+		parameters: htmlToolParameters,
 		async execute(_toolCallId, params, _signal, _onUpdate, ctx) {
 			const record = asRecord(params);
-			const title = isString(record?.title) ? record.title.trim() : "";
-			const filePath = isString(record?.path) ? record.path.trim() : "";
-			if (!filePath) throw new Error("Path must not be empty.");
-			const file = Bun.file(resolve(ctx.cwd, filePath));
-			if (!(await file.exists()))
-				throw new Error(`HTML file not found: ${filePath}`);
-			if (file.size > maxHtmlBytes) throw new Error(htmlTooLargeMessage);
-			const html = await file.text();
-			if (!html.trim()) throw new Error("HTML must not be empty.");
-			if (Buffer.byteLength(html) > maxHtmlBytes)
-				throw new Error(htmlTooLargeMessage);
-			const viewportUnit = findViewportHeightUnit(html);
-			if (viewportUnit)
-				throw new Error(
-					`The page uses ${viewportUnit}. The frame grows to fit the page, so content that follows the viewport makes it grow forever. Use fixed pixel heights or let content set the height.`,
-				);
+			const title = isString(record?.title) ? record.title : "";
+			const filePath = isString(record?.path) ? record.path : "";
+			const page = await loadValidatedHtmlPage(ctx.cwd, title, filePath);
 			return {
-				content: [
-					{
-						type: "text",
-						text: "The page appears above your reply. Do not repeat it. If useful, give one thing to try, an expected result, or a limitation.",
-					},
-				],
-				details: { title: title || "HTML", html },
+				content: [{ type: "text", text: htmlToolResultText }],
+				details: page,
 			};
 		},
 	});

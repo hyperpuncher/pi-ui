@@ -1,6 +1,12 @@
 import type { AgentSessionRuntime, SessionStats } from "@earendil-works/pi-coding-agent";
 
 import {
+	describeAntigravityUsage,
+	fetchAntigravityUsage,
+	isAntigravityModel,
+	isAntigravityThirdPartyModel,
+} from "#src/agent/antigravity/usage.ts";
+import {
 	describeCodexUsage,
 	fetchCodexUsage,
 	showsCodexUsage,
@@ -56,6 +62,32 @@ export class UsageController {
 				return usage && (() => describeOpenCodeGoUsage(usage));
 			},
 		},
+		{
+			id: "antigravity-gemini",
+			label: "Antigravity · Gemini",
+			matches: (model) =>
+				isAntigravityModel(model) && !isAntigravityThirdPartyModel(model),
+			load: async (session) => {
+				const usage = await this.loadAntigravity(session);
+				return (
+					usage &&
+					(() => describeAntigravityUsage(usage, session.model?.id ?? ""))
+				);
+			},
+		},
+		{
+			id: "antigravity-3p",
+			label: "Antigravity · Claude & GPT",
+			matches: (model) =>
+				isAntigravityModel(model) && isAntigravityThirdPartyModel(model),
+			load: async (session) => {
+				const usage = await this.loadAntigravity(session);
+				return (
+					usage &&
+					(() => describeAntigravityUsage(usage, session.model?.id ?? ""))
+				);
+			},
+		},
 	];
 	private extensionLimits?: AppUsageLimits;
 	private readonly requests = new UsageRequestTracker();
@@ -66,6 +98,7 @@ export class UsageController {
 		private readonly state: UsageState,
 		private readonly loadCodex = fetchCodexUsage,
 		private readonly loadOpenCodeGo = fetchOpenCodeGoUsage,
+		private readonly loadAntigravity = fetchAntigravityUsage,
 	) {}
 
 	sync(): void {

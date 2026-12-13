@@ -23,6 +23,7 @@ keyboard-first minimal gui for [`pi`](https://pi.dev)
 - markdown, syntax highlighting, and rich diffs
 - diagrams and charts
 - file attachments with image previews
+- tos-compliant antigravity provider via `agy acp`
 
 ## built with
 

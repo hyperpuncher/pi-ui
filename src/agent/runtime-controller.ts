@@ -22,6 +22,10 @@ import {
 } from "@earendil-works/pi-coding-agent";
 import type { AutocompleteItem } from "@earendil-works/pi-tui";
 
+import {
+	createAntigravityExtension,
+	createAntigravityReplayBridge,
+} from "#src/agent/antigravity/extension.ts";
 import { AuthController } from "#src/agent/auth-controller.ts";
 import {
 	type AutoTitleConfig,
@@ -103,7 +107,6 @@ import {
 import { errorMessage } from "#src/utils/errors.ts";
 import { configureAgentHttpProxy } from "#src/utils/http-proxy.ts";
 import { moveToTrash } from "#src/utils/trash.ts";
-import { asRecord } from "#src/utils/type-guards.ts";
 import {
 	defaultWorkspacePath,
 	formatHomePath,
@@ -112,24 +115,29 @@ import {
 } from "#src/utils/workspace.ts";
 import type { WorkspaceReviewSnapshot } from "#src/workspace-review-types.ts";
 
-const extensionFactories = [
-	llamaProviderExtension,
-	promptExtension,
-	htmlExtension,
-	{
-		name: "codemode",
-		factory: createCodemodeExtension(),
-		builtin: true,
-		replaceable: true,
-	},
-	{
-		name: "tool-search",
-		factory: createToolSearchExtension(),
-		builtin: true,
-		replaceable: true,
-	},
-	{ name: "mcp", factory: createMcpExtension(), builtin: true, replaceable: true },
-];
+function createExtensionFactories(
+	antigravityReplay: ReturnType<typeof createAntigravityReplayBridge>,
+) {
+	return [
+		llamaProviderExtension,
+		promptExtension,
+		antigravityReplay.wrapExtension(htmlExtension),
+		{
+			name: "codemode",
+			factory: antigravityReplay.wrapExtension(createCodemodeExtension()),
+			builtin: true,
+			replaceable: true,
+		},
+		{
+			name: "tool-search",
+			factory: createToolSearchExtension(),
+			builtin: true,
+			replaceable: true,
+		},
+		{ name: "mcp", factory: createMcpExtension(), builtin: true, replaceable: true },
+		createAntigravityExtension(antigravityReplay),
+	];
+}
 const systemSlashCommands = [
 	{
 		name: "login",
@@ -360,9 +368,13 @@ export class RuntimeController {
 			sessionStartEvent,
 		}) => {
 			const eventBus = createEventBus();
+			const antigravityReplay = createAntigravityReplayBridge();
 			const services = await createAgentSessionServices({
 				cwd,
-				resourceLoaderOptions: { extensionFactories, eventBus },
+				resourceLoaderOptions: {
+					extensionFactories: createExtensionFactories(antigravityReplay),
+					eventBus,
+				},
 			});
 			extensionQuotaBuses.set(services.resourceLoader, eventBus);
 			// pi-ui resizes images with Bun.Image because pi's Photon resizer is not
@@ -390,15 +402,7 @@ export class RuntimeController {
 				.extensions.some((extension) => extension.tools.has("read"));
 			const bunReadTool = readIsOverridden
 				? undefined
-				: createBunReadToolDefinition(cwd);
-			if (bunReadTool) {
-				eventBus.on("pi-ui:read-tool", (data) => {
-					const request = asRecord(data);
-					if (request?.respond instanceof Function) {
-						request.respond(bunReadTool);
-					}
-				});
-			}
+				: antigravityReplay.wrapTool(createBunReadToolDefinition(cwd));
 			const session = await createAgentSessionFromServices({
 				services,
 				sessionManager,

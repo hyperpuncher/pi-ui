@@ -5,7 +5,7 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { getDocsPath, getExamplesPath, getReadmePath, VERSION } from "#pi/config.js";
 import { version } from "#src/version.ts";
 
-const piUiSection =
+export const piUiSection =
 	"Replies render in pi-ui (pi's browser UI): Markdown, tables, images, compact Mermaid 12.1 diagrams (`mermaid` fences, no custom colors or HTML), and clickable local file links (verified absolute `file://` URLs).";
 
 // Raw URLs serve files only, so directory links point to GitHub tree listings.
