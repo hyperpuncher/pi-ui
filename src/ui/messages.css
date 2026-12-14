@@ -965,8 +965,9 @@
 		/* Show only the latest live activity row, plus any turn the user explicitly expanded. */
 		&
 			#message-list
-			> :is(.message-thought, .message-tool):not(.minimal-turn-expanded):has(
-				~ .message
+			> :is(.message-thought, .message-tool):not(
+				.minimal-turn-expanded,
+				:last-child
 			) {
 			display: none;
 		}

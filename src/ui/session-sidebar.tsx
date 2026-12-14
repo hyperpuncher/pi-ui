@@ -880,6 +880,7 @@ function sessionContextMenuAction(): string {
 	const btn = row?.querySelector('[data-session-path]');
 	if (!btn || evt.target.closest('input, textarea')) return;
 	evt.preventDefault();
+	if ($_sessionContextMenu.matches(':popover-open')) $_sessionContextMenu.hidePopover();
 	el.querySelector('[data-context-open]')?.removeAttribute('data-context-open');
 	row.dataset.contextOpen = '';
 	$sessionContextPath = btn.dataset.sessionPath ?? '';
@@ -887,7 +888,6 @@ function sessionContextMenuAction(): string {
 	$_sessionContextPinned = btn.hasAttribute('data-session-pinned');
 	$_sessionContextRunning = btn.hasAttribute('data-session-running');
 	$_sessionContextCurrent = btn.hasAttribute('aria-current');
-	if ($_sessionContextMenu.matches(':popover-open')) $_sessionContextMenu.hidePopover();
 	const rect = evt.clientX || evt.clientY ? null : row.getBoundingClientRect();
 	$_sessionContextAnchor.style.left = (rect ? rect.left + 16 : evt.clientX) + 'px';
 	$_sessionContextAnchor.style.top = (rect ? rect.bottom : evt.clientY) + 'px';
@@ -918,6 +918,13 @@ function renderSessionContextMenu(): string {
 					_sessionContextCurrent: false,
 				})}
 				data-on:click="evt.target.closest('[role=menuitem]:not(:disabled)') && el.hidePopover()"
+				data-on:toggle="
+					evt.newState === 'closed' &&
+						!el.matches(':popover-open') &&
+						el.parentElement
+							?.querySelector('[data-context-open]')
+							?.removeAttribute('data-context-open')
+				"
 			>
 				<button
 					type="button"

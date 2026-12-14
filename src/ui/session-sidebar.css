@@ -98,9 +98,7 @@
 	.session-sidebar-row-button:is([data-active="true"], [aria-current="true"])
 		+ .session-sidebar-row-content
 		.session-favicon,
-	#session-sidebar:has(#session-context-menu:popover-open)
-		.session-sidebar-row[data-context-open]
-		.session-favicon {
+	.session-sidebar-row[data-context-open] .session-favicon {
 		filter: none;
 		opacity: 1;
 	}
@@ -140,9 +138,7 @@
 		pointer-events: none;
 	}
 	.session-sidebar-row:is(:hover, :focus-within) .session-rename-inactive,
-	#session-sidebar:has(#session-context-menu:popover-open)
-		.session-sidebar-row[data-context-open]
-		.session-rename-inactive {
+	.session-sidebar-row[data-context-open] .session-rename-inactive {
 		color: var(--text);
 	}
 	.session-rename-title {
@@ -426,8 +422,9 @@
 		> .session-workspace-heading
 		.session-workspace-favicon,
 	.session-workspace-heading:hover .session-workspace-favicon,
-	#session-sidebar:has(#session-context-menu:popover-open)
-		.session-workspace-group:has(.session-sidebar-row[data-context-open])
+	.session-workspace-group:has(
+			> .session-workspace-list > .session-sidebar-row[data-context-open]
+		)
 		> .session-workspace-heading
 		.session-workspace-favicon {
 		filter: none;
@@ -533,9 +530,7 @@
 	}
 	.session-sidebar-row-button:is(:hover, :focus-visible),
 	.session-sidebar-row-button:is([data-active="true"], [aria-current="true"]),
-	#session-sidebar:has(#session-context-menu:popover-open)
-		.session-sidebar-row[data-context-open]
-		.session-sidebar-row-button {
+	.session-sidebar-row[data-context-open] .session-sidebar-row-button {
 		background: var(--surface-control);
 		color: var(--text);
 	}
@@ -632,7 +627,7 @@
 	@media (hover: hover) and (pointer: fine) {
 		.session-sidebar-row-compact:not(:hover, :focus-within) .session-row-buttons,
 		.session-sidebar-row-compact:not(:hover, :focus-within)
-			.session-row-actions:not(:has(.session-row-shortcut)),
+			.session-row-actions:not(:has(> .session-row-shortcut)),
 		body:not([data-keybind-hints])
 			.session-sidebar-row-compact:not(:hover, :focus-within)
 			.session-row-actions,

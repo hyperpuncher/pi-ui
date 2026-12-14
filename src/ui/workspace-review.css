@@ -71,7 +71,7 @@
 			)
 			var(--workspace-gap) minmax(6rem, 1fr);
 	}
-	#review-git-sidebar:has(#review-changes-section[hidden]) {
+	#review-git-sidebar:has(> #review-changes-section[hidden]) {
 		grid-template-rows: auto minmax(0, 1fr);
 	}
 	.review-sidebar-panel {
@@ -305,10 +305,12 @@
 
 	/* Keep tab sizes stable, but center labels when their hints are hidden. */
 	body:not([data-keybind-hints]) .workspace-mode-button .shortcut,
-	#workspace-files-sidebar:has(.review-sidebar-panel:focus-within)
+	#workspace-files-sidebar
+		> .workspace-mode-header:has(~ .review-sidebar-panel:focus-within)
 		.workspace-mode-button[data-workspace-mode="files"]
 		.shortcut,
-	#review-git-sidebar:has(.review-sidebar-panel:focus-within)
+	#review-git-sidebar
+		> .workspace-mode-header:has(~ .review-sidebar-panel:focus-within)
 		.workspace-mode-button[data-workspace-mode="git"]
 		.shortcut {
 		display: none;
