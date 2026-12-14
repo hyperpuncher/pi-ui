@@ -150,10 +150,35 @@ test("model discovery does not replace the live session's model or effort", asyn
 });
 
 test("pi native compact() runs in an isolated ACP session and session_compact resets the live session", async () => {
-	const { handlers, model, collect, streamSimple, appendedEntries } =
+	const { tools, handlers, model, collect, streamSimple, appendedEntries } =
 		await launchFakeAgy();
 	try {
-		await collect([{ role: "user", content: "remember apricot", timestamp: 0 }]);
+		// Mid-turn compaction must be deferred so activeRun is not killed.
+		const midTurn = await collect([{ role: "user", content: "go", timestamp: 0 }]);
+		expect(midTurn.reason).toBe("toolUse");
+		expect(
+			handlers.get("session_before_compact")?.({ reason: "threshold" }, { model }),
+		).toEqual({ cancel: true });
+		// Finish the turn, then compaction is allowed.
+		const calls = midTurn.message.content.filter((c: any) => c.type === "toolCall");
+		await Promise.all(
+			calls.map((c: any) => tools.get("codemode").execute(c.id, c.arguments)),
+		);
+		await collect([
+			{ role: "user", content: "go", timestamp: 0 },
+			midTurn.message,
+			...calls.map((c: any) => ({
+				role: "toolResult",
+				toolCallId: c.id,
+				toolName: "codemode",
+				content: [{ type: "text", text: "ok" }],
+				isError: false,
+				timestamp: 0,
+			})),
+		]);
+		expect(
+			handlers.get("session_before_compact")?.({ reason: "threshold" }, { model }),
+		).toBeUndefined();
 		const result = await compact(
 			{
 				firstKeptEntryId: "keep",

@@ -1225,6 +1225,21 @@ export function antigravityAcpExtension(
 		streamSimple,
 	});
 
+	// Defer auto-compaction while an ACP turn is mid-flight so pi's
+	// mid-turn _compactBeforeNextAssistantResponse does not kill activeRun
+	// and stop tool replay; pi re-runs _checkCompaction at turn end.
+	pi.on("session_before_compact", (event, ctx) => {
+		if (ctx.model?.provider !== ANTIGRAVITY_PROVIDER_ID) return;
+		if (!activeRun) return;
+		if (event.reason === "manual") {
+			ctx.ui.notify(
+				"Wait for the current turn to finish before compacting.",
+				"warning",
+			);
+		}
+		return { cancel: true };
+	});
+
 	pi.on("session_compact", (_event, ctx) => {
 		if (ctx.model?.provider !== ANTIGRAVITY_PROVIDER_ID) return;
 		resetSessionHandle(ctx);
