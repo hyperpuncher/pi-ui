@@ -110,7 +110,7 @@ async function runPiCodemode(
 	let callSeq = 0;
 
 	const baseCtx = {
-		...(ctx ?? {}),
+		...ctx,
 		cwd,
 		sessionManager: ctx?.sessionManager ?? {
 			getBranch: () => [],
