@@ -25,30 +25,12 @@ const commitLogArgs = [
 export const maximumWorkspaceDiffBytes = 2 * 1024 * 1024;
 const maximumAllDiffFiles = 100;
 
-/** An inconclusive ignore check must never suppress a workspace refresh. */
-export async function areWorkspacePathsIgnored(
-	root: string,
-	paths: readonly string[],
-): Promise<boolean> {
-	if (paths.length === 0) return false;
-	try {
-		const result = await runGit(root, ["check-ignore", "--stdin", "-z"], {
-			stdin: new TextEncoder().encode(`${paths.join("\0")}\0`),
-		});
-		if (!result.success) return false;
-		const ignored = new Set(gitText(result.stdout).split("\0"));
-		return paths.every((path) => ignored.has(path));
-	} catch {
-		return false;
-	}
-}
-
 export async function findGitRoot(workspacePath: string): Promise<string | undefined> {
 	const result = await git(workspacePath, "rev-parse", "--show-toplevel");
 	return result.code === 0 ? result.stdout.trim() : undefined;
 }
 
-export async function findGitWatchPaths(
+export async function findGitWatchDirs(
 	workspacePath: string,
 ): Promise<string[] | undefined> {
 	const root = await findGitRoot(workspacePath);
@@ -57,19 +39,12 @@ export async function findGitWatchPaths(
 		git(root, "rev-parse", "--absolute-git-dir"),
 		git(root, "rev-parse", "--path-format=absolute", "--git-common-dir"),
 	]);
-	const paths = [root];
+	const gitDirs: string[] = [];
 	for (const result of [gitDirResult, commonDirResult]) {
 		const path = result.code === 0 ? result.stdout.trim() : "";
-		if (
-			path &&
-			path !== root &&
-			!path.startsWith(`${root}/`) &&
-			!paths.includes(path)
-		) {
-			paths.push(path);
-		}
+		if (path && !gitDirs.includes(path)) gitDirs.push(path);
 	}
-	return paths;
+	return gitDirs;
 }
 
 export type WorkspaceReviewMetadataCache = {

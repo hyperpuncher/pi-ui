@@ -2,6 +2,7 @@ import type { SessionTransitionState } from "#src/agent/session-transition-contr
 import { appCommandCatalog } from "#src/commands/catalog.ts";
 import { type AppTheme, defaultAppPreferences } from "#src/config-schema.ts";
 import { activeKeybind } from "#src/keybinds.ts";
+import type { WorkspaceRefreshOptions } from "#src/server/workspace-review-controller.ts";
 import {
 	type SessionSidebarConfig,
 	sessionWorkspaceGroupId,
@@ -313,6 +314,7 @@ export class AppStore {
 	workspaceReviewPreferences: WorkspaceReviewPreferences = {};
 	recentWorkspaces: string[] = [];
 	prepareWorkspace?: (path: string) => Promise<WorkspaceReviewSnapshot>;
+	refreshWorkspace?: (options?: WorkspaceRefreshOptions) => Promise<void>;
 	onCollapsedWorkspacesChange?: (collapsed: readonly string[]) => void;
 	private workspacePathListener: ((path: string) => void) | undefined;
 	sessionTransition: SessionTransitionState = { status: "idle", generation: 0 };

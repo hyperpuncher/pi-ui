@@ -4,10 +4,9 @@ import { mkdir, rm, stat } from "node:fs/promises";
 import { parsePatchFiles } from "@pierre/diffs";
 
 import {
-	areWorkspacePathsIgnored,
 	discardWorkspaceChange,
 	findGitRoot,
-	findGitWatchPaths,
+	findGitWatchDirs,
 	maximumWorkspaceDiffBytes,
 	parseCommitLog,
 	parseNameStatus,
@@ -22,35 +21,6 @@ import {
 import { outputCommand } from "#src/utils/command.ts";
 import { assertEquals, assertRejects, assertStringIncludes } from "#testing/assertions";
 import { makeTempDir } from "#testing/temp";
-
-test("ignore checks require every path to be ignored and respect tracked files and exceptions", async () => {
-	const workspace = await makeTempDir();
-	try {
-		await git(workspace, "init");
-		await Bun.write(`${workspace}/.gitignore`, "*.log\n!important.log\n");
-		await Bun.write(`${workspace}/tracked.log`, "tracked\n");
-		await git(workspace, "add", "-f", "tracked.log");
-		assertEquals(
-			await areWorkspacePathsIgnored(workspace, ["a.log", "odd\nname.log"]),
-			true,
-		);
-		assertEquals(
-			await areWorkspacePathsIgnored(workspace, ["a.log", "important.log"]),
-			false,
-		);
-		assertEquals(
-			await areWorkspacePathsIgnored(workspace, ["a.log", "tracked.log"]),
-			false,
-		);
-		assertEquals(await areWorkspacePathsIgnored(workspace, []), false);
-		assertEquals(
-			await areWorkspacePathsIgnored(`${workspace}/missing`, ["a.log"]),
-			false,
-		);
-	} finally {
-		await rm(workspace, { recursive: true });
-	}
-});
 
 test("reused metadata preserves content updates and retries an unborn history", async () => {
 	const workspace = await makeTempDir();
@@ -135,7 +105,7 @@ test("workspace review combines repository files with tracked and untracked chan
 
 		const nestedWorkspace = `${repository}/src`;
 		assertEquals(await findGitRoot(nestedWorkspace), repository);
-		assertEquals(await findGitWatchPaths(nestedWorkspace), [repository]);
+		assertEquals(await findGitWatchDirs(nestedWorkspace), [`${repository}/.git`]);
 		const snapshot = await readWorkspaceReview(nestedWorkspace);
 		assertEquals(snapshot.isGitRepository, true);
 		assertEquals(snapshot.changeCount, 3);

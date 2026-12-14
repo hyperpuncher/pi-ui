@@ -1,11 +1,10 @@
 import { type FSWatcher, watch as watchFileSystem } from "node:fs";
-import os from "node:os";
-import { basename, dirname, isAbsolute, parse, relative, resolve } from "node:path";
+import { lstat, readdir } from "node:fs/promises";
+import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 
 import { findGitProjectRoot } from "#src/server/git-worktrees.ts";
 import {
-	areWorkspacePathsIgnored,
-	findGitWatchPaths,
+	findGitWatchDirs,
 	readWorkspaceCommit,
 	readWorkspaceDiff,
 	readWorkspaceReview,
@@ -13,37 +12,49 @@ import {
 } from "#src/server/workspace-review.ts";
 import type { AppStore } from "#src/state/app-store.ts";
 import { errorMessage } from "#src/utils/errors.ts";
-import { operatingSystem } from "#src/utils/platform.ts";
 import type { WorkspaceReviewSnapshot } from "#src/workspace-review-types.ts";
 
 const defaultDebounceMs = 200;
-// Recursive watches block the event loop for up to a few hundred ms on large trees.
-// Starting them after the switch's frame keeps quick session jumps fast.
-const defaultWatchDelayMs = 500;
+const gitMetadataSubdirs = ["refs", "reftable"] as const;
 
 export type WorkspaceReviewControllerOptions = {
 	debounceMs?: number;
-	watchDelayMs?: number;
 };
 
-/** Watches the active workspace and publishes file and Git changes through AppStore. */
+export type WorkspaceRefreshOptions = {
+	treeChanged?: boolean;
+	immediate?: boolean;
+	invalidateMetadata?: boolean;
+};
+
+/**
+ * Keeps workspace Git review and file state fresh without recursive working-tree
+ * watches. Watches only Git metadata directories (`HEAD`, `index`, `refs/`,
+ * `reftable/`) plus the currently open file, and refreshes working-tree changes
+ * on agent tool/turn activity, UI file mutations, and browser focus/drawer open.
+ */
 export class WorkspaceReviewController {
 	private generation = 0;
+	private activePath: string | undefined;
+	private metadataCache: WorkspaceReviewMetadataCache = {};
+	private activeRefresh: Promise<boolean> | undefined;
+	private refreshAgain = false;
+	private pendingTreeChanged = false;
+	private pendingFilesChanged = false;
 	private timer: ReturnType<typeof setTimeout> | undefined;
-	private watchers: FSWatcher[] = [];
-	private watchingRecursively = false;
+	private watchAbort: AbortController | undefined;
+	private readonly watchers = new Map<string, FSWatcher>();
 	private openFilePath: string | undefined;
 	private openFileWatcher: FSWatcher | undefined;
 	private readonly debounceMs: number;
-	private readonly watchDelayMs: number;
 
 	constructor(
 		private readonly store: AppStore,
 		options?: WorkspaceReviewControllerOptions,
 	) {
 		this.debounceMs = options?.debounceMs ?? defaultDebounceMs;
-		this.watchDelayMs = options?.watchDelayMs ?? defaultWatchDelayMs;
 		store.prepareWorkspace = (path) => this.prepare(path);
+		store.refreshWorkspace = (refreshOptions) => this.refresh(refreshOptions);
 		store.listenForWorkspacePath((path) => this.open(path));
 	}
 
@@ -77,7 +88,13 @@ export class WorkspaceReviewController {
 
 	open(path: string): Promise<void> {
 		const generation = ++this.generation;
+		this.activePath = path;
 		this.openFilePath = undefined;
+		this.metadataCache = {};
+		this.activeRefresh = undefined;
+		this.refreshAgain = false;
+		this.pendingTreeChanged = false;
+		this.pendingFilesChanged = false;
 		this.stopWatcher();
 		return this.watch(path, generation).catch((error: ErrorOptions["cause"]) => {
 			if (generation === this.generation)
@@ -85,201 +102,257 @@ export class WorkspaceReviewController {
 		});
 	}
 
-	/** Watches an open file when it is outside the active workspace watcher. */
+	/** Refreshes the active workspace Git review and notifies file observers. */
+	refresh(options: WorkspaceRefreshOptions = {}): Promise<void> {
+		const path = this.activePath;
+		if (!path) return Promise.resolve();
+		const generation = this.generation;
+		if (options.invalidateMetadata) this.metadataCache = {};
+		if (options.treeChanged !== undefined) {
+			this.pendingFilesChanged = true;
+			if (options.treeChanged) this.pendingTreeChanged = true;
+		}
+		if (options.immediate) {
+			if (this.timer !== undefined) clearTimeout(this.timer);
+			this.timer = undefined;
+			return this.flush(path, generation);
+		}
+		if (this.timer !== undefined) clearTimeout(this.timer);
+		this.timer = setTimeout(() => {
+			this.timer = undefined;
+			void this.flush(path, generation);
+		}, this.debounceMs);
+		return Promise.resolve();
+	}
+
+	/** Watches the currently open file in the editor/viewer. */
 	watchOpenFile(filePath: string): void {
 		const resolved = resolve(filePath);
 		if (resolved === this.openFilePath) return;
 		this.openFileWatcher?.close();
 		this.openFileWatcher = undefined;
 		this.openFilePath = resolved;
+		const parentDir = dirname(resolved);
 		const rel = relative(resolve(this.store.workspacePath), resolved);
 		const insideWorkspace = rel !== "" && !rel.startsWith("..") && !isAbsolute(rel);
-		if (insideWorkspace && (this.watchingRecursively || !rel.includes("/"))) {
-			return;
-		}
 		const name = basename(resolved);
 		try {
-			const watcher = watchFileSystem(dirname(resolved), (_event, filename) => {
+			const watcher = watchFileSystem(parentDir, (_event, filename) => {
 				if (filename && basename(filename) !== name) return;
-				this.store.workspaceFilesChanged(false);
+				if (insideWorkspace) void this.refresh({ treeChanged: false });
+				else this.store.workspaceFilesChanged(false);
 			});
 			watcher.on("error", () => watcher.close());
 			this.openFileWatcher = watcher;
 		} catch {
-			// Ignore unwatcheable external directories.
+			// Ignore unwatcheable directories.
 		}
 	}
 
 	dispose(): void {
 		this.generation++;
+		this.activePath = undefined;
 		this.openFilePath = undefined;
 		this.stopWatcher();
 	}
 
+	private async flush(path: string, generation: number): Promise<void> {
+		if (generation !== this.generation) return;
+		const notifyFiles = this.pendingFilesChanged;
+		const treeChanged = this.pendingTreeChanged;
+		this.pendingFilesChanged = false;
+		this.pendingTreeChanged = false;
+		if (notifyFiles) this.store.workspaceFilesChanged(treeChanged);
+		const changed = await this.runRefresh(path, generation);
+		if (changed && !notifyFiles && generation === this.generation) {
+			this.store.workspaceFilesChanged(true);
+		}
+	}
+
+	private runRefresh(path: string, generation: number): Promise<boolean> {
+		if (this.activeRefresh) {
+			this.refreshAgain = true;
+			return this.activeRefresh;
+		}
+		const run = (async () => {
+			let changed = false;
+			try {
+				do {
+					this.refreshAgain = false;
+					const previous = this.store.workspaceReview.revision;
+					const snapshot = await readWorkspaceReview(path, this.metadataCache);
+					if (generation !== this.generation) return false;
+					if (previous !== "git-unloaded" && snapshot.revision !== previous) {
+						changed = true;
+					}
+					this.store.setWorkspaceReview(snapshot);
+					if (
+						previous === "non-git" &&
+						snapshot.isGitRepository &&
+						this.watchers.size === 0
+					) {
+						void this.startGitMetadataWatchers(path, generation);
+					}
+				} while (this.refreshAgain && generation === this.generation);
+				return changed;
+			} catch (error) {
+				if (generation === this.generation) {
+					console.error("Failed to refresh workspace review", error);
+				}
+				return false;
+			} finally {
+				if (generation === this.generation) this.activeRefresh = undefined;
+			}
+		})();
+		this.activeRefresh = run;
+		return run;
+	}
+
 	private async watch(path: string, generation: number): Promise<void> {
+		const active = () => generation === this.generation;
 		const prepared =
 			path === this.store.workspacePath &&
 			this.store.workspaceReview.revision !== "git-unloaded";
-		let refreshing = false;
-		let refreshAgain = false;
-		let metadataCache: WorkspaceReviewMetadataCache = {};
-		const active = () => generation === this.generation;
-		const refresh = async () => {
-			if (refreshing) {
-				refreshAgain = true;
-				return;
-			}
-			refreshing = true;
-			try {
-				do {
-					refreshAgain = false;
-					const snapshot = await readWorkspaceReview(path, metadataCache);
-					if (active()) this.store.setWorkspaceReview(snapshot);
-				} while (refreshAgain && active());
-			} finally {
-				refreshing = false;
-			}
-		};
-
 		await Promise.all([
-			prepared ? undefined : refresh(),
+			prepared ? undefined : this.runRefresh(path, generation),
 			findGitProjectRoot(path).then((projectRoot) => {
 				if (active()) this.store.setProjectRoot(projectRoot ?? path);
 			}),
+			this.startGitMetadataWatchers(path, generation),
 		]);
-		if (!active()) return;
-		if (this.watchDelayMs > 0) await Bun.sleep(this.watchDelayMs);
-		if (!active()) return;
-		const gitPaths = await findGitWatchPaths(path);
-		if (!active()) return;
-		// The initial read ran before the watchers could observe metadata changes.
-		metadataCache = {};
-		// Undefined means this batch requires a full refresh, regardless of later events.
-		let pendingPaths: Set<string> | undefined = new Set();
-		let treeChanged = false;
-		const flush = async () => {
-			if (!active()) return;
-			const paths = pendingPaths;
-			pendingPaths = new Set();
-			this.store.workspaceFilesChanged(treeChanged);
-			treeChanged = false;
-			if (
-				paths &&
-				gitPaths?.[0] &&
-				(await areWorkspacePathsIgnored(gitPaths[0], [...paths]))
-			)
-				return;
-			if (active()) await refresh();
-		};
-		const changed = (watchPath: string, event: string, filename: string | null) => {
-			if (!active()) return;
-			const relative = filename?.replaceAll("\\", "/");
-			if (gitPaths && relative) {
-				const metadataPrefix = watchPath === gitPaths[0] ? ".git/" : "";
-				const metadataPath = relative.startsWith(metadataPrefix)
-					? relative.slice(metadataPrefix.length)
-					: "";
-				// Refs, HEAD, index, and config still trigger refreshes when published.
-				if (
-					metadataPath.startsWith("objects/") ||
-					metadataPath.startsWith("logs/") ||
-					metadataPath.endsWith(".lock")
-				)
-					return;
-			}
-			// A later content event must not erase a structural change in this batch.
-			if (event !== "change" || !filename) treeChanged = true;
-			// Directory renames can hide tracked descendants; metadata and ignore
-			// rule changes can alter the review without changing any source file.
-			if (
-				event === "change" &&
-				filename &&
-				relative &&
-				watchPath === gitPaths?.[0] &&
-				relative !== ".git" &&
-				!relative.startsWith(".git/") &&
-				relative.split("/").at(-1) !== ".gitignore"
-			)
-				pendingPaths?.add(filename);
-			else {
-				pendingPaths = undefined;
-				// Replace the cache immediately so an in-flight read cannot refill it.
-				metadataCache = {};
-			}
-			if (this.timer !== undefined) clearTimeout(this.timer);
-			this.timer = setTimeout(() => {
-				this.timer = undefined;
-				void flush();
-			}, this.debounceMs);
-		};
-		const recursive = canWatchRecursively(path, gitPaths !== undefined);
-		this.watchingRecursively = recursive;
-		this.watchers = (gitPaths ?? [path])
-			.map((watchPath) =>
-				this.startDirectoryWatcher(
-					watchPath,
-					recursive,
-					active,
-					(event, filename) => changed(watchPath, event, filename),
-				),
-			)
-			.filter((watcher): watcher is FSWatcher => watcher !== undefined);
-		// Catches Git changes made before the watchers started.
-		await refresh();
 	}
 
-	private startDirectoryWatcher(
-		watchPath: string,
-		recursive: boolean,
-		active: () => boolean,
-		onChange: (event: string, filename: string | null) => void,
-	): FSWatcher | undefined {
-		const attach = (useRecursive: boolean): FSWatcher | undefined => {
-			try {
-				const watcher = watchFileSystem(
-					watchPath,
-					{ recursive: useRecursive },
-					onChange,
-				);
-				watcher.on("error", (error) => {
-					watcher.close();
-					this.watchers = this.watchers.filter((item) => item !== watcher);
-					if (!active()) return;
-					if (useRecursive) {
-						this.watchingRecursively = false;
-						const fallback = attach(false);
-						if (fallback) this.watchers.push(fallback);
-						return;
-					}
-					console.warn("Workspace watch stopped:", errorMessage(error));
-				});
-				return watcher;
-			} catch (error) {
-				if (useRecursive) {
-					this.watchingRecursively = false;
-					return attach(false);
-				}
-				console.warn("Failed to watch workspace directory:", errorMessage(error));
-				return undefined;
+	private async startGitMetadataWatchers(
+		path: string,
+		generation: number,
+	): Promise<void> {
+		const active = () => generation === this.generation;
+		const gitDirs = await findGitWatchDirs(path);
+		if (!active() || !gitDirs?.length || this.watchers.size > 0) return;
+
+		this.watchAbort?.abort();
+		const abort = new AbortController();
+		this.watchAbort = abort;
+		const signal = abort.signal;
+		const dropSubtreeWatches = (targetDir: string): void => {
+			const nestedPrefix = `${targetDir}/`;
+			for (const [watched, watcher] of this.watchers) {
+				if (watched !== targetDir && !watched.startsWith(nestedPrefix)) continue;
+				watcher.close();
+				this.watchers.delete(watched);
 			}
 		};
-		return attach(recursive);
+		const watchGitDir = (gitDir: string, dir: string): void => {
+			if (!active() || this.watchers.has(dir)) return;
+			const relDir = relative(gitDir, dir).replaceAll("\\", "/");
+			const prefix = relDir && relDir !== "." ? `${relDir}/` : "";
+			try {
+				const watcher = watchFileSystem(
+					dir,
+					{ recursive: false },
+					(event, filename) => {
+						if (!active()) return;
+						const relPath = filename
+							? `${prefix}${filename.replaceAll("\\", "/")}`
+							: null;
+						if (
+							relPath &&
+							(relPath.startsWith("objects/") ||
+								relPath.startsWith("logs/") ||
+								relPath.endsWith(".lock"))
+						)
+							return;
+						void this.refresh({
+							treeChanged: true,
+							invalidateMetadata: true,
+						});
+						if (
+							event === "rename" &&
+							filename &&
+							relPath &&
+							/^(refs|reftable)(\/|$)/.test(relPath)
+						) {
+							const childDir = join(dir, filename);
+							void (async () => {
+								const info = await lstat(childDir).catch(() => undefined);
+								if (!active()) return;
+								if (!info?.isDirectory()) {
+									if (this.watchers.has(childDir))
+										dropSubtreeWatches(childDir);
+									return;
+								}
+								for (const subdir of await listSubdirectories(
+									childDir,
+									signal,
+								)) {
+									watchGitDir(gitDir, subdir);
+								}
+							})();
+						}
+					},
+				);
+				watcher.on("error", () => {
+					watcher.close();
+					if (this.watchers.get(dir) === watcher) this.watchers.delete(dir);
+				});
+				if (!active()) {
+					watcher.close();
+					return;
+				}
+				this.watchers.set(dir, watcher);
+			} catch {
+				// Ignore transient or unwatcheable metadata subdirectories.
+			}
+		};
+
+		const gitDirLists = await Promise.all(
+			gitDirs.map(async (gitDir) => ({
+				gitDir,
+				dirs: [
+					gitDir,
+					...(
+						await Promise.all(
+							gitMetadataSubdirs.map((sub) =>
+								listSubdirectories(join(gitDir, sub), signal),
+							),
+						)
+					).flat(),
+				],
+			})),
+		);
+		if (!active()) return;
+		for (const { gitDir, dirs } of gitDirLists) {
+			for (const dir of dirs) watchGitDir(gitDir, dir);
+		}
 	}
 
 	private stopWatcher(): void {
 		if (this.timer !== undefined) clearTimeout(this.timer);
 		this.timer = undefined;
-		for (const watcher of this.watchers) watcher.close();
-		this.watchers = [];
-		this.watchingRecursively = false;
+		this.watchAbort?.abort();
+		this.watchAbort = undefined;
+		for (const watcher of this.watchers.values()) watcher.close();
+		this.watchers.clear();
 		this.openFileWatcher?.close();
 		this.openFileWatcher = undefined;
 	}
 }
 
-function canWatchRecursively(workspacePath: string, isGitRepository: boolean): boolean {
-	if (operatingSystem === "linux" && !isGitRepository) return false;
-	const workspace = resolve(workspacePath);
-	const home = os.homedir();
-	return workspace !== parse(workspace).root && (!home || workspace !== resolve(home));
+async function listSubdirectories(
+	rootDir: string,
+	signal: AbortSignal,
+): Promise<string[]> {
+	const info = await lstat(rootDir).catch(() => undefined);
+	if (signal.aborted || !info?.isDirectory()) return [];
+	const dirs = [rootDir];
+	for (let i = 0; i < dirs.length && !signal.aborted; i += 1) {
+		const dirents = await readdir(dirs[i]!, { withFileTypes: true }).catch(
+			() => undefined,
+		);
+		if (!dirents) continue;
+		for (const dirent of dirents) {
+			if (dirent.isDirectory()) dirs.push(join(dirs[i]!, dirent.name));
+		}
+	}
+	return dirs;
 }
