@@ -440,16 +440,16 @@ describe("antigravity usage limits", () => {
 							name: "Gemini Models",
 							buckets: [
 								{
-									id: "gemini-5h",
-									window: "5h",
-									remaining_fraction: 0.87,
-									reset_time: "2026-12-02T11:42:03Z",
-								},
-								{
 									id: "gemini-weekly",
 									window: "weekly",
 									remaining_fraction: 0.84,
 									reset_time: "2026-12-08T06:05:13Z",
+								},
+								{
+									id: "gemini-5h",
+									window: "5h",
+									remaining_fraction: 0.87,
+									reset_time: "2026-12-02T11:42:03Z",
 								},
 							],
 						},
@@ -471,14 +471,14 @@ describe("antigravity usage limits", () => {
 
 		const gemini = describeAntigravityUsage(buckets, "gemini-4-neon");
 		expect(gemini).toHaveLength(2);
-		expect(gemini[0]?.label).toBe("5 hours");
+		expect(gemini[0]?.label).toBe("5-hour");
 		expect(gemini[0]?.remainingPercent).toBe(87);
 		expect(gemini[1]?.label).toBe("Weekly");
 		expect(gemini[1]?.remainingPercent).toBe(84);
 
 		const claude = describeAntigravityUsage(buckets, "claude-opus-5-5");
 		expect(claude).toHaveLength(1);
-		expect(claude[0]?.label).toBe("5 hours");
+		expect(claude[0]?.label).toBe("5-hour");
 		expect(claude[0]?.remainingPercent).toBe(100);
 		expect(claude[0]?.resetText).toBe("?");
 	});

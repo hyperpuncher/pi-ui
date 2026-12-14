@@ -97,7 +97,7 @@ test("keeps cached Codex usage through failed refreshes and model switches", asy
 	controller.refresh();
 	await flush();
 	assertEquals(rendered()?.limits, {
-		label: "Codex limits",
+		label: "Codex",
 		status: undefined,
 		windows: [
 			{
@@ -132,7 +132,7 @@ test("keeps cached Codex usage through failed refreshes and model switches", asy
 	model = { provider: "openai", id: "gpt-5" };
 	controller.suspend();
 	controller.sync();
-	assertEquals(rendered()?.limits?.label, "Codex limits");
+	assertEquals(rendered()?.limits?.label, "Codex");
 	assertEquals(rendered()?.limits?.windows[0]?.remainingPercent, 77);
 	usedPercent = 24;
 	controller.refresh(true);
@@ -174,11 +174,11 @@ test("shows OpenCode Go usage and retains it after an unavailable refresh", asyn
 	controller.refresh(true);
 	await flush();
 	assertEquals(rendered()?.limits, {
-		label: "OpenCode Go usage",
+		label: "OpenCode Go",
 		status: undefined,
 		windows: [
 			{
-				label: "5 hours",
+				label: "5-hour",
 				usedPercent: 12,
 				remainingPercent: 88,
 				resetText: "?",
@@ -283,13 +283,13 @@ test("shows Claude limits from the session rate-limit diagnostic", () => {
 	});
 
 	controller.sync();
-	assertEquals(rendered()?.limits?.label, "Claude limits");
+	assertEquals(rendered()?.limits?.label, "Claude");
 	assertEquals(
 		rendered()?.limits?.windows.map((window) => [
 			window.label,
 			window.remainingPercent,
 		]),
-		[["5 hours", 58]],
+		[["5-hour", 58]],
 	);
 	controller.dispose();
 });

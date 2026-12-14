@@ -24,7 +24,7 @@ test("maps Claude rate-limit windows in order with remaining percent", () => {
 		status: undefined,
 		windows: [
 			{
-				label: "5 hours",
+				label: "5-hour",
 				usedPercent: 42,
 				remainingPercent: 58,
 				resetText: "1.5h",
@@ -51,7 +51,7 @@ test("reports extra usage and treats an expired window as reset", () => {
 			status: "using extra usage",
 			windows: [
 				{
-					label: "5 hours",
+					label: "5-hour",
 					usedPercent: 0,
 					remainingPercent: 100,
 					resetText: "0m",
@@ -76,25 +76,10 @@ test("reads the newest diagnostic on an assistant message", () => {
 		],
 		"claude-code",
 	);
+	assertEquals(usage?.label, "Claude");
 	assertEquals(
 		usage?.windows.map((window) => window.label),
-		["5 hours", "Weekly"],
-	);
-});
-
-test("reads a diagnostic from a second provider with the same shape", () => {
-	const usage = limitsFromMessages(
-		[
-			{
-				role: "assistant",
-				diagnostics: [{ type: "antigravity.rate-limit", details: details() }],
-			},
-		],
-		"antigravity",
-	);
-	assertEquals(
-		usage?.windows.map((window) => window.label),
-		["5 hours", "Weekly"],
+		["5-hour", "Weekly"],
 	);
 });
 

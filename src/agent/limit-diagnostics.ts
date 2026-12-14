@@ -38,15 +38,14 @@ export function limitsFromMessages(
 		if (!isJsonObject(details)) return undefined;
 		const limits = parseLimitWindows(details);
 		if (!limits) return undefined;
-		const label = isString(details.label) ? details.label.trim() : "";
-		return {
-			...limits,
-			label:
-				label ||
-				(providerId === "claude-code" ? "Claude limits" : `${providerId} limits`),
-		};
+		return { ...limits, label: formatLimitLabel(details, providerId) };
 	}
 	return undefined;
+}
+
+export function formatLimitLabel(details: JsonObject, providerId: string): string {
+	const label = isString(details.label) ? details.label.trim() : "";
+	return label || (providerId === "claude-code" ? "Claude" : providerId);
 }
 
 export function parseLimitWindows(
@@ -89,7 +88,7 @@ function usageStatus(details: JsonObject): string | undefined {
 function windowInfo(name: string) {
 	switch (name) {
 		case "five_hour":
-			return { label: "5 hours", order: 0 };
+			return { label: "5-hour", order: 0 };
 		case "seven_day":
 			return { label: "Weekly", order: 1 };
 		case "seven_day_overage_included":

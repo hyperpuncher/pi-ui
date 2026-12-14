@@ -1,9 +1,9 @@
 import type { AgentSession, EventBus } from "@earendil-works/pi-coding-agent";
 
-import { parseLimitWindows } from "#src/agent/limit-diagnostics.ts";
+import { formatLimitLabel, parseLimitWindows } from "#src/agent/limit-diagnostics.ts";
 import type { AppUsageLimits } from "#src/state/app-store.ts";
 import { withAgentHttpProxy } from "#src/utils/http-proxy.ts";
-import { isJsonObject, isString, type JsonValue } from "#src/utils/type-guards.ts";
+import { isJsonObject, type JsonValue } from "#src/utils/type-guards.ts";
 
 export const extensionQuotaBuses = new WeakMap<
 	AgentSession["resourceLoader"],
@@ -29,7 +29,6 @@ export function requestExtensionQuota(
 	return response?.then((details) => {
 		if (!isJsonObject(details)) return undefined;
 		const limits = parseLimitWindows(details);
-		const label = isString(details.label) ? details.label.trim() : "";
-		return limits && { ...limits, label: label || `${model.provider} limits` };
+		return limits && { ...limits, label: formatLimitLabel(details, model.provider) };
 	});
 }

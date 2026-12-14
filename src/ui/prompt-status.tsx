@@ -1,4 +1,9 @@
-import type { AppStateSnapshot, AppUsage, AppUsageLimits } from "#src/state/app-store.ts";
+import type {
+	AppStateSnapshot,
+	AppUsage,
+	AppUsageLimits,
+	AppUsageLimitWindow,
+} from "#src/state/app-store.ts";
 import { loaderIcon } from "#src/ui/status-icon.tsx";
 import { syncHtml } from "#src/ui/sync-html.ts";
 import { clamp } from "#src/utils/clamp.ts";
@@ -147,40 +152,51 @@ function renderLimitsTooltip(limits: AppUsageLimits): string {
 			{limits.status && (
 				<span class="inverse-fine-print usage-tooltip-note">{limits.status}</span>
 			)}
-			{limits.windows.map((window, index) => (
-				<span
-					class={
-						index === 0 ? "usage-window" : "usage-window usage-window-spaced"
-					}
-				>
-					<span class="usage-window-heading">
-						<strong>{window.label}</strong>
-						<strong>{window.remainingPercent}% left</strong>
+			{limits.windows.map((window, index) => {
+				const resetNote = limitResetNote(window);
+				return (
+					<span
+						class={
+							index === 0
+								? "usage-window"
+								: "usage-window usage-window-spaced"
+						}
+					>
+						<span class="usage-window-heading">
+							<strong>{window.label}</strong>
+							<strong>{window.remainingPercent}% left</strong>
+						</span>
+						<span class="usage-meter">
+							<span
+								class="usage-meter-value"
+								style={`width: ${clamp(window.remainingPercent, 0, 100)}%`}
+							/>
+						</span>
+						{resetNote && (
+							<span class="inverse-fine-print usage-window-reset">
+								{resetNote}
+							</span>
+						)}
 					</span>
-					<span class="usage-meter">
-						<span
-							class="usage-meter-value"
-							style={`width: ${clamp(window.remainingPercent, 0, 100)}%`}
-						/>
-					</span>
-					<span class="inverse-fine-print usage-window-reset">
-						{window.resetText === "?"
-							? "reset time unavailable"
-							: `resets in ${window.resetText}`}
-					</span>
-				</span>
-			))}
+				);
+			})}
 		</span>,
 	);
+}
+
+function limitResetNote(window: AppUsageLimitWindow): string | undefined {
+	if (window.resetText !== "?") return `resets in ${window.resetText}`;
+	return window.remainingPercent < 100 ? "reset time unavailable" : undefined;
 }
 
 function formatLimitsAriaLabel(limits: AppUsageLimits): string {
 	if (limits.status) return `${limits.label} • ${limits.status}`;
 	return `${limits.label} • ${limits.windows
-		.map(
-			(window) =>
-				`${window.label} ${window.remainingPercent}% left, resets in ${window.resetText}`,
-		)
+		.map((window) => {
+			const reset =
+				window.resetText === "?" ? "" : `, resets in ${window.resetText}`;
+			return `${window.label} ${window.remainingPercent}% left${reset}`;
+		})
 		.join(" • ")}`;
 }
 

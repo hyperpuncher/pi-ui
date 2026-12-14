@@ -73,7 +73,7 @@ export function parseOpenCodeGoUsage(payload: JsonValue): OpenCodeGoUsage | unde
 
 export function describeOpenCodeGoUsage(usage: OpenCodeGoUsage): AppUsageLimitWindow[] {
 	const windows: AppUsageLimitWindow[] = [];
-	if (usage.rolling) windows.push(describeWindow(usage.rolling, "5 hours"));
+	if (usage.rolling) windows.push(describeWindow(usage.rolling, "5-hour"));
 	if (usage.weekly) windows.push(describeWindow(usage.weekly, "Weekly"));
 	if (usage.monthly) windows.push(describeWindow(usage.monthly, "Monthly"));
 	return windows;

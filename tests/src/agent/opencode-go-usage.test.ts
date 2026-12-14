@@ -37,7 +37,7 @@ test("formats OpenCode Go limits as remaining percentages", () => {
 			monthly: { usedPercent: 35 },
 		}),
 		[
-			{ label: "5 hours", usedPercent: 12, remainingPercent: 88, resetText: "?" },
+			{ label: "5-hour", usedPercent: 12, remainingPercent: 88, resetText: "?" },
 			{ label: "Weekly", usedPercent: 8, remainingPercent: 92, resetText: "?" },
 			{ label: "Monthly", usedPercent: 35, remainingPercent: 65, resetText: "?" },
 		],

@@ -46,7 +46,7 @@ export class UsageController {
 	private readonly sources: readonly LimitSource[] = [
 		{
 			id: "codex",
-			label: "Codex limits",
+			label: "Codex",
 			matches: showsCodexUsage,
 			load: async (session) => {
 				const usage = await this.loadCodex(session);
@@ -55,7 +55,7 @@ export class UsageController {
 		},
 		{
 			id: "opencode-go",
-			label: "OpenCode Go usage",
+			label: "OpenCode Go",
 			matches: isOpenCodeGo,
 			load: async (session) => {
 				const usage = await this.loadOpenCodeGo(session);

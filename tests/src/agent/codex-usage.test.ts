@@ -111,7 +111,7 @@ test("formats Codex windows from their reported duration", () => {
 			secondary: { usedPercent: 50, windowSeconds: 604_800 },
 		}),
 		[
-			{ label: "5 hours", usedPercent: 25, remainingPercent: 75, resetText: "?" },
+			{ label: "5-hour", usedPercent: 25, remainingPercent: 75, resetText: "?" },
 			{ label: "Weekly", usedPercent: 50, remainingPercent: 50, resetText: "?" },
 		],
 	);
@@ -124,7 +124,7 @@ test("uses legacy labels when Codex omits window durations", () => {
 			secondary: { usedPercent: 20 },
 		}),
 		[
-			{ label: "5 hours", usedPercent: 10, remainingPercent: 90, resetText: "?" },
+			{ label: "5-hour", usedPercent: 10, remainingPercent: 90, resetText: "?" },
 			{ label: "Weekly", usedPercent: 20, remainingPercent: 80, resetText: "?" },
 		],
 	);

@@ -40,7 +40,7 @@ export async function fetchCodexUsage(
 
 export function describeCodexUsage(usage: CodexUsage): AppUsageLimitWindow[] {
 	const windows: AppUsageLimitWindow[] = [];
-	if (usage.primary) windows.push(describeCodexWindow(usage.primary, "5 hours"));
+	if (usage.primary) windows.push(describeCodexWindow(usage.primary, "5-hour"));
 	if (usage.secondary) windows.push(describeCodexWindow(usage.secondary, "Weekly"));
 	return windows;
 }
@@ -85,13 +85,7 @@ function formatWindowLabel(seconds: number | undefined): string | undefined {
 	if (seconds === 604_800) return "Weekly";
 	if (seconds >= 2_419_200 && seconds <= 2_678_400) return "Monthly";
 	if (seconds === 86_400) return "Daily";
-	if (seconds % 3_600 === 0) {
-		const hours = seconds / 3_600;
-		return `${hours} ${hours === 1 ? "hour" : "hours"}`;
-	}
-	if (seconds % 60 === 0) {
-		const minutes = seconds / 60;
-		return `${minutes} ${minutes === 1 ? "minute" : "minutes"}`;
-	}
+	if (seconds % 3_600 === 0) return `${seconds / 3_600}-hour`;
+	if (seconds % 60 === 0) return `${seconds / 60}-minute`;
 	return undefined;
 }
