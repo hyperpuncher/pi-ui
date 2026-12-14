@@ -191,6 +191,7 @@ const systemSlashCommandNames = new Set(
 const sessionPoolSize = 10;
 const sessionPoolMemoryBytes = 2 * 1024 ** 3;
 const sessionPoolIdleMs = 15 * 60 * 1000;
+const readOnlyWorkspaceTools = new Set(["read", "grep", "find", "ls", "render_html"]);
 
 type PooledSession = {
 	runtime: AgentSessionRuntime;
@@ -1424,6 +1425,11 @@ export class RuntimeController {
 				this.completeBackgroundSession(backgroundSession);
 			});
 		}
+		this.maybeRefreshWorkspaceFromEvent(
+			event,
+			backgroundSession.runtime.session.sessionManager.getCwd(),
+			outcome.agentCompleted,
+		);
 		if (outcome.agentCompleted) this.completeBackgroundSession(backgroundSession);
 	}
 
@@ -1619,6 +1625,21 @@ export class RuntimeController {
 		});
 	}
 
+	private maybeRefreshWorkspaceFromEvent(
+		event: AgentSessionEvent,
+		cwd: string,
+		agentCompleted: boolean,
+	): void {
+		if (cwd !== this.state.workspacePath) return;
+		if (
+			agentCompleted ||
+			(event.type === "tool_execution_end" &&
+				!readOnlyWorkspaceTools.has(event.toolName))
+		) {
+			void this.state.refreshWorkspace?.({ treeChanged: true });
+		}
+	}
+
 	private updateSessionCatalogFromEvent(
 		event: AgentSessionEvent,
 		runtime: AgentSessionRuntime,
@@ -1657,6 +1678,11 @@ export class RuntimeController {
 					this.notifyRuntimeDone(this.runtime);
 					if (path) void this.catalog.refreshPath(path);
 				}
+				this.maybeRefreshWorkspaceFromEvent(
+					event,
+					this.runtime.session.sessionManager.getCwd(),
+					outcome.agentCompleted,
+				);
 			},
 			// Streaming deltas use the documented targeted-message patch path.
 			{ commit: false },

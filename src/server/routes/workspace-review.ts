@@ -62,6 +62,15 @@ export const workspaceReviewRoutes = {
 			]);
 		},
 	},
+	[endpoints.workspaceReviewRefresh]: {
+		POST: async (_request, context) => {
+			await context.store.refreshWorkspace?.({
+				immediate: true,
+				invalidateMetadata: true,
+			});
+			return datastarResponse();
+		},
+	},
 	[endpoints.workspaceReviewDiscard]: {
 		POST: async (request, context) => {
 			const value: unknown = await request.json();
@@ -76,6 +85,10 @@ export const workspaceReviewRoutes = {
 				}
 				throw error;
 			}
+			await context.store.refreshWorkspace?.({
+				treeChanged: true,
+				immediate: true,
+			});
 			return datastarResponse();
 		},
 	},

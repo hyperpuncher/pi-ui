@@ -71,6 +71,7 @@ export const endpoints = {
 	workspaceReviewDiscard: "/workspace/review/discard",
 	workspaceReviewHistory: "/workspace/review/history",
 	workspaceReviewPreferences: "/workspace/review/preferences",
+	workspaceReviewRefresh: "/workspace/review/refresh",
 	workspaceReviewSubmit: "/workspace/review/submit",
 	model: "/model",
 	modelCycle: "/model/cycle",

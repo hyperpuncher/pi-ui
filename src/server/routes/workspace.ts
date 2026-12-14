@@ -187,18 +187,26 @@ export const workspaceRoutes = {
 			)
 				throw new RouteError(400, "Invalid workspace entry.");
 			const { kind, path } = value;
-			return workspaceFileResponse(
-				await createWorkspaceEntry(context.store.workspacePath, path, kind),
+			const created = await createWorkspaceEntry(
+				context.store.workspacePath,
+				path,
+				kind,
 			);
+			void context.store.refreshWorkspace?.({ treeChanged: true });
+			return workspaceFileResponse(created);
 		},
 		PATCH: async (request, context) => {
 			const value: unknown = await request.json();
 			if (!isRecord(value) || !isString(value.path) || !isString(value.destination))
 				throw new RouteError(400, "Invalid workspace entry move.");
 			const { destination, path } = value;
-			return workspaceFileResponse(
-				await moveWorkspaceEntry(context.store.workspacePath, path, destination),
+			const moved = await moveWorkspaceEntry(
+				context.store.workspacePath,
+				path,
+				destination,
 			);
+			void context.store.refreshWorkspace?.({ treeChanged: true });
+			return workspaceFileResponse(moved);
 		},
 		DELETE: async (request, context) => {
 			const value: unknown = await request.json();
@@ -207,6 +215,7 @@ export const workspaceRoutes = {
 			}
 			const { path } = value;
 			await removeWorkspaceEntry(context.store.workspacePath, path);
+			void context.store.refreshWorkspace?.({ treeChanged: true });
 			return workspaceFileResponse({ path });
 		},
 	},
@@ -261,6 +270,7 @@ export const workspaceRoutes = {
 				contents,
 				revision,
 			);
+			void context.store.refreshWorkspace?.({ treeChanged: false });
 			return workspaceFileViewResponse(context, request, path, file);
 		},
 	},

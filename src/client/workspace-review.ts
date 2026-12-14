@@ -160,10 +160,27 @@ const workspaceFiles = createWorkspaceFiles({
 let preferredPanelMode: "files" | "git" | undefined = preferences.tab;
 let panelMode = initialPanelMode(preferredPanelMode, snapshot.isGitRepository);
 
+let lastFocusRefreshAt = 0;
+function requestWorkspaceRefresh(
+	options: { force?: boolean; files?: boolean } = {},
+): void {
+	const now = Date.now();
+	if (!options.force && now - lastFocusRefreshAt < 1_000) return;
+	lastFocusRefreshAt = now;
+	void api.refresh();
+	if (options.files && visibility.isOpen() && panelMode === "files") {
+		workspaceFiles.refresh(true);
+	}
+}
+
 const visibility = createWorkspaceVisibility(app, workspacePath, (open) => {
-	workspaceFiles.setVisible(open && panelMode === "files");
-	if (open && panelMode === "git") openGitView();
-	else cancelWorkingDiff();
+	workspaceFiles.setVisible(open && panelMode === "files", open);
+	if (open) {
+		requestWorkspaceRefresh({ force: true });
+		if (panelMode === "git") openGitView();
+	} else {
+		cancelWorkingDiff();
+	}
 });
 for (const button of modeButtons) {
 	button.addEventListener("click", () => {
@@ -283,11 +300,20 @@ wrapButton.setAttribute("aria-pressed", String(wrap));
 applySnapshot(snapshot);
 applyWorkspaceReviewData();
 
+const handleWindowFocus = () => requestWorkspaceRefresh({ files: true });
+const handleVisibilityChange = () => {
+	if (document.visibilityState === "visible") requestWorkspaceRefresh({ files: true });
+};
+window.addEventListener("focus", handleWindowFocus);
+document.addEventListener("visibilitychange", handleVisibilityChange);
+
 window.addEventListener(
 	"pagehide",
 	() => {
 		reviewData.disconnect();
 		resize.disconnect();
+		window.removeEventListener("focus", handleWindowFocus);
+		document.removeEventListener("visibilitychange", handleVisibilityChange);
 		window.removeEventListener("pi-ui-theme-mode-changed", updateViewerOptions);
 		treeExpansion.save();
 		tree.cleanUp();
@@ -863,7 +889,7 @@ function setPanelMode(next: "files" | "git"): void {
 	preferredPanelMode = next;
 	writeWorkspaceReviewPreferences({ tab: next });
 	if (!visibility.isOpen()) return;
-	workspaceFiles.setVisible(next === "files");
+	workspaceFiles.setVisible(next === "files", next === "files");
 	if (next === "git") openGitView();
 	else cancelWorkingDiff();
 }

@@ -54,6 +54,14 @@ export function createWorkspaceReviewApi(endpoint: string) {
 			}
 		},
 
+		async refresh(): Promise<void> {
+			try {
+				await fetch(`${endpoint}/refresh`, { method: "POST" });
+			} catch {
+				// Ignore transient network errors on background focus refreshes.
+			}
+		},
+
 		async loadHistory(offset: number): Promise<WorkspaceCommit[] | undefined> {
 			try {
 				const response = await fetch(`${endpoint}/history?offset=${offset}`, {

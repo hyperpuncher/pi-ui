@@ -368,9 +368,9 @@ export function createWorkspaceFiles(options: WorkspaceFilesOptions) {
 		};
 	}
 
-	function setVisible(next: boolean): void {
+	function setVisible(next: boolean, force = false): void {
 		visible = next;
-		if (visible) void loadFiles();
+		if (visible) void loadFiles(force);
 	}
 
 	async function openFile(path: string): Promise<void> {
