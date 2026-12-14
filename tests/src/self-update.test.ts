@@ -17,14 +17,11 @@ async function sha256(bytes: Uint8Array): Promise<string> {
 	return new Bun.CryptoHasher("sha256").update(bytes).digest("hex");
 }
 
-async function createZipBytes(
-	directory: string,
-	name: string,
+async function createTarZstBytes(
 	files: Record<string, string>,
 ): Promise<Uint8Array<ArrayBuffer>> {
-	const archivePath = join(directory, name);
-	await Bun.Archive.write(archivePath, files);
-	return await Bun.file(archivePath).bytes();
+	const tarBytes = await new Bun.Archive(files).bytes();
+	return new Uint8Array(await Bun.zstdCompress(tarBytes));
 }
 
 test("installStandaloneUpdate streams progress, extracts .tar.zst, verifies version, and swaps on posix", async () => {
@@ -80,26 +77,31 @@ test("installStandaloneUpdate streams progress, extracts .tar.zst, verifies vers
 	}
 });
 
-test("installStandaloneUpdate extracts .zip, renames running exe to .old on windows, and cleans up .old", async () => {
+test("installStandaloneUpdate extracts .tar.zst, renames running exe to .old on windows, and cleans up .old", async () => {
 	const dir = await makeTempDir();
 	try {
 		const executablePath = join(dir, "pi-ui.exe");
 		await Bun.write(executablePath, "old-exe");
 
-		const archiveBytes = await createZipBytes(dir, "win-update.zip", {
+		const archiveBytes = await createTarZstBytes({
 			"pi-ui.exe": "new-exe-v0.80.0",
 		});
 		const digest = await sha256(archiveBytes);
+		let verifiedPath = "";
 
 		await installStandaloneUpdate({
 			version: "0.80.0",
-			asset: { name: "pi-ui-windows-x64.zip", sha256: digest },
+			asset: { name: "pi-ui-windows-x64.tar.zst", sha256: digest },
 			executablePath,
 			platform: "win32",
 			fetcher: async () => new Response(archiveBytes),
-			verifyExecutable: async () => "0.80.0",
+			verifyExecutable: async (path) => {
+				verifiedPath = path;
+				return "0.80.0";
+			},
 		});
 
+		assertEquals(verifiedPath.endsWith(".exe"), true);
 		assertEquals(await Bun.file(executablePath).text(), "new-exe-v0.80.0");
 		assertEquals(await Bun.file(`${executablePath}.old`).text(), "old-exe");
 
@@ -116,7 +118,7 @@ test("installStandaloneUpdate leaves original binary intact on bad checksum, bad
 		const executablePath = join(dir, "pi-ui");
 		await Bun.write(executablePath, "original-binary");
 
-		const archiveBytes = await createZipBytes(dir, "darwin.zip", {
+		const archiveBytes = await createTarZstBytes({
 			"pi-ui": "tampered",
 		});
 
@@ -124,7 +126,7 @@ test("installStandaloneUpdate leaves original binary intact on bad checksum, bad
 			() =>
 				installStandaloneUpdate({
 					version: "0.80.0",
-					asset: { name: "pi-ui-darwin-arm64.zip", sha256: "0".repeat(64) },
+					asset: { name: "pi-ui-darwin-arm64.tar.zst", sha256: "0".repeat(64) },
 					executablePath,
 					platform: "darwin",
 					fetcher: async () => new Response(archiveBytes),
@@ -139,7 +141,7 @@ test("installStandaloneUpdate leaves original binary intact on bad checksum, bad
 			() =>
 				installStandaloneUpdate({
 					version: "0.80.0",
-					asset: { name: "pi-ui-darwin-arm64.zip", sha256: validDigest },
+					asset: { name: "pi-ui-darwin-arm64.tar.zst", sha256: validDigest },
 					executablePath,
 					platform: "darwin",
 					fetcher: async () => new Response(archiveBytes),
@@ -231,7 +233,7 @@ test("generateReleaseManifest produces a manifest consumed end-to-end by checkFo
 	const dir = await makeTempDir();
 	try {
 		await Bun.write(join(dir, "pi-ui-linux-x64.tar.zst"), "linux-x64-archive");
-		await Bun.write(join(dir, "pi-ui-windows-arm64.zip"), "win-arm64-archive");
+		await Bun.write(join(dir, "pi-ui-windows-arm64.tar.zst"), "win-arm64-archive");
 		await Bun.write(join(dir, "ignored.txt"), "ignore-me");
 
 		const manifest = await generateReleaseManifest(dir, "v0.80.0");

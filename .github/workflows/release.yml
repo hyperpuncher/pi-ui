@@ -43,16 +43,10 @@ jobs:
                   NAME: ${{ matrix.name }}
               run: |
                   case "$NAME" in
-                    linux-*)
-                      tar -I 'zstd -10 -T0' -cf "dist/pi-ui-$NAME.tar.zst" -C dist pi-ui
-                      ;;
-                    darwin-*)
-                      (cd dist && ditto -c -k --keepParent pi-ui "pi-ui-$NAME.zip")
-                      ;;
-                    windows-*)
-                      (cd dist && 7z a "pi-ui-$NAME.zip" pi-ui.exe)
-                      ;;
+                    windows-*) bin="pi-ui.exe" ;;
+                    *) bin="pi-ui" ;;
                   esac
+                  tar -cf - -C dist "$bin" | zstd -10 -T0 -o "dist/pi-ui-$NAME.tar.zst"
             - uses: actions/upload-artifact@v7
               with:
                   path: dist/pi-ui-${{ matrix.name }}.*

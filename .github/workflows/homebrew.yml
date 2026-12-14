@@ -40,8 +40,8 @@ jobs:
                   asset() {
                       awk -F'\t' -v name="$1" '$1 == name { sub(/^sha256:/, "", $2); print $2 }' "$RUNNER_TEMP/assets.tsv"
                   }
-                  darwin_x64=$(asset pi-ui-darwin-x64.zip)
-                  darwin_arm64=$(asset pi-ui-darwin-arm64.zip)
+                  darwin_x64=$(asset pi-ui-darwin-x64.tar.zst)
+                  darwin_arm64=$(asset pi-ui-darwin-arm64.tar.zst)
                   if [[ -z $darwin_x64 || -z $darwin_arm64 ]]; then
                       echo "missing release asset digests" >&2
                       exit 1

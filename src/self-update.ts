@@ -67,7 +67,8 @@ export async function installStandaloneUpdate(
 	);
 
 	await mkdir(dirname(executablePath), { recursive: true });
-	const stagingPath = `${executablePath}.new-${process.pid}-${Date.now()}`;
+	const stagingSuffix = platform === "win32" ? ".exe" : "";
+	const stagingPath = `${executablePath}.new-${process.pid}-${Date.now()}${stagingSuffix}`;
 	try {
 		await Bun.write(stagingPath, binaryBytes);
 		if (platform !== "win32") {

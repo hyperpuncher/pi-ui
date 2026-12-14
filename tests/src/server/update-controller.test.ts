@@ -12,7 +12,7 @@ const sampleStandaloneUpdate: AvailableUpdate = {
 	channel: "standalone",
 	canAutoUpdate: true,
 	upgradeCommand: "pi-ui update",
-	asset: { name: "pi-ui-windows-x64.zip", sha256: "a".repeat(64) },
+	asset: { name: "pi-ui-windows-x64.tar.zst", sha256: "a".repeat(64) },
 };
 
 test("auto mode downloads standalone updates and restarts once idle", async () => {

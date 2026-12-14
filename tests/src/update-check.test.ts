@@ -10,7 +10,7 @@ test("update checks resolve platform assets from release manifest and reject bad
 		version: "0.80.0",
 		assets: {
 			"windows-arm64": {
-				name: "pi-ui-windows-arm64.zip",
+				name: "pi-ui-windows-arm64.tar.zst",
 				sha256: validSha,
 				size: 42_000_000,
 			},
@@ -36,7 +36,7 @@ test("update checks resolve platform assets from release manifest and reject bad
 		canAutoUpdate: true,
 		upgradeCommand: "pi-ui update",
 		asset: {
-			name: "pi-ui-windows-arm64.zip",
+			name: "pi-ui-windows-arm64.tar.zst",
 			sha256: validSha,
 			size: 42_000_000,
 		},

@@ -4,8 +4,8 @@ $repository = "hyperpuncher/pi-ui"
 $arch = [Environment]::GetEnvironmentVariable("PROCESSOR_ARCHITECTURE", "Machine")
 if (-not $arch) { $arch = $env:PROCESSOR_ARCHITECTURE }
 switch ($arch.ToUpperInvariant()) {
-	"AMD64" { $archiveName = "pi-ui-windows-x64.zip" }
-	"ARM64" { $archiveName = "pi-ui-windows-arm64.zip" }
+	"AMD64" { $archiveName = "pi-ui-windows-x64.tar.zst" }
+	"ARM64" { $archiveName = "pi-ui-windows-arm64.tar.zst" }
 	default { throw "pi-ui requires 64-bit Windows (x64 or arm64), detected $arch." }
 }
 $archiveUrl = "https://github.com/$repository/releases/latest/download/$archiveName"
@@ -18,7 +18,10 @@ try {
 	New-Item -ItemType Directory -Path $tempDirectory -Force | Out-Null
 	Write-Host "Downloading the latest pi-ui ($arch)..."
 	Invoke-WebRequest -Uri $archiveUrl -OutFile $tempArchive -UseBasicParsing
-	Expand-Archive -Path $tempArchive -DestinationPath $tempDirectory -Force
+	& tar.exe -xf $tempArchive -C $tempDirectory
+	if ($LASTEXITCODE -ne 0) {
+		throw "Could not extract $archiveName (exit code $LASTEXITCODE)."
+	}
 
 	Get-Process -Name "pi-ui" -ErrorAction SilentlyContinue |
 		Stop-Process -Force -ErrorAction SilentlyContinue
