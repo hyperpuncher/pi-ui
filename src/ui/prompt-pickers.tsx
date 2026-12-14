@@ -27,7 +27,7 @@ export function renderWorkspacePicker(state: AppStateSnapshot): string {
 			aria-label={state.projectRoot}
 			data-attr:disabled="$_sessionTransitionStatus === 'loading'"
 			commandfor="workspace-dialog"
-			command="show-modal"
+			command="toggle-popover"
 			data-on:click="$_workspaceAction = 'open'"
 			data-on:keydown__window={keybindAction(
 				"change-workspace",
@@ -65,7 +65,7 @@ export function renderWorktreePicker(state: AppStateSnapshot): string {
 			aria-label={`Branch: ${label}`}
 			data-attr:disabled="$_sessionTransitionStatus === 'loading'"
 			commandfor="worktree-dialog"
-			command="show-modal"
+			command="toggle-popover"
 			data-on:click={`@get('${endpoints.worktrees}', {
 				payload: {},
 				requestCancellation: 'cleanup',

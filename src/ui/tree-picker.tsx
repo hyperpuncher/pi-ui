@@ -115,7 +115,7 @@ function SummaryOption(props: {
 
 function navigateAction(summarize: boolean, custom = false): string {
 	return `
-		document.getElementById('tree-dialog')?.close();
+		document.getElementById('tree-dialog')?.togglePopover(false);
 		@post('${endpoints.treeNavigate}', {
 			retry: 'never',
 			payload: {

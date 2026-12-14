@@ -20,7 +20,7 @@ type ToolbarAction =
 const toolbarDialogTargets: Partial<
 	Record<ToolbarAction, { id: string; command: string }>
 > = {
-	commands: { id: "command-dialog", command: "show-modal" },
+	commands: { id: "command-dialog", command: "toggle-popover" },
 	sessions: { id: "session-dialog", command: "--toggle" },
 };
 

@@ -16,9 +16,9 @@ export function renderCommandMenu(): string {
 		<dialog
 			id="command-dialog"
 			class="command-dialog"
+			popover="auto"
 			aria-label="Command menu"
 			data-on:toggle={resetCommandDialogOnOpen}
-			closedby="any"
 		>
 			<div class="command" tabindex="-1" autofocus>
 				<search aria-label="Search commands">
@@ -66,6 +66,8 @@ function commandRowId(id: string): string {
 	return `command-option-${encodeURIComponent(id)}`;
 }
 
+const asyncPickerCommands = new Set(["resume-session", "session-tree"]);
+
 function renderCommandRow(item: AppCommandMetadata): string {
 	const searchText = `${item.title} ${item.description} ${item.id}`.toLowerCase();
 	const shortcut = activeKeybind(item.id);
@@ -75,6 +77,7 @@ function renderCommandRow(item: AppCommandMetadata): string {
 			role="option"
 			aria-selected="false"
 			tabindex="-1"
+			data-keep-command-open={asyncPickerCommands.has(item.id) ? "" : undefined}
 			data-attr:hidden={`!${JSON.stringify(searchText)}.includes($_commandQuery.trim().toLowerCase())`}
 			data-on:click={commandActions[item.id]}
 		>

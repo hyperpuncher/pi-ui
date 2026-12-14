@@ -197,7 +197,10 @@ test("background sessions expose statuses and shortcuts", () => {
 	assertStringIncludes(html, '<kbd class="kbd">2</kbd>');
 	assertStringIncludes(html, "evt.code === 'Digit1'");
 	// The picker owns ctrl+number while its dialog is open, using the filtered order.
-	assertStringIncludes(html, "document.getElementById('session-dialog')?.open &&");
+	assertStringIncludes(
+		html,
+		"document.getElementById('session-dialog')?.matches(':popover-open') &&",
+	);
 });
 
 test("current idle session exposes deletion", () => {

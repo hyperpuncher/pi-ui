@@ -39,6 +39,7 @@ export function renderFontDialog(): string {
 		<dialog
 			id="font-dialog"
 			class="dialog font-dialog"
+			popover="auto"
 			aria-labelledby="font-dialog-title"
 			data-signals__ifmissing={JSON.stringify({
 				_fontKind: "sans",
@@ -47,12 +48,11 @@ export function renderFontDialog(): string {
 			data-on:pi-ui-open-fonts__window={`
 				$_fontKind = 'sans';
 				$_fontSearch = '';
-				if (!el.open) el.showModal();
+				el.togglePopover(true);
 				if (el.querySelector('.font-card'))
 					window.piUi.codeTheme.loadFontPreviews($_codeThemeLight, $_codeThemeDark);
 				else @get('${endpoints.fonts}');
 			`}
-			closedby="any"
 		>
 			<div class="dialog-panel font-dialog-panel" tabindex="-1" autofocus>
 				<header>
@@ -99,7 +99,7 @@ export function renderFontDialog(): string {
 						class="btn"
 						data-variant="outline"
 						commandfor="font-dialog"
-						command="close"
+						command="hide-popover"
 					>
 						Done
 					</button>

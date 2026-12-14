@@ -8,7 +8,7 @@ function resumeSessionAction(
 	options: { closeDialog?: boolean } = {},
 ): string {
 	return `if ($_sessionTransitionStatus !== 'loading') {
-		${options.closeDialog ? "document.getElementById('session-dialog')?.close();" : ""}
+		${options.closeDialog ? "document.getElementById('session-dialog')?.togglePopover(false);" : ""}
 		@post('${endpoints.sessionsResume}', {
 			payload: { sessionPath: ${JSON.stringify(path)} },
 			retry: 'never',
@@ -33,7 +33,7 @@ export function sessionListClickAction(options: { closeDialog?: boolean } = {}):
 	}
 	const target = evt.target.closest('[data-session-path]');
 	if (target && $_sessionTransitionStatus !== 'loading') {
-		${options.closeDialog ? "document.getElementById('session-dialog')?.close();" : ""}
+		${options.closeDialog ? "document.getElementById('session-dialog')?.togglePopover(false);" : ""}
 		const archive = target.closest('#session-sidebar-archive');
 		if (archive) {
 			archive.querySelectorAll('details[open]').forEach((group) => (group.open = false));
@@ -51,7 +51,8 @@ export function resumeSessionShortcutAction(
 	index: number,
 	options: { inDialog?: boolean } = {},
 ): string {
-	const dialogOpen = "document.getElementById('session-dialog')?.open";
+	const dialogOpen =
+		"document.getElementById('session-dialog')?.matches(':popover-open')";
 	const scope = options.inDialog ? dialogOpen : `!(${dialogOpen})`;
 	return `if (!evt.defaultPrevented && ${scope} && ${primaryModifierExpression()} && !evt.shiftKey && evt.code === 'Digit${index + 1}') {
 		evt.preventDefault();
@@ -61,7 +62,7 @@ export function resumeSessionShortcutAction(
 
 export function previousSessionAction(): string {
 	return `if ($_sessionTransitionStatus !== 'loading') {
-		document.getElementById('session-dialog')?.close();
+		document.getElementById('session-dialog')?.togglePopover(false);
 		@post('${endpoints.sessionsPrevious}', { payload: {}, retry: 'never' });
 	}`;
 }

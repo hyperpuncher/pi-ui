@@ -2,19 +2,18 @@
 export const clientScripts = {
 	focusPrompt: "window.piUi.prompt.autofocus()",
 	focusSessionPicker: "document.getElementById('session-input')?.focus()",
-	showSessionDialog:
-		"{ document.getElementById('command-dialog')?.close(); const dialog = document.getElementById('session-dialog'); if (dialog && !dialog.open) dialog.showModal(); }",
+	showSessionDialog: "document.getElementById('session-dialog')?.togglePopover(true)",
 	refreshOpenSessionPicker:
-		"if (document.getElementById('session-dialog')?.open) document.getElementById('session-input')?.dispatchEvent(new Event('input'))",
-	closeWorktreePicker: "document.getElementById('worktree-dialog')?.close()",
+		"if (document.getElementById('session-dialog')?.matches(':popover-open')) document.getElementById('session-input')?.dispatchEvent(new Event('input'))",
+	closeWorktreePicker:
+		"document.getElementById('worktree-dialog')?.togglePopover(false)",
 	workspaceReviewSubmitted:
 		"window.dispatchEvent(new CustomEvent('pi-ui-workspace-review-submitted'))",
 	scrollTranscriptBottom: "window.piUi.messageScroll.scrollBottom()",
 	/** Asks the tree dialog to load its rows, which then opens it. */
 	openTreeDialog:
 		"document.getElementById('tree-dialog')?.dispatchEvent(new Event('pi-ui-tree-open'))",
-	showTreeDialog:
-		"{ const dialog = document.getElementById('tree-dialog'); if (dialog && !dialog.open) dialog.showModal(); }",
+	showTreeDialog: "document.getElementById('tree-dialog')?.togglePopover(true)",
 	holdTranscriptPosition: "window.piUi.messageScroll.holdPosition()",
 	restoreTranscriptPosition: "window.piUi.messageScroll.restorePosition()",
 } as const;

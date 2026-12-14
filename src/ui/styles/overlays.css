@@ -13,11 +13,11 @@
 		padding: 0;
 		color: inherit;
 
-		&[open] {
+		&:is([open], :popover-open) {
 			display: block;
 		}
 
-		&:modal {
+		&:is(:modal, :popover-open) {
 			overscroll-behavior: contain;
 		}
 
@@ -26,16 +26,6 @@
 			overscroll-behavior: contain;
 			background: oklch(0% 0 none / 10%);
 			backdrop-filter: blur(4px);
-			transition:
-				background-color 120ms ease,
-				backdrop-filter 120ms ease;
-		}
-	}
-
-	@starting-style {
-		:where(.dialog, .alert-dialog, .command-dialog)[open]::backdrop {
-			background: transparent;
-			backdrop-filter: blur(0);
 		}
 	}
 

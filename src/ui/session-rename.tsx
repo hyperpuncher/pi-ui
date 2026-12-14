@@ -65,7 +65,7 @@ export function SessionSidebarRenameHost(): string {
 					prev.querySelector('.session-rename-title')?.style.removeProperty('display');
 					host.append(input);
 				}
-				if (!path || document.getElementById('session-dialog')?.open) return;
+				if (!path || document.getElementById('session-dialog')?.matches(':popover-open')) return;
 				const row = document
 					.getElementById('session-sidebar-content')
 					?.querySelector('[data-session-path="' + CSS.escape(path) + '"]')

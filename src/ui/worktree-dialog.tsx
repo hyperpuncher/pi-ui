@@ -9,9 +9,8 @@ export function renderWorktreeDialog(): string {
 		<dialog
 			id="worktree-dialog"
 			class="dialog"
+			popover="auto"
 			aria-labelledby="worktree-dialog-title"
-			data-preserve-attr="open"
-			closedby="any"
 		>
 			<div id="worktree-dialog-content" class="worktree-dialog-loading">
 				<h2 id="worktree-dialog-title" class="sr-only">
@@ -180,7 +179,7 @@ export function renderWorktreeDialogContent(
 											class="worktree-row-main"
 											title={worktree.path}
 											commandfor="worktree-dialog"
-											command="close"
+											command="hide-popover"
 											data-attr:disabled={
 												worktree.missing
 													? "true"

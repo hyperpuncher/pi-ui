@@ -217,7 +217,9 @@ function handleClick(event) {
 		!commandItem.hasAttribute("commandfor") &&
 		!commandItem.hasAttribute("data-keep-command-open")
 	) {
-		commandItem.closest("dialog")?.close();
+		const dialog = commandItem.closest("dialog");
+		if (dialog?.hasAttribute("popover")) dialog.togglePopover(false);
+		else dialog?.close();
 	}
 }
 

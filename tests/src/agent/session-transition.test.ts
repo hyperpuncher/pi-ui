@@ -57,8 +57,11 @@ test("a picker shortcut is not also handled by the sidebar after closing the dia
 		const requests: string[] = [];
 		const dialog = {
 			open: true,
-			close() {
-				this.open = false;
+			matches(selector: string) {
+				return selector === ":popover-open" && this.open;
+			},
+			togglePopover(force?: boolean) {
+				this.open = force ?? !this.open;
 			},
 		};
 		const event = {

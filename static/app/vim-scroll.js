@@ -29,7 +29,7 @@ export function bindVimScroll() {
 			pendingG = false;
 			return;
 		}
-		if (document.querySelector(":modal")) return;
+		if (document.querySelector(":modal, dialog:popover-open")) return;
 		if (pendingG) {
 			pendingG = false;
 			if (event.code === "KeyG" && !event.shiftKey) {

@@ -31,6 +31,7 @@ export function renderCodeThemeDialog(): string {
 		<dialog
 			id="code-theme-dialog"
 			class="dialog code-theme-dialog"
+			popover="auto"
 			aria-labelledby="code-theme-title"
 			data-signals__ifmissing={JSON.stringify({
 				_codeThemeAppearance: "light",
@@ -41,7 +42,7 @@ export function renderCodeThemeDialog(): string {
 				$_codeThemeAppearance = window.piUiTheme.currentMode();
 				$_codeThemeSearch = '';
 				$_codeThemeStatus = '';
-				if (!el.open) el.showModal();
+				el.togglePopover(true);
 				if (el.querySelector('.code-theme-card')) window.piUi.codeTheme.loadPreviews();
 				else @get('${endpoints.codeTheme}');
 			`}
@@ -56,7 +57,6 @@ export function renderCodeThemeDialog(): string {
 			) {
 				$_codeThemeStatus = 'Could not apply theme. Try again.';
 			}`}
-			closedby="any"
 		>
 			<div class="dialog-panel code-theme-dialog-panel" tabindex="-1" autofocus>
 				<header>
@@ -120,7 +120,7 @@ export function renderCodeThemeDialog(): string {
 						class="btn"
 						data-variant="outline"
 						commandfor="code-theme-dialog"
-						command="close"
+						command="hide-popover"
 					>
 						Done
 					</button>

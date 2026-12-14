@@ -953,7 +953,7 @@ function renderSessionContextMenu(): string {
 					type="button"
 					role="menuitem"
 					commandfor="workspace-dialog"
-					command="show-modal"
+					command="show-popover"
 					data-attr:disabled="$_sessionTransitionStatus === 'loading'"
 					data-on:click="$_workspaceAction = 'fork'"
 				>

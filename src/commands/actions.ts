@@ -8,7 +8,7 @@ export function newSessionAction(temporary = false): string {
 }
 
 export function toggleDialogAction(): string {
-	return "const dialog = el.commandForElement; dialog.open ? dialog.close() : dialog.showModal();";
+	return "el.commandForElement.togglePopover();";
 }
 
 type CycleDirection = "forward" | "backward" | "event-shift";
@@ -30,18 +30,15 @@ export function cycleThinkingAction(direction: CycleDirection): string {
 export function authDialogAction(mode: "login" | "logout"): string {
 	const endpoint =
 		mode === "login" ? endpoints.authOpenLogin : endpoints.authOpenLogout;
-	return `document.getElementById('command-dialog')?.close(); @post('${endpoint}', { payload: {} })`;
+	return `@post('${endpoint}', { payload: {} })`;
 }
 
 function openTreeAction(): string {
 	return `@post('${endpoints.treeOpen}', { payload: {}, retry: 'never' })`;
 }
 
-function openWorkspaceDialogAction(
-	closeCommandDialog = false,
-	action: "open" | "fork" = "open",
-): string {
-	return `${closeCommandDialog ? "document.getElementById('command-dialog')?.close(); " : ""}$_workspaceAction = '${action}'; $sessionContextPath = ''; document.getElementById('workspace-dialog').showModal()`;
+function openWorkspaceDialogAction(action: "open" | "fork" = "open"): string {
+	return `$_workspaceAction = '${action}'; $sessionContextPath = ''; document.getElementById('workspace-dialog').togglePopover(true)`;
 }
 
 export function toggleWorkspaceReviewAction(): string {
@@ -76,29 +73,26 @@ export const commandActions = {
 	"previous-session": previousSessionAction(),
 	"session-tree": openTreeAction(),
 	"command-palette": "document.getElementById('command-input')?.focus()",
-	"change-theme":
-		"document.getElementById('command-dialog')?.close(); document.getElementById('theme-dialog').showModal()",
-	"change-code-theme":
-		"document.getElementById('command-dialog')?.close(); window.dispatchEvent(new Event('pi-ui-open-code-theme'))",
-	"change-fonts":
-		"document.getElementById('command-dialog')?.close(); window.dispatchEvent(new Event('pi-ui-open-fonts'))",
+	"change-theme": "document.getElementById('theme-dialog').togglePopover(true)",
+	"change-code-theme": "window.dispatchEvent(new Event('pi-ui-open-code-theme'))",
+	"change-fonts": "window.dispatchEvent(new Event('pi-ui-open-fonts'))",
 	"toggle-keybind-hints": toggleKeybindHintsAction(),
-	"toggle-minimal-mode": `document.getElementById('command-dialog')?.close(); ${toggleMinimalModeAction()}`,
-	"toggle-tool-output": `document.getElementById('command-dialog')?.close(); ${toggleToolOutputAction()}`,
-	"toggle-toolbar": `document.getElementById('command-dialog')?.close(); ${toggleToolbarAction()}`,
-	"toggle-archive": `document.getElementById('command-dialog')?.close(); ${toggleArchiveAction()}`,
-	"toggle-workspace-grouping": `document.getElementById('command-dialog')?.close(); @post('${endpoints.sessionSidebarGroupByWorkspace}', { payload: {}, retry: 'never' })`,
-	"toggle-workspace-sort": `document.getElementById('command-dialog')?.close(); @post('${endpoints.sessionSidebarWorkspaceSort}', { payload: {}, retry: 'never' })`,
+	"toggle-minimal-mode": toggleMinimalModeAction(),
+	"toggle-tool-output": toggleToolOutputAction(),
+	"toggle-toolbar": toggleToolbarAction(),
+	"toggle-archive": toggleArchiveAction(),
+	"toggle-workspace-grouping": `@post('${endpoints.sessionSidebarGroupByWorkspace}', { payload: {}, retry: 'never' })`,
+	"toggle-workspace-sort": `@post('${endpoints.sessionSidebarWorkspaceSort}', { payload: {}, retry: 'never' })`,
 	"switch-model":
-		"document.getElementById('command-dialog')?.close(); setTimeout(() => document.getElementById('model-select-trigger')?.click(), 0)",
+		"document.getElementById('model-select-popover')?.togglePopover(true)",
 	"cycle-model": cycleModelAction("forward"),
 	"cycle-thinking": cycleThinkingAction("forward"),
 	"cycle-thinking-backward": cycleThinkingAction("backward"),
-	"toggle-thinking": `document.getElementById('command-dialog')?.close(); @post('${endpoints.thinkingVisibilityToggle}', { payload: {}, retry: 'never' })`,
-	"change-workspace": openWorkspaceDialogAction(true),
-	"fork-session": `document.getElementById('command-dialog')?.close(); if ($_sessionTransitionStatus !== 'loading') @post('${endpoints.sessionsFork}', { payload: {}, retry: 'never' })`,
-	"fork-session-to-workspace": openWorkspaceDialogAction(true, "fork"),
-	"regenerate-title": `document.getElementById('command-dialog')?.close(); @post('${endpoints.sessionsRegenerateTitle}', { payload: {}, retry: 'never' })`,
+	"toggle-thinking": `@post('${endpoints.thinkingVisibilityToggle}', { payload: {}, retry: 'never' })`,
+	"change-workspace": openWorkspaceDialogAction(),
+	"fork-session": `if ($_sessionTransitionStatus !== 'loading') @post('${endpoints.sessionsFork}', { payload: {}, retry: 'never' })`,
+	"fork-session-to-workspace": openWorkspaceDialogAction("fork"),
+	"regenerate-title": `@post('${endpoints.sessionsRegenerateTitle}', { payload: {}, retry: 'never' })`,
 	"toggle-review": toggleWorkspaceReviewAction(),
 	login: authDialogAction("login"),
 	logout: authDialogAction("logout"),

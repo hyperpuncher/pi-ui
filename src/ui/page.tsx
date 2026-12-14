@@ -296,6 +296,7 @@ export function renderPage(
 					<dialog
 						id="tree-dialog"
 						class="command-dialog command-tree"
+						popover="auto"
 						aria-label="Session tree"
 						data-on:beforetoggle="if (evt.newState === 'open') $treeSelectedId = '';"
 						data-on:pi-ui-tree-open={`@post('${endpoints.treeOpen}', { payload: {}, retry: 'never' })`}
@@ -313,9 +314,7 @@ export function renderPage(
 							treeCustomSummary: false,
 							treeSummaryInstructions: "",
 						})}
-						data-preserve-attr="open"
 						data-style:max-width="$treeSelectedId ? '24rem' : '72rem'"
-						closedby="any"
 					>
 						<div
 							class="command"
@@ -358,19 +357,18 @@ export function renderPage(
 					<dialog
 						id="session-dialog"
 						class="command-dialog command-wide"
+						popover="auto"
 						aria-label="Resume session"
 						data-ref:_session-dialog
 						data-on:command={`if (evt.command === '--toggle')
-							el.open
-								? el.close()
+							el.matches(':popover-open')
+								? el.hidePopover()
 								: @post('${endpoints.sessionsSearch}', {
 										payload: { sessionSearch: '', openDialog: true },
 										retry: 'never',
 									})`}
 						data-on:toggle={`${resetCommandDialogOnOpen}
 						if (evt.newState === 'closed') document.getElementById('session-menu-content')?.replaceChildren();`}
-						data-preserve-attr="open"
-						closedby="any"
 					>
 						<div class="command" tabindex="-1" autofocus>
 							<search aria-label="Search sessions">

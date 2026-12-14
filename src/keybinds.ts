@@ -156,7 +156,7 @@ export function keybindAction(id: KeybindId, action: string): string {
 	if (!spec) return "";
 	const match = shortcutMatchExpression(spec);
 	const guard = activeDefinitions.get(id)?.guardModal
-		? " && !document.querySelector(':modal')"
+		? " && !document.querySelector(':modal, dialog:popover-open')"
 		: "";
 	return `if (${match}${guard}) { evt.preventDefault(); ${action} }`;
 }

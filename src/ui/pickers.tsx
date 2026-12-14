@@ -189,6 +189,7 @@ export function renderWorkspaceDialog(state: AppStateSnapshot): string {
 		<dialog
 			id="workspace-dialog"
 			class="command-dialog command-medium workspace-dialog"
+			popover="auto"
 			aria-label="Change workspace"
 			data-on:click={dialogClickAction}
 			data-on:toggle={`if (evt.newState === 'closed' && el.querySelector('[data-workspace-mode="browse"]')) {
@@ -196,14 +197,12 @@ export function renderWorkspaceDialog(state: AppStateSnapshot): string {
 			}
 			${resetCommandDialogOnOpen}`}
 			data-attr:aria-label="$_workspaceAction === 'fork' ? 'Fork session to workspace' : 'Change workspace'"
-			data-preserve-attr="open"
 			data-signals__ifmissing="{
 				_workspaceAction: 'open',
 				_workspaceFolderCreating: false,
 				_workspaceFolderName: '',
 				_workspaceFolderError: '',
 			}"
-			closedby="any"
 		>
 			{renderWorkspacePickerRecent(state)}
 		</dialog>,
@@ -637,7 +636,7 @@ function renderWorkspacePickerBrowseShell(
 						data-variant="outline"
 						data-size="sm"
 						commandfor="workspace-dialog"
-						command="close"
+						command="hide-popover"
 					>
 						Cancel
 					</button>
@@ -818,7 +817,7 @@ function openWorkspaceAction(
 	closeDialogExpression = "false",
 ): string {
 	return `if ($_sessionTransitionStatus !== 'loading') {
-		if (${closeDialogExpression}) document.getElementById('workspace-dialog')?.close();
+		if (${closeDialogExpression}) document.getElementById('workspace-dialog')?.togglePopover(false);
 		if ($_workspaceAction === 'fork') {
 			@post('${endpoints.sessionsForkToWorkspace}', {
 				payload: {
