@@ -1,7 +1,6 @@
-import { syncHtml } from "#src/ui/sync-html.ts";
+import type { Html } from "frag";
 
-export type StatusIconState =
-	"running" | "success" | "error" | "warning" | "info" | "thought";
+type StatusIconState = "running" | "success" | "error" | "warning" | "info" | "thought";
 
 // Running icons pre-render success/error marks so morphing to a finished state
 // animates the arc closing and mark drawing in; settled icons render only their own mark.
@@ -10,9 +9,9 @@ export function StatusIcon(props: {
 	label?: string;
 	role?: "img" | "progressbar";
 	class?: string;
-}): string {
+}): Html {
 	const { state } = props;
-	return syncHtml(
+	return (
 		<span class={["status-icon", props.class]} data-state={state}>
 			<svg
 				viewBox="0 0 16 16"
@@ -76,7 +75,7 @@ export function StatusIcon(props: {
 					/>
 				)}
 			</svg>
-		</span>,
+		</span>
 	);
 }
 

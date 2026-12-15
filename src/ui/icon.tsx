@@ -1,10 +1,12 @@
+import { type Child, type Html, raw } from "frag";
+
 import icons from "#src/ui/icons.json";
 
 export type IconName = keyof typeof icons;
 
 type IconProps = {
 	name?: IconName;
-	children?: JSX.Element;
+	children?: Child;
 	class?: string;
 	label?: string;
 	role?: "img";
@@ -19,8 +21,8 @@ const iconSpriteHtml = `<svg id="pi-icon-sprite" width="0" height="0" style="pos
 	)
 	.join("")}</defs></svg>`;
 
-export function IconSprite(): string {
-	return iconSpriteHtml;
+export function IconSprite(): Html {
+	return raw(iconSpriteHtml);
 }
 
 export function Icon(props: IconProps) {

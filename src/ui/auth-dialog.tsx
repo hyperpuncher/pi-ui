@@ -1,9 +1,10 @@
+import { $, ds, render } from "frag";
+
 import { endpoints } from "#src/server/routes/endpoints.ts";
 import type { AppAuthDialog, AppAuthProvider } from "#src/state/app-store.ts";
-import { syncHtml } from "#src/ui/sync-html.ts";
 
 export function renderAuthDialog(dialog: AppAuthDialog | undefined): string {
-	return syncHtml(
+	return render(
 		<dialog
 			id="auth-dialog"
 			class="dialog"
@@ -11,20 +12,34 @@ export function renderAuthDialog(dialog: AppAuthDialog | undefined): string {
 			closedby="any"
 			data-preserve-attr="open"
 			data-init={
-				dialog ? "if (!el.open) el.showModal()" : "if (el.open) el.close()"
+				dialog
+					? (el) => {
+							if (!el.open) el.showModal();
+						}
+					: (el) => {
+							if (el.open) el.close();
+						}
 			}
 			data-on:close={
-				dialog && `if (!el.open) @post('${endpoints.authClose}', { payload: {} })`
+				dialog &&
+				((_, el) => {
+					if (!el.open) ds.post(endpoints.authClose, { payload: {} });
+				})
 			}
-			data-signals__ifmissing={JSON.stringify({
+			data-signals__ifmissing={{
 				_authSearch: "",
 				_authInput: "",
-			})}
+			}}
 		>
 			<div
 				id="auth-dialog-content"
 				class="dialog-wide"
-				data-init={!dialog?.prompt && "$_authInput = ''"}
+				data-init={
+					!dialog?.prompt &&
+					(() => {
+						$._authInput = "";
+					})
+				}
 			>
 				{dialog && renderDialogContent(dialog)}
 			</div>
@@ -32,7 +47,7 @@ export function renderAuthDialog(dialog: AppAuthDialog | undefined): string {
 	);
 }
 
-function renderDialogContent(dialog: AppAuthDialog): string {
+function renderDialogContent(dialog: AppAuthDialog) {
 	if (dialog.phase === "providers") {
 		return renderProviderPicker(dialog);
 	}
@@ -42,10 +57,10 @@ function renderDialogContent(dialog: AppAuthDialog): string {
 	return renderResult(dialog);
 }
 
-function renderProviderPicker(dialog: AppAuthDialog): string {
+function renderProviderPicker(dialog: AppAuthDialog) {
 	const title = dialog.mode === "login" ? "Log in" : "Log out";
 	const providerHaystacks = dialog.providers.map(providerSearchHaystack);
-	return syncHtml(
+	return (
 		<>
 			<header>
 				<h2 id="auth-dialog-title">{title}</h2>
@@ -76,7 +91,7 @@ function renderProviderPicker(dialog: AppAuthDialog): string {
 			)}
 			<div id="auth-provider-list" class="dialog-option-list">
 				{dialog.providers.length === 0 ? (
-					<p class="dialog-empty" safe>
+					<p class="dialog-empty">
 						{dialog.error ??
 							dialog.status ??
 							(dialog.mode === "login"
@@ -92,7 +107,11 @@ function renderProviderPicker(dialog: AppAuthDialog): string {
 							class="dialog-empty"
 							role="status"
 							style="display: none"
-							data-show={`!${JSON.stringify(providerHaystacks)}.some((provider) => provider.includes($_authSearch.trim().toLowerCase()))`}
+							data-show={() =>
+								!providerHaystacks.some((provider) =>
+									provider.includes($._authSearch.trim().toLowerCase()),
+								)
+							}
 						>
 							No providers found.
 						</p>
@@ -110,38 +129,40 @@ function renderProviderPicker(dialog: AppAuthDialog): string {
 					Close
 				</button>
 			</footer>
-		</>,
+		</>
 	);
 }
 
-function renderProviderButton(
-	provider: AppAuthProvider,
-	mode: AppAuthDialog["mode"],
-): string {
+function renderProviderButton(provider: AppAuthProvider, mode: AppAuthDialog["mode"]) {
 	const action = mode === "login" ? endpoints.authLoginStart : endpoints.authLogout;
-	return syncHtml(
+	return (
 		<button
 			type="button"
 			class="btn dialog-option dialog-option-between"
 			data-variant="ghost"
-			data-show={`${JSON.stringify(providerSearchHaystack(provider))}.includes($_authSearch.trim().toLowerCase())`}
-			data-on:click={`@post('${action}', {
-			payload: { authProvider: ${JSON.stringify(provider.id)}, authType: ${JSON.stringify(provider.authType)} },
-			retry: 'never',
-			});`}
+			data-show={() =>
+				providerSearchHaystack(provider).includes(
+					$._authSearch.trim().toLowerCase(),
+				)
+			}
+			data-on:click={() => {
+				ds.post(action, {
+					payload: {
+						authProvider: provider.id,
+						authType: provider.authType,
+					},
+					retry: "never",
+				});
+			}}
 		>
 			<span class="dialog-option-text">
-				<span class="dialog-option-title" safe>
-					{provider.name}
-				</span>
-				<span class="dialog-option-description" safe>
-					{provider.id}
-				</span>
+				<span class="dialog-option-title">{provider.name}</span>
+				<span class="dialog-option-description">{provider.id}</span>
 			</span>
 			<span class="badge" data-variant="secondary">
 				{authTypeLabel(provider)}
 			</span>
-		</button>,
+		</button>
 	);
 }
 
@@ -154,16 +175,14 @@ function providerSearchHaystack(provider: AppAuthProvider): string {
 	return `${provider.name} ${provider.id} ${authTypeLabel(provider)} ${provider.authType}`.toLowerCase();
 }
 
-function renderAuthenticationFlow(dialog: AppAuthDialog): string {
+function renderAuthenticationFlow(dialog: AppAuthDialog) {
 	const hasTextPrompt = Boolean(dialog.prompt && !dialog.prompt.options);
 
-	return syncHtml(
+	return (
 		<>
 			<header>
-				<h2 id="auth-dialog-title" safe>
-					Log in to {dialog.providerName}
-				</h2>
-				{dialog.status && <p safe>{dialog.status}</p>}
+				<h2 id="auth-dialog-title">Log in to {dialog.providerName}</h2>
+				{dialog.status && <p>{dialog.status}</p>}
 			</header>
 			<div class="dialog-flow">
 				{renderAuthenticationLink(dialog)}
@@ -172,12 +191,12 @@ function renderAuthenticationFlow(dialog: AppAuthDialog): string {
 				{dialog.progress.length > 0 && (
 					<div class="dialog-progress-messages">
 						{dialog.progress.map((message) => (
-							<p safe>{message}</p>
+							<p>{message}</p>
 						))}
 					</div>
 				)}
 				{dialog.error && (
-					<p id="auth-input-error" class="error-foreground dialog-message" safe>
+					<p id="auth-input-error" class="error-foreground dialog-message">
 						{dialog.error}
 					</p>
 				)}
@@ -196,28 +215,32 @@ function renderAuthenticationFlow(dialog: AppAuthDialog): string {
 					<button
 						type="button"
 						class="btn"
-						data-on:click={`@post('${endpoints.authInput}', {
-							payload: { authInput: $_authInput },
-							retry: 'never',
-						})`}
+						data-on:click={() => {
+							ds.post(endpoints.authInput, {
+								payload: { authInput: $._authInput },
+								retry: "never",
+							});
+						}}
 					>
 						Continue
 					</button>
 				)}
 			</footer>
-		</>,
+		</>
 	);
 }
 
-const copyDeviceCodeAction = `window.piUi.copyText(el.dataset.code).then((copied) => {
-	$_authCopyStatus = copied ? 'Code copied.' : 'Copy the code shown above.';
-});`;
+const copyDeviceCodeAction = ds((_, el) => {
+	window.piUi.copyText(el.dataset.code ?? "").then((copied) => {
+		$._authCopyStatus = copied ? "Code copied." : "Copy the code shown above.";
+	});
+});
 
-function renderAuthenticationLink(dialog: AppAuthDialog): string {
+function renderAuthenticationLink(dialog: AppAuthDialog) {
 	if (!dialog.url) return "";
 	const copyOnLink =
 		dialog.deviceCode && dialog.copyCodeOnConfirm && dialog.openBrowserOnConfirm;
-	return syncHtml(
+	return (
 		<div class="dialog-flow-compact">
 			<a
 				class="dialog-link"
@@ -226,28 +249,23 @@ function renderAuthenticationLink(dialog: AppAuthDialog): string {
 				rel="noreferrer"
 				data-code={!!copyOnLink && dialog.deviceCode}
 				data-on:click={!!copyOnLink && copyDeviceCodeAction}
-				safe
 			>
 				{copyOnLink ? "Copy code and open browser" : dialog.url}
 			</a>
 			{dialog.instructions && (
-				<p class="dialog-description" safe>
-					{dialog.instructions}
-				</p>
+				<p class="dialog-description">{dialog.instructions}</p>
 			)}
-		</div>,
+		</div>
 	);
 }
 
-function renderDeviceCode(dialog: AppAuthDialog): string {
+function renderDeviceCode(dialog: AppAuthDialog) {
 	if (!dialog.deviceCode) return "";
 	const copyOnLink = dialog.openBrowserOnConfirm && dialog.url;
-	return syncHtml(
+	return (
 		<div class="dialog-callout" data-signals:_auth-copy-status="''">
 			<p class="dialog-description">Enter this code in the browser:</p>
-			<code class="dialog-device-code" safe>
-				{dialog.deviceCode}
-			</code>
+			<code class="dialog-device-code">{dialog.deviceCode}</code>
 			{dialog.copyCodeOnConfirm && !copyOnLink && (
 				<button
 					type="button"
@@ -262,46 +280,48 @@ function renderDeviceCode(dialog: AppAuthDialog): string {
 				<p
 					class="dialog-description"
 					role="status"
-					data-text="$_authCopyStatus"
+					data-text={() => $._authCopyStatus}
 				/>
 			)}
-		</div>,
+		</div>
 	);
 }
 
-function renderAuthenticationPrompt(dialog: AppAuthDialog): string {
+function renderAuthenticationPrompt(dialog: AppAuthDialog) {
 	const prompt = dialog.prompt!;
 	if (prompt.options) {
-		return syncHtml(
+		return (
 			<div class="dialog-flow-compact">
-				<p class="dialog-prompt" safe>
-					{prompt.message}
-				</p>
+				<p class="dialog-prompt">{prompt.message}</p>
 				{prompt.options.map((option) => (
 					<button
 						type="button"
 						class="btn dialog-option"
 						data-variant="outline"
-						data-on:click={`@post('${endpoints.authInput}', { payload: { authInput: ${JSON.stringify(option.id)} }, retry: 'never' });`}
-						safe
+						data-on:click={() => {
+							ds.post(endpoints.authInput, {
+								payload: { authInput: option.id },
+								retry: "never",
+							});
+						}}
 					>
 						{option.label}
 					</button>
 				))}
-			</div>,
+			</div>
 		);
 	}
-	return syncHtml(
+	return (
 		<div
 			id={`auth-prompt-${prompt.id}`}
 			role="group"
 			class="field"
-			data-init="$_authInput = ''"
+			data-init={() => {
+				$._authInput = "";
+			}}
 			data-invalid={!!dialog.error && "true"}
 		>
-			<label for="auth-input" safe>
-				{prompt.message}
-			</label>
+			<label for="auth-input">{prompt.message}</label>
 			<input
 				id="auth-input"
 				type={prompt.secret ? "password" : "text"}
@@ -312,26 +332,28 @@ function renderAuthenticationPrompt(dialog: AppAuthDialog): string {
 				aria-describedby={!!dialog.error && "auth-input-error"}
 				data-bind:_auth-input
 				autofocus
-				data-on:keydown={`if (evt.key === 'Enter' && !evt.isComposing) {
-					evt.preventDefault();
-					@post('${endpoints.authInput}', {
-						payload: { authInput: $_authInput },
-						retry: 'never',
-					});
-				}`}
+				data-on:keydown={(evt) => {
+					if (evt.key === "Enter" && !evt.isComposing) {
+						evt.preventDefault();
+						ds.post(endpoints.authInput, {
+							payload: { authInput: $._authInput },
+							retry: "never",
+						});
+					}
+				}}
 			/>
-		</div>,
+		</div>
 	);
 }
 
-function renderResult(dialog: AppAuthDialog): string {
-	return syncHtml(
+function renderResult(dialog: AppAuthDialog) {
+	return (
 		<>
 			<header>
 				<h2 id="auth-dialog-title">
 					{dialog.error ? "Authentication failed" : "Authentication updated"}
 				</h2>
-				<p class={[dialog.error && "error-foreground"]} safe>
+				<p class={[dialog.error && "error-foreground"]}>
 					{dialog.error ?? dialog.status}
 				</p>
 			</header>
@@ -345,6 +367,6 @@ function renderResult(dialog: AppAuthDialog): string {
 					Done
 				</button>
 			</footer>
-		</>,
+		</>
 	);
 }

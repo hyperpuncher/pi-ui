@@ -15,8 +15,13 @@ export function DateTime({ class: className, dateTime, label }: DateTimeProps) {
 			class={["formatted-date", className]}
 			datetime={dateTime}
 			title={title}
-			data-init={date ? "window.piUi.dateTime.hydrate(el)" : undefined}
-			safe
+			data-init={
+				date
+					? (el) => {
+							window.piUi.dateTime.hydrate(el);
+						}
+					: undefined
+			}
 		>
 			{label}
 		</time>

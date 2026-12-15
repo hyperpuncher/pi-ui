@@ -1,3 +1,5 @@
+import { $, ds, render } from "frag";
+
 import {
 	CODE_THEME_PREVIEW,
 	type CodeThemeOption,
@@ -5,11 +7,10 @@ import {
 } from "#src/code-themes.ts";
 import { activeCodeThemes } from "#src/pierre-theme.ts";
 import { endpoints } from "#src/server/routes/endpoints.ts";
-import { syncHtml } from "#src/ui/sync-html.ts";
 
 export function renderCodeThemeGallery(): string {
 	const active = activeCodeThemes;
-	return syncHtml(
+	return render(
 		<div id="code-theme-gallery" class="dialog-body preference-grid">
 			{(["light", "dark"] as const).flatMap((appearance) =>
 				codeThemesFor(appearance).map((theme) =>
@@ -21,42 +22,56 @@ export function renderCodeThemeGallery(): string {
 }
 
 export function renderCodeThemeDialog(): string {
-	const themeLabels = Object.fromEntries(
-		(["light", "dark"] as const).map((appearance) => [
-			appearance,
-			codeThemesFor(appearance).map((theme) => theme.label.toLowerCase()),
-		]),
-	);
-	return syncHtml(
+	const themeLabels: Record<"light" | "dark", string[]> = {
+		light: codeThemesFor("light").map((theme) => theme.label.toLowerCase()),
+		dark: codeThemesFor("dark").map((theme) => theme.label.toLowerCase()),
+	};
+	return render(
 		<dialog
 			id="code-theme-dialog"
 			class="dialog code-theme-dialog"
 			popover="auto"
 			aria-labelledby="code-theme-title"
-			data-signals__ifmissing={JSON.stringify({
+			data-signals__ifmissing={{
 				_codeThemeAppearance: "light",
 				_codeThemeSearch: "",
 				_codeThemeStatus: "",
-			})}
-			data-on:pi-ui-open-code-theme__window={`
-				$_codeThemeAppearance = window.piUiTheme.currentMode();
-				$_codeThemeSearch = '';
-				$_codeThemeStatus = '';
-				el.togglePopover(true);
-				if (el.querySelector('.code-theme-card')) window.piUi.codeTheme.loadPreviews();
-				else @get('${endpoints.codeTheme}');
-			`}
-			data-on:pi-ui-code-theme-changed__window={`if ($_codeThemeStatus.startsWith('Applying ')) {
-				$_codeThemeStatus =
-					'Applied ' +
-					($_codeThemeAppearance === 'dark' ? $_codeThemeDark : $_codeThemeLight);
-			}`}
-			data-on:datastar-fetch={`if (
-				(evt.detail.type === 'error' || evt.detail.type === 'retries-failed') &&
-				evt.detail.el?.matches('.code-theme-card')
-			) {
-				$_codeThemeStatus = 'Could not apply theme. Try again.';
-			}`}
+			}}
+			data-on:pi-ui-open-code-theme={{
+				window: true,
+				run: (_, el) => {
+					$._codeThemeAppearance = window.piUiTheme.currentMode();
+					$._codeThemeSearch = "";
+					$._codeThemeStatus = "";
+					el.togglePopover(true);
+					if (el.querySelector(".code-theme-card")) {
+						window.piUi.codeTheme.loadPreviews();
+					} else {
+						ds.get(endpoints.codeTheme);
+					}
+				},
+			}}
+			data-on:pi-ui-code-theme-changed={{
+				window: true,
+				run: () => {
+					if ($._codeThemeStatus.startsWith("Applying ")) {
+						$._codeThemeStatus =
+							"Applied " +
+							($._codeThemeAppearance === "dark"
+								? $._codeThemeDark
+								: $._codeThemeLight);
+					}
+				},
+			}}
+			data-on:datastar-fetch={(evt) => {
+				if (
+					(evt.detail.type === "error" ||
+						evt.detail.type === "retries-failed") &&
+					evt.detail.el?.matches(".code-theme-card")
+				) {
+					$._codeThemeStatus = "Could not apply theme. Try again.";
+				}
+			}}
 		>
 			<div class="dialog-panel code-theme-dialog-panel" tabindex="-1" autofocus>
 				<header>
@@ -77,8 +92,15 @@ export function renderCodeThemeDialog(): string {
 									type="button"
 
 									data-code-theme-mode={appearance}
-									data-on:click={`$_codeThemeStatus = ''; $_codeThemeAppearance = ${JSON.stringify(appearance)}`}
-									data-attr:aria-pressed={`$_codeThemeAppearance === ${JSON.stringify(appearance)} ? 'true' : 'false'`}
+									data-on:click={() => {
+										$._codeThemeStatus = "";
+										$._codeThemeAppearance = appearance;
+									}}
+									data-attr:aria-pressed={() =>
+										$._codeThemeAppearance === appearance
+											? "true"
+											: "false"
+									}
 									aria-pressed={
 										appearance === "light" ? "true" : "false"
 									}
@@ -100,7 +122,9 @@ export function renderCodeThemeDialog(): string {
 						spellcheck="false"
 						data-autofocus-desktop=""
 						data-bind:_code-theme-search=""
-						data-on:input="$_codeThemeStatus = ''"
+						data-on:input={() => {
+							$._codeThemeStatus = "";
+						}}
 					/>
 				</header>
 				<div id="code-theme-gallery" class="dialog-body preference-grid" />
@@ -108,10 +132,19 @@ export function renderCodeThemeDialog(): string {
 					<span
 						id="code-theme-status"
 						role="status"
-						data-text={`$_codeThemeStatus || ($_codeThemeSearch
-						? ${JSON.stringify(themeLabels)}[$_codeThemeAppearance]
-						.filter((label) => label.includes($_codeThemeSearch.trim().toLocaleLowerCase())).length + ' matching themes'
-						: ${JSON.stringify(themeLabels)}[$_codeThemeAppearance].length + ' ' + $_codeThemeAppearance + ' themes')`}
+						data-text={() =>
+							$._codeThemeStatus ||
+							($._codeThemeSearch
+								? themeLabels[$._codeThemeAppearance].filter((label) =>
+										label.includes(
+											$._codeThemeSearch.trim().toLocaleLowerCase(),
+										),
+									).length + " matching themes"
+								: themeLabels[$._codeThemeAppearance].length +
+									" " +
+									$._codeThemeAppearance +
+									" themes")
+						}
 					>
 						Choose a light theme
 					</span>
@@ -130,40 +163,45 @@ export function renderCodeThemeDialog(): string {
 	);
 }
 
-function renderThemeCard(theme: CodeThemeOption, active: string): string {
-	return syncHtml(
+function renderThemeCard(theme: CodeThemeOption, active: string) {
+	return (
 		<button
 			type="button"
 			class="code-theme-card"
 			data-theme-name={theme.name}
 			data-theme-label={theme.label.toLowerCase()}
 			data-theme-appearance={theme.appearance}
-			data-show={`
-				$_codeThemeAppearance === ${JSON.stringify(theme.appearance)} &&
-				(
-					!$_codeThemeSearch.trim() ||
-					${JSON.stringify(theme.label.toLowerCase())}.includes(
-						$_codeThemeSearch.trim().toLocaleLowerCase()
-					)
-				)
-			`}
+			data-show={() =>
+				$._codeThemeAppearance === theme.appearance &&
+				(!$._codeThemeSearch.trim() ||
+					theme.label
+						.toLowerCase()
+						.includes($._codeThemeSearch.trim().toLocaleLowerCase()))
+			}
 			data-indicator:_code-theme-saving
-			data-attr:disabled="$_codeThemeSaving"
-			data-on:click={`
-				$_codeThemeStatus = ${JSON.stringify(`Applying ${theme.label}…`)};
-				@post('${endpoints.codeTheme}', { payload: { codeThemeAppearance: ${JSON.stringify(theme.appearance)}, codeThemeName: ${JSON.stringify(theme.name)} } });
-			`}
-			data-attr:aria-pressed={`${theme.appearance === "light" ? "$_codeThemeLight" : "$_codeThemeDark"} === ${JSON.stringify(theme.name)}
-			? 'true'
-			: 'false'`}
+			data-attr:disabled={() => $._codeThemeSaving}
+			data-on:click={() => {
+				$._codeThemeStatus = `Applying ${theme.label}…`;
+				ds.post(endpoints.codeTheme, {
+					payload: {
+						codeThemeAppearance: theme.appearance,
+						codeThemeName: theme.name,
+					},
+				});
+			}}
+			data-attr:aria-pressed={
+				theme.appearance === "light"
+					? () => ($._codeThemeLight === theme.name ? "true" : "false")
+					: () => ($._codeThemeDark === theme.name ? "true" : "false")
+			}
 			aria-pressed={theme.name === active ? "true" : "false"}
 		>
 			<pre class="code-theme-preview">
-				<code safe>{CODE_THEME_PREVIEW}</code>
+				<code>{CODE_THEME_PREVIEW}</code>
 			</pre>
 			<span class="code-theme-meta">
 				<strong class="code-theme-name">{theme.label}</strong>
 			</span>
-		</button>,
+		</button>
 	);
 }

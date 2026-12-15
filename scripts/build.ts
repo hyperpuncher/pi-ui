@@ -1,5 +1,7 @@
 import { mkdir } from "node:fs/promises";
 
+import { fragPlugin } from "frag/plugin";
+
 import { serverExternals } from "./build-externals.ts";
 
 const supportedTargets: readonly Bun.Build.CompileTarget[] = [
@@ -36,6 +38,7 @@ const result = await Bun.build({
 	format: "esm",
 	minify: true,
 	bytecode: true,
+	plugins: [fragPlugin()],
 });
 
 for (const log of result.logs) console.warn(log);

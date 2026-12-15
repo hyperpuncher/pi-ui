@@ -14,7 +14,7 @@
 		"allowImportingTsExtensions": true,
 		"verbatimModuleSyntax": true,
 		"jsx": "react-jsx",
-		"jsxImportSource": "@kitajs/html",
+		"jsxImportSource": "frag",
 		"allowJs": true,
 		"noEmit": true,
 		"strict": true,

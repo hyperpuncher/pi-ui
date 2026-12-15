@@ -1,11 +1,12 @@
+import { $, ds, render } from "frag";
+
 import type { GitBranch, GitWorktreeContext } from "#src/server/git-worktrees.ts";
 import { defaultWorktreeBase } from "#src/server/git-worktrees.ts";
 import { endpoints } from "#src/server/routes/endpoints.ts";
 import { Icon } from "#src/ui/icon.tsx";
-import { syncHtml } from "#src/ui/sync-html.ts";
 
 export function renderWorktreeDialog(): string {
-	return syncHtml(
+	return render(
 		<dialog
 			id="worktree-dialog"
 			class="dialog"
@@ -33,7 +34,7 @@ export function renderWorktreeDialogContent(
 	context: GitWorktreeContext | undefined,
 ): string {
 	if (!context) {
-		return syncHtml(
+		return render(
 			<div id="worktree-dialog-content">
 				<h2 id="worktree-dialog-title" class="sr-only">
 					Branches and worktrees
@@ -57,8 +58,7 @@ export function renderWorktreeDialogContent(
 	const branchLabels = Object.fromEntries(
 		branches.map((branch) => [branch.ref, branch.label]),
 	);
-	const branchLabelExpression = `${JSON.stringify(branchLabels)}[$_worktreeBase] ?? 'HEAD'`;
-	return syncHtml(
+	return render(
 		<div id="worktree-dialog-content">
 			<h2 id="worktree-dialog-title" class="sr-only">
 				Branches and worktrees
@@ -71,21 +71,28 @@ export function renderWorktreeDialogContent(
 				<button
 					type="button"
 					aria-pressed="true"
-					data-attr:aria-pressed={`$_worktreeTab === 'branches' ? 'true' : 'false'`}
-					data-on:click="$_worktreeTab = 'branches'"
+					data-attr:aria-pressed={() =>
+						$._worktreeTab === "branches" ? "true" : "false"
+					}
+					data-on:click={() => ($._worktreeTab = "branches")}
 				>
 					Branches
 				</button>
 				<button
 					type="button"
 					aria-pressed="false"
-					data-attr:aria-pressed={`$_worktreeTab === 'worktrees' ? 'true' : 'false'`}
-					data-on:click="$_worktreeTab = 'worktrees'"
+					data-attr:aria-pressed={() =>
+						$._worktreeTab === "worktrees" ? "true" : "false"
+					}
+					data-on:click={() => ($._worktreeTab = "worktrees")}
 				>
 					Worktrees
 				</button>
 			</div>
-			<div class="dialog-flow-compact" data-show="$_worktreeTab === 'branches'">
+			<div
+				class="dialog-flow-compact"
+				data-show={() => $._worktreeTab === "branches"}
+			>
 				{switchableBranches.length > 0 && (
 					<>
 						<div class="worktree-list">
@@ -94,14 +101,16 @@ export function renderWorktreeDialogContent(
 									<button
 										type="button"
 										class="worktree-row-main"
-										data-attr:disabled="$_worktreeCreating"
-										data-on:click={`@post('${endpoints.branchSwitch}', {
-										payload: { branch: ${JSON.stringify(branch.label)} },
-										retry: 'never',
-										});`}
+										data-attr:disabled={() => $._worktreeCreating}
+										data-on:click={() =>
+											ds.post(endpoints.branchSwitch, {
+												payload: { branch: branch.label },
+												retry: "never",
+											})
+										}
 									>
 										<Icon name="git-branch" />
-										<span class="worktree-row-title" safe>
+										<span class="worktree-row-title">
 											{branch.label}
 										</span>
 									</button>
@@ -113,8 +122,10 @@ export function renderWorktreeDialogContent(
 										aria-label={`Delete ${branch.label}`}
 										commandfor="branch-delete-dialog"
 										command="show-modal"
-										data-attr:disabled="$_worktreeCreating"
-										data-on:click={`$_branchDeleteName = ${JSON.stringify(branch.label)};`}
+										data-attr:disabled={() => $._worktreeCreating}
+										data-on:click={() =>
+											($._branchDeleteName = branch.label)
+										}
 									>
 										<Icon name="trash" />
 									</button>
@@ -127,13 +138,15 @@ export function renderWorktreeDialogContent(
 				<form
 					class="dialog-flow-compact worktree-create-fields"
 					data-indicator:_worktree-creating
-					data-on:submit={`if (el.reportValidity()) {
-						$_worktreeError = '';
-						@post('${endpoints.branchCreate}', {
-							payload: { branch: $_branchName },
-							retry: 'never',
-						});
-					}`}
+					data-on:submit={(_, el) => {
+						if (el.reportValidity()) {
+							$._worktreeError = "";
+							ds.post(endpoints.branchCreate, {
+								payload: { branch: $._branchName },
+								retry: "never",
+							});
+						}
+					}}
 				>
 					<label>
 						<span>New branch</span>
@@ -147,14 +160,14 @@ export function renderWorktreeDialogContent(
 							placeholder="feature/my-branch"
 							data-bind:_branch-name
 							aria-describedby="worktree-dialog-error"
-							data-attr:aria-invalid="Boolean($_worktreeError)"
-							data-on:input="$_worktreeError = ''"
+							data-attr:aria-invalid={() => Boolean($._worktreeError)}
+							data-on:input={() => ($._worktreeError = "")}
 						/>
 					</label>
 					<button
 						type="submit"
 						class="btn"
-						data-attr:disabled="$_worktreeCreating"
+						data-attr:disabled={() => $._worktreeCreating}
 					>
 						Create branch
 					</button>
@@ -163,7 +176,7 @@ export function renderWorktreeDialogContent(
 			<div
 				class="dialog-flow-compact"
 				style="display: none"
-				data-show="$_worktreeTab === 'worktrees'"
+				data-show={() => $._worktreeTab === "worktrees"}
 			>
 				{otherWorktrees.length > 0 && (
 					<>
@@ -182,17 +195,22 @@ export function renderWorktreeDialogContent(
 											command="hide-popover"
 											data-attr:disabled={
 												worktree.missing
-													? "true"
-													: "$_worktreeCreating"
+													? true
+													: () => $._worktreeCreating
 											}
-											data-on:click={`@post('${endpoints.workspaceOpen}', {
-											payload: { workspacePath: ${JSON.stringify(worktree.sessionPath)} },
-											retry: 'never',
-											});`}
+											data-on:click={() =>
+												ds.post(endpoints.workspaceOpen, {
+													payload: {
+														workspacePath:
+															worktree.sessionPath,
+													},
+													retry: "never",
+												})
+											}
 										>
 											<Icon name="folder" />
 											<span class="worktree-row-text">
-												<span class="worktree-row-title" safe>
+												<span class="worktree-row-title">
 													{label}
 												</span>
 												{worktree.missing && (
@@ -211,18 +229,22 @@ export function renderWorktreeDialogContent(
 												aria-label={`Remove ${label}`}
 												commandfor="worktree-remove-dialog"
 												command="show-modal"
-												data-attr:disabled="$_worktreeCreating"
-												data-on:click={`
-													$_worktreeRemovePath = ${JSON.stringify(worktree.path)};
-													$_worktreeRemoveLabel = ${JSON.stringify(label)};
-													$_worktreeRemoveReady = false;
-													$_worktreeRemoveRevision = '';
-													$_worktreeRemoveError = '';
-													@get('${endpoints.worktreeRemove}', {
-														payload: { path: $_worktreeRemovePath },
-														retry: 'never',
+												data-attr:disabled={() =>
+													$._worktreeCreating
+												}
+												data-on:click={() => {
+													$._worktreeRemovePath = worktree.path;
+													$._worktreeRemoveLabel = label;
+													$._worktreeRemoveReady = false;
+													$._worktreeRemoveRevision = "";
+													$._worktreeRemoveError = "";
+													ds.get(endpoints.worktreeRemove, {
+														payload: {
+															path: $._worktreeRemovePath,
+														},
+														retry: "never",
 													});
-												`}
+												}}
 											>
 												<Icon name="trash" />
 											</button>
@@ -237,13 +259,18 @@ export function renderWorktreeDialogContent(
 				<form
 					class="dialog-flow-compact worktree-create-fields"
 					data-indicator:_worktree-creating
-					data-on:submit={`if (el.reportValidity()) {
-						$_worktreeError = '';
-						@post('${endpoints.worktreeCreate}', {
-							payload: { branch: $_worktreeBranch, base: $_worktreeBase },
-							retry: 'never',
-						});
-					}`}
+					data-on:submit={(_, el) => {
+						if (el.reportValidity()) {
+							$._worktreeError = "";
+							ds.post(endpoints.worktreeCreate, {
+								payload: {
+									branch: $._worktreeBranch,
+									base: $._worktreeBase,
+								},
+								retry: "never",
+							});
+						}
+					}}
 				>
 					<div class="worktree-base-field">
 						<span id="worktree-base-label">Base branch</span>
@@ -259,8 +286,9 @@ export function renderWorktreeDialogContent(
 								<span
 									id="worktree-base-value"
 									class="worktree-base-value"
-									data-text={branchLabelExpression}
-									safe
+									data-text={() =>
+										branchLabels[$._worktreeBase] ?? "HEAD"
+									}
 								>
 									{branchLabels[base]}
 								</span>
@@ -285,12 +313,16 @@ export function renderWorktreeDialogContent(
 										aria-checked={
 											branch.ref === base ? "true" : "false"
 										}
-										data-attr:aria-checked={`$_worktreeBase === ${JSON.stringify(branch.ref)}`}
+										data-attr:aria-checked={() =>
+											$._worktreeBase === branch.ref
+										}
 										commandfor="worktree-base-popover"
 										command="hide-popover"
-										data-on:click={`$_worktreeBase = ${JSON.stringify(branch.ref)}`}
+										data-on:click={() =>
+											($._worktreeBase = branch.ref)
+										}
 									>
-										<span safe>{branch.label}</span>
+										<span>{branch.label}</span>
 										<span
 											data-ignore
 											data-indicator
@@ -315,14 +347,14 @@ export function renderWorktreeDialogContent(
 							placeholder="feature/my-branch"
 							data-bind:_worktree-branch
 							aria-describedby="worktree-dialog-error"
-							data-attr:aria-invalid="Boolean($_worktreeError)"
-							data-on:input="$_worktreeError = ''"
+							data-attr:aria-invalid={() => Boolean($._worktreeError)}
+							data-on:input={() => ($._worktreeError = "")}
 						/>
 					</label>
 					<button
 						type="submit"
 						class="btn"
-						data-attr:disabled="$_worktreeCreating"
+						data-attr:disabled={() => $._worktreeCreating}
 					>
 						Create worktree
 					</button>
@@ -332,27 +364,30 @@ export function renderWorktreeDialogContent(
 				id="worktree-dialog-error"
 				class="worktree-error"
 				role="alert"
-				data-show="$_worktreeError"
-				data-text="$_worktreeError"
+				data-show={() => $._worktreeError}
+				data-text={() => $._worktreeError}
 			/>
 		</div>,
 	);
 }
 
 export function renderBranchDeleteDialog(): string {
-	return syncHtml(
+	return render(
 		<dialog
 			id="branch-delete-dialog"
 			class="dialog"
 			aria-labelledby="branch-delete-title"
-			data-signals__ifmissing="{ _branchDeleteName: '' }"
+			data-signals__ifmissing={{ _branchDeleteName: "" }}
 			closedby="any"
 		>
 			<div class="dialog-medium">
 				<header>
 					<h2 id="branch-delete-title">Delete branch?</h2>
 					<p>
-						<strong class="dialog-emphasis" data-text="$_branchDeleteName">
+						<strong
+							class="dialog-emphasis"
+							data-text={() => $._branchDeleteName}
+						>
 							the selected branch
 						</strong>{" "}
 						will be deleted. Unmerged commits are discarded.
@@ -374,11 +409,13 @@ export function renderBranchDeleteDialog(): string {
 						data-variant="destructive"
 						commandfor="branch-delete-dialog"
 						command="close"
-						data-attr:disabled="$_branchDeleteName === ''"
-						data-on:click={`@post('${endpoints.branchDelete}', {
-							payload: { branch: $_branchDeleteName },
-							retry: 'never',
-						})`}
+						data-attr:disabled={() => $._branchDeleteName === ""}
+						data-on:click={() =>
+							ds.post(endpoints.branchDelete, {
+								payload: { branch: $._branchDeleteName },
+								retry: "never",
+							})
+						}
 					>
 						Delete branch
 					</button>
@@ -389,10 +426,10 @@ export function renderBranchDeleteDialog(): string {
 }
 
 export function renderWorktreeIgnoredPaths(paths: readonly string[]): string {
-	return syncHtml(
+	return render(
 		<div
 			id="worktree-remove-ignored"
-			data-show="$_worktreeRemoveReady"
+			data-show={() => $._worktreeRemoveReady}
 			style="display: none"
 		>
 			{paths.length > 0 && (
@@ -400,7 +437,7 @@ export function renderWorktreeIgnoredPaths(paths: readonly string[]): string {
 					<p class="dialog-description">These ignored paths will be deleted:</p>
 					<ul class="worktree-ignored-list">
 						{paths.map((path) => (
-							<li safe>{path}</li>
+							<li>{path}</li>
 						))}
 					</ul>
 				</>
@@ -410,27 +447,32 @@ export function renderWorktreeIgnoredPaths(paths: readonly string[]): string {
 }
 
 export function renderWorktreeRemoveDialog(): string {
-	return syncHtml(
+	return render(
 		<dialog
 			id="worktree-remove-dialog"
-			data-effect="if (!$_worktreeRemovePath && el.open) el.close();"
+			data-effect={(el) => {
+				if (!$._worktreeRemovePath && el.open) el.close();
+			}}
 			class="dialog"
 			aria-labelledby="worktree-remove-title"
-			data-signals__ifmissing="{
-				_worktreeRemovePath: '',
-				_worktreeRemoveLabel: '',
+			data-signals__ifmissing={{
+				_worktreeRemovePath: "",
+				_worktreeRemoveLabel: "",
 				_worktreeRemoveReady: false,
 				_worktreeRemoveCount: 0,
-				_worktreeRemoveRevision: '',
-				_worktreeRemoveError: '',
-			}"
+				_worktreeRemoveRevision: "",
+				_worktreeRemoveError: "",
+			}}
 			closedby="any"
 		>
 			<div class="dialog-medium">
 				<header>
 					<h2 id="worktree-remove-title">Remove checkout?</h2>
 					<p>
-						<strong class="dialog-emphasis" data-text="$_worktreeRemoveLabel">
+						<strong
+							class="dialog-emphasis"
+							data-text={() => $._worktreeRemoveLabel}
+						>
 							the selected checkout
 						</strong>{" "}
 						will be removed. Modified and untracked files block removal. Its
@@ -438,20 +480,22 @@ export function renderWorktreeRemoveDialog(): string {
 					</p>
 					<p
 						class="dialog-description"
-						data-show="!$_worktreeRemoveReady && !$_worktreeRemoveError"
+						data-show={() =>
+							!$._worktreeRemoveReady && !$._worktreeRemoveError
+						}
 					>
 						Checking ignored files…
 					</p>
 					<div
 						id="worktree-remove-ignored"
 						style="display: none"
-						data-show="$_worktreeRemoveReady"
+						data-show={() => $._worktreeRemoveReady}
 					/>
 					<p
 						class="worktree-error"
 						role="alert"
-						data-show="$_worktreeRemoveError"
-						data-text="$_worktreeRemoveError"
+						data-show={() => $._worktreeRemoveError}
+						data-text={() => $._worktreeRemoveError}
 					/>
 				</header>
 				<footer>
@@ -469,12 +513,23 @@ export function renderWorktreeRemoveDialog(): string {
 						class="btn"
 						data-variant="destructive"
 						data-indicator:_worktree-removing
-						data-attr:disabled="!$_worktreeRemoveReady || $_worktreeRemoving"
-						data-on:click={`@post('${endpoints.worktreeRemove}', {
-							payload: { path: $_worktreeRemovePath, revision: $_worktreeRemoveRevision },
-							retry: 'never',
-						})`}
-						data-text="$_worktreeRemoveCount > 0 ? 'Remove checkout and ignored files' : 'Remove checkout'"
+						data-attr:disabled={() =>
+							!$._worktreeRemoveReady || $._worktreeRemoving
+						}
+						data-on:click={() =>
+							ds.post(endpoints.worktreeRemove, {
+								payload: {
+									path: $._worktreeRemovePath,
+									revision: $._worktreeRemoveRevision,
+								},
+								retry: "never",
+							})
+						}
+						data-text={() =>
+							$._worktreeRemoveCount > 0
+								? "Remove checkout and ignored files"
+								: "Remove checkout"
+						}
 					>
 						Remove checkout
 					</button>

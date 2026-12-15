@@ -101,11 +101,16 @@ test("hub removes a client after a failed send", () => {
 	let closed = false;
 	let disconnects = 0;
 	const stream: DatastarStream = {
+		get closed() {
+			return closed;
+		},
 		patchElements: () => {
 			throw new Error("disconnected");
 		},
+		removeElements: () => {},
 		patchSignals: () => [],
 		executeScript: () => [],
+		redirect: () => {},
 		close: () => {
 			closed = true;
 		},

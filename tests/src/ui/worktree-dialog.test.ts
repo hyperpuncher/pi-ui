@@ -158,9 +158,9 @@ test("worktree dialog switches to other local branches only", () => {
 	expect(html).toContain("/branches/switch");
 	expect(html).toContain("/branches/create");
 	expect(html).toContain('aria-label="Delete feature/next"');
-	expect(html).toContain("branch: &#34;feature/next&#34;");
-	expect(html).not.toContain("branch: &#34;main&#34;");
-	expect(html).not.toContain("branch: &#34;origin/next&#34;");
+	expect(html).toContain("branch: 'feature/next'");
+	expect(html).not.toContain("branch: 'main'");
+	expect(html).not.toContain("branch: 'origin/next'");
 });
 
 test("worktree dialog does not switch to branches checked out elsewhere", () => {
@@ -201,8 +201,8 @@ test("worktree dialog does not switch to branches checked out elsewhere", () => 
 		}),
 	);
 
-	expect(html).toContain("branch: &#34;feature/free&#34;");
-	expect(html).not.toContain("branch: &#34;feature/checked-out&#34;");
+	expect(html).toContain("branch: 'feature/free'");
+	expect(html).not.toContain("branch: 'feature/checked-out'");
 });
 
 test("branch delete dialog confirms destructive deletion", () => {

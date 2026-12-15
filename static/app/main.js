@@ -12,6 +12,7 @@ import { bindFileLinks } from "#static/app/file-links.js";
 import * as fileTransfer from "#static/app/file-transfer.js";
 import { bindHtmlPages } from "#static/app/html-pages.js";
 import { bindImageLightbox } from "#static/app/image-lightbox.js";
+import { bindKeybinds } from "#static/app/keybinds.js";
 import {
 	bindMessageResize,
 	bindMessageScroll,
@@ -116,6 +117,7 @@ bindFileLinks();
 
 window.addEventListener("DOMContentLoaded", async () => {
 	bindControls();
+	bindKeybinds();
 	autofocusPrompt();
 	bindPromptMentions();
 	bindPickers();

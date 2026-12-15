@@ -1,21 +1,17 @@
-import {
-	authDialogAction,
-	cycleModelAction,
-	cycleThinkingAction,
-	toggleDialogAction,
-} from "#src/commands/actions.ts";
-import { activeKeybind, keybindAction, keybindActions } from "#src/keybinds.ts";
+import { $, ds, render } from "frag";
+
+import { authDialogAction } from "#src/commands/actions.ts";
+import { activeKeybind } from "#src/keybinds.ts";
 import { endpoints } from "#src/server/routes/endpoints.ts";
 import type { AppStateSnapshot, AppThinkingLevel } from "#src/state/app-store.ts";
 import { Icon } from "#src/ui/icon.tsx";
 import { ShortcutKbd, ShortcutTooltip } from "#src/ui/keyboard.tsx";
-import { syncHtml } from "#src/ui/sync-html.ts";
 import { splitMiddleTruncate } from "#src/utils/format.ts";
 import { workspaceDisplayName } from "#src/utils/workspace.ts";
 
 export function renderWorkspacePicker(state: AppStateSnapshot): string {
 	const label = workspaceDisplayName(state.projectRoot);
-	return syncHtml(
+	return render(
 		<button
 			id="workspace-picker"
 			class="btn prompt-context-button workspace-picker"
@@ -25,21 +21,18 @@ export function renderWorkspacePicker(state: AppStateSnapshot): string {
 			aria-haspopup="dialog"
 			aria-controls="workspace-dialog"
 			aria-label={state.projectRoot}
-			data-attr:disabled="$_sessionTransitionStatus === 'loading'"
+			data-attr:disabled={() => $._sessionTransitionStatus === "loading"}
 			commandfor="workspace-dialog"
 			command="toggle-popover"
-			data-on:click="$_workspaceAction = 'open'"
-			data-on:keydown__window={keybindAction(
-				"change-workspace",
-				`$_workspaceAction = 'open'; ${toggleDialogAction()}`,
-			)}
+			data-on:click={() => {
+				$._workspaceAction = "open";
+			}}
+			data-keybind="change-workspace"
 			data-tooltip="Workspace"
 			data-tooltip-delay
 		>
 			<Icon name="folder" />
-			<span class="prompt-context-label" safe>
-				{label}
-			</span>
+			<span class="prompt-context-label">{label}</span>
 			<ShortcutTooltip
 				label="Workspace"
 				shortcut={activeKeybind("change-workspace")}
@@ -53,7 +46,7 @@ export function renderWorktreePicker(state: AppStateSnapshot): string {
 	const branch = state.workspaceReview.branch;
 	const label = branch && !branch.startsWith("detached@") ? branch : "detached";
 	const split = splitMiddleTruncate(label);
-	return syncHtml(
+	return render(
 		<button
 			id="worktree-picker"
 			class="btn prompt-context-button worktree-picker"
@@ -63,30 +56,26 @@ export function renderWorktreePicker(state: AppStateSnapshot): string {
 			aria-haspopup="dialog"
 			aria-controls="worktree-dialog"
 			aria-label={`Branch: ${label}`}
-			data-attr:disabled="$_sessionTransitionStatus === 'loading'"
+			data-attr:disabled={() => $._sessionTransitionStatus === "loading"}
 			commandfor="worktree-dialog"
 			command="toggle-popover"
-			data-on:click={`@get('${endpoints.worktrees}', {
-				payload: {},
-				requestCancellation: 'cleanup',
-			})`}
+			data-on:click={() => {
+				ds.get(endpoints.worktrees, {
+					payload: {},
+					requestCancellation: "cleanup",
+				});
+			}}
 			data-tooltip="Branch"
 			data-tooltip-delay
 		>
 			<Icon name="git-branch" />
 			{split ? (
 				<span class="prompt-context-label middle-truncate">
-					<span class="middle-truncate-head" safe>
-						{split.head}
-					</span>
-					<span class="middle-truncate-tail" safe>
-						{split.tail}
-					</span>
+					<span class="middle-truncate-head">{split.head}</span>
+					<span class="middle-truncate-tail">{split.tail}</span>
 				</span>
 			) : (
-				<span class="prompt-context-label" safe>
-					{label}
-				</span>
+				<span class="prompt-context-label">{label}</span>
 			)}
 		</button>,
 	);
@@ -94,7 +83,7 @@ export function renderWorktreePicker(state: AppStateSnapshot): string {
 
 export function renderThinkingPicker(state: AppStateSnapshot): string {
 	const current = state.thinkingLevel;
-	return syncHtml(
+	return render(
 		<div id="thinking-picker" class="prompt-context-picker">
 			<label class="sr-only" for="thinking-select-trigger">
 				Thinking level
@@ -102,10 +91,18 @@ export function renderThinkingPicker(state: AppStateSnapshot): string {
 			<div
 				id="thinking-select"
 				class="dropdown-menu"
-				data-on:keydown__window={keybindActions(
-					["cycle-thinking", cycleThinkingAction("forward")],
-					["cycle-thinking-backward", cycleThinkingAction("backward")],
-				)}
+				data-keybind="cycle-thinking cycle-thinking-backward"
+				data-on:pi-ui-keybind={(evt) =>
+					ds.post(endpoints.thinkingCycle, {
+						payload: {
+							thinkingCycleDirection:
+								evt.detail === "cycle-thinking-backward"
+									? "backward"
+									: "forward",
+						},
+						retry: "never",
+					})
+				}
 			>
 				<button
 					type="button"
@@ -156,9 +153,11 @@ export function renderThinkingPicker(state: AppStateSnapshot): string {
 								aria-checked={level === current ? "true" : "false"}
 								commandfor="thinking-select-popover"
 								command="hide-popover"
-								data-on:click={`@post('${endpoints.thinking}', {
-								payload: { thinkingLevel: ${JSON.stringify(level)} },
-								});`}
+								data-on:click={() => {
+									ds.post(endpoints.thinking, {
+										payload: { thinkingLevel: level },
+									});
+								}}
 							>
 								<span class="picker-option-text">
 									<span class="picker-option-title">
@@ -212,7 +211,7 @@ export function renderModelPicker(state: AppStateSnapshot): string {
 	);
 	const hasModels = state.models.length > 0;
 	if (!hasModels) {
-		return syncHtml(
+		return render(
 			<div id="model-picker" class="prompt-context-picker model-picker">
 				<button
 					type="button"
@@ -230,7 +229,7 @@ export function renderModelPicker(state: AppStateSnapshot): string {
 		);
 	}
 	const currentLabel = current ? modelTriggerLabel(current) : "choose model";
-	return syncHtml(
+	return render(
 		<div id="model-picker" class="prompt-context-picker model-picker">
 			<label class="sr-only" for="model-select-trigger">
 				Model
@@ -238,14 +237,18 @@ export function renderModelPicker(state: AppStateSnapshot): string {
 			<div
 				id="model-select"
 				class="popover model-select"
-				data-on:keydown__window={keybindActions(
-					[
-						"switch-model",
-						"document.getElementById('model-select-trigger')?.click();",
-					],
-					["cycle-model", cycleModelAction("forward")],
-					["cycle-model-backward", cycleModelAction("backward")],
-				)}
+				data-keybind="cycle-model cycle-model-backward"
+				data-on:pi-ui-keybind={(evt) =>
+					ds.post(endpoints.modelCycle, {
+						payload: {
+							modelCycleDirection:
+								evt.detail === "cycle-model-backward"
+									? "backward"
+									: "forward",
+						},
+						retry: "never",
+					})
+				}
 			>
 				<button
 					type="button"
@@ -253,6 +256,7 @@ export function renderModelPicker(state: AppStateSnapshot): string {
 					data-variant="ghost"
 					data-size="sm"
 					id="model-select-trigger"
+					data-keybind="switch-model"
 					aria-label={`Model: ${currentLabel}`}
 					aria-haspopup="dialog"
 					aria-controls="model-select-popover"
@@ -260,9 +264,7 @@ export function renderModelPicker(state: AppStateSnapshot): string {
 					data-tooltip="Model"
 					data-tooltip-delay
 				>
-					<span class="prompt-context-label" safe>
-						{currentLabel}
-					</span>
+					<span class="prompt-context-label">{currentLabel}</span>
 					<ShortcutTooltip
 						label="Model"
 						shortcut={activeKeybind("switch-model")}
@@ -276,24 +278,29 @@ export function renderModelPicker(state: AppStateSnapshot): string {
 					data-align="end"
 					class="model-popover"
 					aria-label="Models"
-					data-on:beforetoggle={`if (evt.newState === 'open') {
-						@post('${endpoints.modelsRefresh}', { payload: {} });
-						@get('${endpoints.modelsList}', {
-							payload: { modelSearch: '' },
-							requestCancellation: 'cleanup',
-						});
-					} else {
-						$modelSearch = '';
-						el.querySelector('#model-select-options').replaceChildren();
-						window.piUi.controls.refresh(el);
-					}`}
-					data-on:datastar-fetch="
-						evt.detail.type === 'finished' &&
-							el.contains(evt.detail.el) &&
+					data-on:beforetoggle={(evt, el) => {
+						if (evt.newState === "open") {
+							ds.post(endpoints.modelsRefresh, { payload: {} });
+							ds.get(endpoints.modelsList, {
+								payload: { modelSearch: "" },
+								requestCancellation: "cleanup",
+							});
+						} else {
+							$.modelSearch = "";
+							el.querySelector("#model-select-options")?.replaceChildren();
+							window.piUi.controls.refresh(el);
+						}
+					}}
+					data-on:datastar-fetch={(evt, el) => {
+						if (
+							evt.detail.type === "finished" &&
+							el.contains(evt.detail.el)
+						) {
 							window.piUi.controls.refresh(el, {
-								resetScroll: evt.detail.el.id === 'model-select-input',
-							})
-					"
+								resetScroll: evt.detail.el.id === "model-select-input",
+							});
+						}
+					}}
 				>
 					<div class="command" tabindex="-1" autofocus>
 						<search aria-label="Search models">
@@ -314,11 +321,14 @@ export function renderModelPicker(state: AppStateSnapshot): string {
 								aria-controls="model-select-menu"
 								data-autofocus-desktop=""
 								data-bind:model-search
-								attrs={{
-									"data-on:input__debounce.50ms": `@get('${endpoints.modelsList}', {
-									payload: { modelSearch: $modelSearch },
-									requestCancellation: 'cleanup',
-								})`,
+								data-on:input={{
+									debounce: "50ms",
+									run: () => {
+										ds.get(endpoints.modelsList, {
+											payload: { modelSearch: $.modelSearch },
+											requestCancellation: "cleanup",
+										});
+									},
 								}}
 							/>
 						</search>
@@ -328,31 +338,43 @@ export function renderModelPicker(state: AppStateSnapshot): string {
 							class="model-menu"
 							aria-labelledby="model-select-trigger"
 							data-on-signal-patch-filter="{ include: /^_modelsRevision$/ }"
-							data-on-signal-patch={`document.getElementById('model-select-popover')?.matches(':popover-open') &&
-								@get('${endpoints.modelsList}', {
-									payload: { modelSearch: $modelSearch },
-									requestCancellation: 'cleanup',
-								});`}
-							data-on:click={`
+							data-on-signal-patch={() => {
+								if (
+									document
+										.getElementById("model-select-popover")
+										?.matches(":popover-open")
+								) {
+									ds.get(endpoints.modelsList, {
+										payload: { modelSearch: $.modelSearch },
+										requestCancellation: "cleanup",
+									});
+								}
+							}}
+							data-on:click={(evt) => {
 								if (!(evt.target instanceof Element)) return;
-								const scope = evt.target.closest('.model-scope-button');
+								const scope = evt.target.closest(".model-scope-button");
 								if (scope) {
-									const row = scope.closest('[data-model-value]');
-									if (row)
-										@post('${endpoints.modelsScopeToggle}', {
-											retry: 'never',
+									const row =
+										scope.closest<HTMLElement>("[data-model-value]");
+									if (row) {
+										ds.post(endpoints.modelsScopeToggle, {
+											retry: "never",
 											payload: { model: row.dataset.modelValue },
 										});
+									}
 									return;
 								}
-								const row = evt.target.closest('[data-model-value]');
+								const row =
+									evt.target.closest<HTMLElement>("[data-model-value]");
 								if (!row) return;
-								$modelSearch = '';
-								@post('${endpoints.model}', {
+								$.modelSearch = "";
+								ds.post(endpoints.model, {
 									payload: { model: row.dataset.modelValue },
 								});
-								requestAnimationFrame(() => document.getElementById('prompt-input')?.focus());
-							`}
+								requestAnimationFrame(() =>
+									document.getElementById("prompt-input")?.focus(),
+								);
+							}}
 						>
 							<div role="group" aria-labelledby="model-select-heading">
 								<div id="model-select-heading" class="picker-heading">
@@ -376,13 +398,13 @@ export function renderModelOptions(
 	currentModel: AppStateSnapshot["currentModel"],
 ): string {
 	if (models.length === 0) {
-		return syncHtml(
+		return render(
 			<p class="command-empty" role="status">
 				No models found.
 			</p>,
 		);
 	}
-	return syncHtml(
+	return render(
 		<>
 			{models.map((model) => {
 				const value = `${model.provider}/${model.id}`;
@@ -412,10 +434,8 @@ export function renderModelOptions(
 							aria-selected={value === currentModel ? "true" : "false"}
 						>
 							<span class="picker-option-text">
-								<span class="picker-option-title" safe>
-									{model.id}
-								</span>
-								<span class="picker-option-description" safe>
+								<span class="picker-option-title">{model.id}</span>
+								<span class="picker-option-description">
 									{description}
 								</span>
 							</span>

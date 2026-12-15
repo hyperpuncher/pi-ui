@@ -1,3 +1,5 @@
+import { $, ds, render } from "frag";
+
 import {
 	type FontKind,
 	fontLabel,
@@ -6,7 +8,6 @@ import {
 	getActiveFonts,
 } from "#src/fonts.ts";
 import { endpoints } from "#src/server/routes/endpoints.ts";
-import { syncHtml } from "#src/ui/sync-html.ts";
 
 const codePreview = `type User = { name: string };
 
@@ -16,14 +17,14 @@ const names = users.map(
 
 export function renderFontGallery(): string {
 	const active = getActiveFonts();
-	return syncHtml(
+	return render(
 		<div id="font-gallery" class="dialog-body">
 			{(["sans", "mono"] as const).map((kind) => (
 				<div
 					class="preference-grid"
 					role="radiogroup"
 					aria-label={kind === "sans" ? "Interface font" : "Code font"}
-					data-show={`$_fontKind === ${JSON.stringify(kind)}`}
+					data-show={() => $._fontKind === kind}
 				>
 					{fontOptions(kind).map((font, index) =>
 						renderFontCard(kind, font, active[kind], index),
@@ -35,24 +36,32 @@ export function renderFontGallery(): string {
 }
 
 export function renderFontDialog(): string {
-	return syncHtml(
+	return render(
 		<dialog
 			id="font-dialog"
 			class="dialog font-dialog"
 			popover="auto"
 			aria-labelledby="font-dialog-title"
-			data-signals__ifmissing={JSON.stringify({
+			data-signals__ifmissing={{
 				_fontKind: "sans",
 				_fontSearch: "",
-			})}
-			data-on:pi-ui-open-fonts__window={`
-				$_fontKind = 'sans';
-				$_fontSearch = '';
-				el.togglePopover(true);
-				if (el.querySelector('.font-card'))
-					window.piUi.codeTheme.loadFontPreviews($_codeThemeLight, $_codeThemeDark);
-				else @get('${endpoints.fonts}');
-			`}
+			}}
+			data-on:pi-ui-open-fonts={{
+				window: true,
+				run: (_, el) => {
+					$._fontKind = "sans";
+					$._fontSearch = "";
+					el.togglePopover(true);
+					if (el.querySelector(".font-card")) {
+						window.piUi.codeTheme.loadFontPreviews(
+							$._codeThemeLight,
+							$._codeThemeDark,
+						);
+					} else {
+						ds.get(endpoints.fonts);
+					}
+				},
+			}}
 		>
 			<div class="dialog-panel font-dialog-panel" tabindex="-1" autofocus>
 				<header>
@@ -71,8 +80,12 @@ export function renderFontDialog(): string {
 							{(["sans", "mono"] as const).map((kind) => (
 								<button
 									type="button"
-									data-on:click={`$_fontKind = ${JSON.stringify(kind)}`}
-									data-attr:aria-pressed={`$_fontKind === ${JSON.stringify(kind)} ? 'true' : 'false'`}
+									data-on:click={() => {
+										$._fontKind = kind;
+									}}
+									data-attr:aria-pressed={() =>
+										$._fontKind === kind ? "true" : "false"
+									}
 									aria-pressed={kind === "sans" ? "true" : "false"}
 								>
 									{kind === "sans" ? "Interface" : "Code"}
@@ -109,26 +122,19 @@ export function renderFontDialog(): string {
 	);
 }
 
-function renderFontCard(
-	kind: FontKind,
-	font: string,
-	active: string,
-	index: number,
-): string {
+function renderFontCard(kind: FontKind, font: string, active: string, index: number) {
 	const preferenceSignal = kind === "sans" ? "_fontSans" : "_fontMono";
 	const label = fontLabel(kind, font);
 	const id = `font-${kind}-${index}`;
-	return syncHtml(
+	return (
 		<label
 			for={id}
 			class="font-card"
 			style={`font-family: ${fontStack(kind, font)}`}
-			data-show={`
-				!$_fontSearch.trim() ||
-				${JSON.stringify(label.toLowerCase())}.includes(
-					$_fontSearch.trim().toLocaleLowerCase()
-				)
-			`}
+			data-show={() =>
+				!$._fontSearch.trim() ||
+				label.toLowerCase().includes($._fontSearch.trim().toLocaleLowerCase())
+			}
 		>
 			<input
 				id={id}
@@ -138,7 +144,11 @@ function renderFontCard(
 				class="sr-only"
 				checked={font === active}
 				data-bind={preferenceSignal}
-				data-on:change={`@post('${endpoints.fonts}', { payload: { fontKind: ${JSON.stringify(kind)}, fontName: ${JSON.stringify(font)} } })`}
+				data-on:change={() => {
+					ds.post(endpoints.fonts, {
+						payload: { fontKind: kind, fontName: font },
+					});
+				}}
 			/>
 			<strong class="font-card-title">{label}</strong>
 			{kind === "mono" ? (
@@ -153,6 +163,6 @@ function renderFontCard(
 					<span class="font-card-glyphs">Aa Bb Cc 0123456789</span>
 				</>
 			)}
-		</label>,
+		</label>
 	);
 }

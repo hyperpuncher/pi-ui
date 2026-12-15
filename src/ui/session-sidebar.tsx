@@ -1,4 +1,6 @@
-import { activeKeybind, keybindActions, keybindAria } from "#src/keybinds.ts";
+import { $, type Child, ds, raw, render } from "frag";
+
+import { activeKeybind, keybindAria } from "#src/keybinds.ts";
 import { endpoints } from "#src/server/routes/endpoints.ts";
 import {
 	defaultSessionSidebarConfig,
@@ -26,17 +28,16 @@ import {
 	sessionListClickAction,
 } from "#src/ui/session-transition.tsx";
 import { loaderIcon, StatusIcon } from "#src/ui/status-icon.tsx";
-import { syncHtml } from "#src/ui/sync-html.ts";
 import { calendarDayDifference, formatCalendarDay } from "#src/utils/date-time-format.ts";
 import { systemTimeLocale } from "#src/utils/locale.ts";
 import { parentWorkspacesByName, resolveSessionWorkspace } from "#src/utils/workspace.ts";
 
-const sidebarPointerWidthExpression = `Math.round(Math.min(
-	Math.max(${sessionSidebarWidthMin}, Math.min(${sessionSidebarWidthMax}, innerWidth * 0.5)),
-	Math.max(${sessionSidebarWidthMin}, $_sessionSidebarWidth + $_sessionSidebarPointerX - evt.clientX),
-))`;
-const sidebarResizeFinish = `document.documentElement.classList.remove('is-resizing');
-@post('${endpoints.sessionSidebar}', { payload: { sessionSidebar: { width: $_sessionSidebarWidth } } });`;
+const sidebarResizeFinish = ds(() => {
+	document.documentElement.classList.remove("is-resizing");
+	ds.post(endpoints.sessionSidebar, {
+		payload: { sessionSidebar: { width: $._sessionSidebarWidth } },
+	});
+});
 // Shared by the inline restore script and the breakpoint-change handler.
 function restoreSessionSidebar(desktopOpen: boolean): string {
 	return `
@@ -48,15 +49,6 @@ function restoreSessionSidebar(desktopOpen: boolean): string {
 	el.querySelector('.session-sidebar-scroller').scrollLeft = 0;
 `;
 }
-const focusSessionSidebarShortcut = `el.dispatchEvent(new CommandEvent('command', { command: '--show' }));
-	const active = el.querySelector('li > button[aria-current="true"], li > button[data-active="true"]');
-	const target = active?.checkVisibility()
-		? active
-		: active?.closest('details:not([open])')?.querySelector(':scope > summary')
-			?? [...el.querySelectorAll('li > button:not(:disabled), summary')].find((n) => n.checkVisibility())
-			?? el.querySelector('nav');
-	target?.focus({ preventScroll: true });`;
-
 type SessionSidebarState = Pick<
 	AppStateSnapshot,
 	| "activityText"
@@ -73,7 +65,7 @@ type SessionSidebarState = Pick<
 export function renderSessionSidebar(state: SessionSidebarState): string {
 	const desktopOpen = state.sessionSidebar.open;
 	const width = state.sessionSidebar.width;
-	return syncHtml(
+	return render(
 		<>
 			<dialog
 				id="session-sidebar"
@@ -83,70 +75,155 @@ export function renderSessionSidebar(state: SessionSidebarState): string {
 				closedby="any"
 				aria-keyshortcuts={keybindAria("toggle-sessions")}
 				data-signals:_session-sidebar-open__ifmissing="el.open"
-				data-on:toggle={`$_sessionSidebarOpen = el.open`}
-				data-on:command={`
-					if (evt.command === '--toggle' && el.open) el.close();
-					else if (evt.command === '--toggle' || evt.command === '--show') {
+				data-on:toggle={(_, el) => ($._sessionSidebarOpen = el.open)}
+				data-on:command={(evt, el) => {
+					if (evt.command === "--toggle" && el.open) el.close();
+					else if (evt.command === "--toggle" || evt.command === "--show") {
 						el.toggleAttribute(
-							'data-animate-open',
-							evt.source !== null && !evt.source.matches(':focus-visible'),
+							"data-animate-open",
+							evt.source !== null && !evt.source.matches(":focus-visible"),
 						);
-						if (!el.open) el.closedBy === 'any' ? el.showModal() : el.show();
-						el.querySelector('.session-sidebar-scroller').scrollLeft = 0;
+						if (!el.open) {
+							if (el.closedBy === "any") el.showModal();
+							else el.show();
+						}
+						const scroller = el.querySelector(".session-sidebar-scroller");
+						if (scroller) scroller.scrollLeft = 0;
 					}
-					if (evt.command === '--toggle' && el.closedBy !== 'any')
-						@post('${endpoints.sessionSidebar}', {
+					if (evt.command === "--toggle" && el.closedBy !== "any") {
+						ds.post(endpoints.sessionSidebar, {
 							payload: { sessionSidebar: { open: el.open } },
 						});
-				`}
-				data-on:resize__window={`if (matchMedia('(width <= 48rem)').matches !== (el.closedBy === 'any')) {
-				${restoreSessionSidebar(desktopOpen)}
-				}`}
-				data-on:click={`
-					if (!el.matches(':modal')) return;
-					const row = evt.target.closest('.session-sidebar-row-button');
-					if (row && $_sessionTransitionStatus !== 'loading') el.close();
-					if (!('closedBy' in HTMLDialogElement.prototype) && evt.target === el) el.close();
-				`}
-				data-signals:_session-sidebar-width__ifmissing={String(width)}
-				data-style={`{ '--session-sidebar-preferred-width': $_sessionSidebarWidth + 'px' }`}
+					}
+				}}
+				data-on:resize={{
+					window: true,
+					run: (_, el) => {
+						if (
+							matchMedia("(width <= 48rem)").matches !==
+							(el.closedBy === "any")
+						) {
+							el.removeAttribute("data-animate-open");
+							el.close();
+							const mobile = matchMedia("(width <= 48rem)").matches;
+							el.closedBy = mobile ? "any" : "none";
+							if (!mobile && desktopOpen) el.show();
+							const scroller = el.querySelector(
+								".session-sidebar-scroller",
+							);
+							if (scroller) scroller.scrollLeft = 0;
+						}
+					},
+				}}
+				data-on:click={(evt, el) => {
+					if (!el.matches(":modal")) return;
+					const row =
+						evt.target instanceof Element
+							? evt.target.closest(".session-sidebar-row-button")
+							: null;
+					if (row && $._sessionTransitionStatus !== "loading") el.close();
+					if (
+						!("closedBy" in HTMLDialogElement.prototype) &&
+						evt.target === el
+					) {
+						el.close();
+					}
+				}}
+				data-signals:_session-sidebar-width__ifmissing={width}
+				data-style={{
+					"--session-sidebar-preferred-width": () =>
+						$._sessionSidebarWidth + "px",
+				}}
 				data-signals:_session-sidebar-pointer-x__ifmissing="0"
-				data-on:keydown__window={keybindActions(
-					[
-						"toggle-sessions",
-						"el.dispatchEvent(new CommandEvent('command', { command: '--toggle' }));",
-					],
-					["focus-sessions", focusSessionSidebarShortcut],
-				)}
+				data-keybind="toggle-sessions focus-sessions"
+				data-on:pi-ui-keybind={(evt, el) => {
+					if (evt.detail === "toggle-sessions") {
+						el.dispatchEvent(
+							new CommandEvent("command", { command: "--toggle" }),
+						);
+						return;
+					}
+					el.dispatchEvent(new CommandEvent("command", { command: "--show" }));
+					const active = el.querySelector<HTMLElement>(
+						'li > button[aria-current="true"], li > button[data-active="true"]',
+					);
+					const target = active?.checkVisibility()
+						? active
+						: (active
+								?.closest("details:not([open])")
+								?.querySelector<HTMLElement>(":scope > summary") ??
+							[
+								...el.querySelectorAll<HTMLElement>(
+									"li > button:not(:disabled), summary",
+								),
+							].find((n) => n.checkVisibility()) ??
+							el.querySelector<HTMLElement>("nav"));
+					target?.focus({ preventScroll: true });
+				}}
 			>
 				<div
 					id="session-sidebar-separator"
 					class="resize-handle session-sidebar-resize"
 					aria-hidden="true"
 					data-on:click__stop="true"
-					data-on:pointerdown__prevent={`if (evt.button === 0) {
-						$_sessionSidebarPointerX = evt.clientX;
-						el.setPointerCapture(evt.pointerId);
-						document.documentElement.classList.add('is-resizing');
-					}`}
-					{...{
-						"data-on:pointermove__throttle.8ms": `if (el.hasPointerCapture(evt.pointerId)) {
-						$_sessionSidebarWidth = ${sidebarPointerWidthExpression};
-						$_sessionSidebarPointerX = evt.clientX;
-					}`,
+					data-on:pointerdown={{
+						prevent: true,
+						run: (evt, el) => {
+							if (evt.button === 0) {
+								$._sessionSidebarPointerX = evt.clientX;
+								el.setPointerCapture(evt.pointerId);
+								document.documentElement.classList.add("is-resizing");
+							}
+						},
+					}}
+					data-on:pointermove={{
+						throttle: "8ms",
+						run: (evt, el) => {
+							if (el.hasPointerCapture(evt.pointerId)) {
+								$._sessionSidebarWidth = Math.round(
+									Math.min(
+										Math.max(
+											sessionSidebarWidthMin,
+											Math.min(
+												sessionSidebarWidthMax,
+												innerWidth * 0.5,
+											),
+										),
+										Math.max(
+											sessionSidebarWidthMin,
+											$._sessionSidebarWidth +
+												$._sessionSidebarPointerX -
+												evt.clientX,
+										),
+									),
+								);
+								$._sessionSidebarPointerX = evt.clientX;
+							}
+						},
 					}}
 					data-on:pointerup={sidebarResizeFinish}
 					data-on:pointercancel={sidebarResizeFinish}
-					data-on:dblclick={`
-						$_sessionSidebarWidth = ${defaultSessionSidebarConfig.width};
-						@post('${endpoints.sessionSidebar}', { payload: { sessionSidebar: { width: ${defaultSessionSidebarConfig.width} } } });
-					`}
+					data-on:dblclick={() => {
+						$._sessionSidebarWidth = defaultSessionSidebarConfig.width;
+						ds.post(endpoints.sessionSidebar, {
+							payload: {
+								sessionSidebar: {
+									width: defaultSessionSidebarConfig.width,
+								},
+							},
+						});
+					}}
 				/>
 				<div
 					class="session-sidebar-scroller"
-					data-on:scrollend={`if (el.scrollLeft < -1 && el.scrollWidth + el.scrollLeft <= el.clientWidth + 1) {
-						el.closest('dialog').close();
-					}`}
+					data-on:scrollend={(_, el) => {
+						if (
+							el.scrollLeft < -1 &&
+							el.scrollWidth + el.scrollLeft <= el.clientWidth + 1
+						) {
+							el.closest("dialog")?.close();
+						}
+					}}
 				>
 					<nav
 						class="raised-surface session-sidebar-nav"
@@ -154,25 +231,41 @@ export function renderSessionSidebar(state: SessionSidebarState): string {
 						aria-keyshortcuts={keybindAria("focus-sessions")}
 						tabindex="-1"
 						autofocus
-						data-on:keydown={`if (
-							!evt.altKey &&
-							!evt.ctrlKey &&
-							!evt.metaKey &&
-							!evt.shiftKey &&
-							['ArrowDown', 'ArrowUp', 'KeyJ', 'KeyK'].includes(evt.code)
-						) {
-							const rows = [...el.querySelectorAll('summary, li > button:not(:disabled)')].filter(
-								(row) => row.checkVisibility(),
-							);
-							const current = rows.indexOf(document.activeElement);
-							if (current >= 0) {
-								evt.preventDefault();
-								const direction = ['ArrowDown', 'KeyJ'].includes(evt.code) ? 1 : -1;
-								const next = Math.max(0, Math.min(rows.length - 1, current + direction));
-								rows[next]?.focus({ preventScroll: true });
-								rows[next]?.scrollIntoView({ block: 'nearest' });
+						data-on:keydown={(evt, el) => {
+							if (
+								!evt.altKey &&
+								!evt.ctrlKey &&
+								!evt.metaKey &&
+								!evt.shiftKey &&
+								["ArrowDown", "ArrowUp", "KeyJ", "KeyK"].includes(
+									evt.code,
+								)
+							) {
+								const rows = [
+									...el.querySelectorAll<HTMLElement>(
+										"summary, li > button:not(:disabled)",
+									),
+								].filter((row) => row.checkVisibility());
+								const current =
+									document.activeElement instanceof HTMLElement
+										? rows.indexOf(document.activeElement)
+										: -1;
+								if (current >= 0) {
+									evt.preventDefault();
+									const direction = ["ArrowDown", "KeyJ"].includes(
+										evt.code,
+									)
+										? 1
+										: -1;
+									const next = Math.max(
+										0,
+										Math.min(rows.length - 1, current + direction),
+									);
+									rows[next]?.focus({ preventScroll: true });
+									rows[next]?.scrollIntoView({ block: "nearest" });
+								}
 							}
-						}`}
+						}}
 					>
 						<header class="session-sidebar-header">
 							<div class="session-sidebar-heading">
@@ -193,14 +286,18 @@ export function renderSessionSidebar(state: SessionSidebarState): string {
 						</header>
 						<section
 							id="session-sidebar-viewport"
-							data-attr:aria-busy="$_sessionTransitionStatus === 'loading' ? 'true' : 'false'"
+							data-attr:aria-busy={() =>
+								$._sessionTransitionStatus === "loading"
+									? "true"
+									: "false"
+							}
 						>
 							<div
 								role="group"
 								class="session-sidebar-group"
 								aria-label="Recent sessions"
 							>
-								{sessionSidebarContent(state).html}
+								{raw(sessionSidebarContent(state).html)}
 							</div>
 						</section>
 					</nav>
@@ -208,7 +305,11 @@ export function renderSessionSidebar(state: SessionSidebarState): string {
 				{renderSessionContextMenu()}
 				<SessionSidebarRenameHost />
 			</dialog>
-			<script>{`{ const el = document.getElementById('session-sidebar'); ${restoreSessionSidebar(desktopOpen)} }`}</script>
+			<script>
+				{raw(
+					`{ const el = document.getElementById('session-sidebar'); ${restoreSessionSidebar(desktopOpen)} }`,
+				)}
+			</script>
 		</>,
 	);
 }
@@ -319,18 +420,18 @@ function pinnedReorder(paths: readonly string[], position: number) {
 
 function renderSidebarShell(
 	state: SessionSidebarState,
-	body: JSX.Element,
-	archiveBody?: JSX.Element,
-	pageTrigger?: JSX.Element,
+	body: Child,
+	archiveBody?: Child,
+	pageTrigger?: Child,
 ): string {
-	return syncHtml(
+	return render(
 		<div
 			id="session-sidebar-content"
-			data-signals__ifmissing={JSON.stringify({
+			data-signals__ifmissing={{
 				_pinnedDragPath: "",
 				_pinnedDropPath: "",
 				_pinnedDropPosition: "",
-			})}
+			}}
 			data-on:click={sessionListClickAction()}
 			data-on:contextmenu={sessionContextMenuAction()}
 			data-indicator:_session-switching
@@ -399,12 +500,22 @@ function renderWorkspaceGroups(
 					data-active={hasActive && "true"}
 					open={open}
 					data-preserve-attr={forceOpen ? undefined : "open"}
-					{...(!archived
-						? {
-								// Wait for the 150ms ::details-content transition before morphing the sidebar.
-								"data-on:toggle__debounce.200ms": `@post('${endpoints.sessionSidebarGroupToggle}', { payload: { groupId: ${JSON.stringify(id)}, open: el.open }, retry: 'never' });`,
-							}
-						: {})}
+					data-on:toggle={
+						!archived
+							? {
+									// Wait for the 150ms ::details-content transition before morphing the sidebar.
+									debounce: "200ms",
+									run: (_, el) =>
+										ds.post(endpoints.sessionSidebarGroupToggle, {
+											payload: {
+												groupId: id,
+												open: el.open,
+											},
+											retry: "never",
+										}),
+								}
+							: undefined
+					}
 				>
 					<summary class="session-workspace-heading" title={group.path}>
 						<span
@@ -412,9 +523,7 @@ function renderWorkspaceGroups(
 							style={`--favicon: url("${faviconUrl}"); --favicon-open: url("${faviconUrl}&open=1")`}
 							aria-hidden="true"
 						/>
-						<span class="session-workspace-name" safe>
-							{group.label}
-						</span>
+						<span class="session-workspace-name">{group.label}</span>
 						<Icon name="chevron-left" />
 					</summary>
 					<ul class="session-workspace-list">
@@ -432,7 +541,13 @@ function renderWorkspaceGroups(
 								<button
 									type="button"
 									class="session-workspace-more-button"
-									data-on:click={`el.blur(); @post('${endpoints.sessionsMore}', { payload: { groupId: ${JSON.stringify(id)} }, retry: 'never' })`}
+									data-on:click={(_, el) => {
+										el.blur();
+										ds.post(endpoints.sessionsMore, {
+											payload: { groupId: id },
+											retry: "never",
+										});
+									}}
 								>
 									<span>show more</span>
 									<span class="session-workspace-more-count">
@@ -549,9 +664,12 @@ export function renderSessionPageTrigger(id: string) {
 			id={id}
 			class="session-page-trigger"
 			data-indicator:_session-page-loading
-			data-on-intersect__once={`@post('${endpoints.sessionsMore}', { payload: {} })`}
+			data-on-intersect={{
+				once: true,
+				run: () => ds.post(endpoints.sessionsMore, { payload: {} }),
+			}}
 		>
-			<span data-show="$_sessionPageLoading" style="display: none">
+			<span data-show={() => $._sessionPageLoading} style="display: none">
 				{loaderIcon()}
 			</span>
 		</div>
@@ -718,7 +836,7 @@ function renderSessionSidebarRow(
 		worktreeBranch?: string;
 		reorder?: { prevPath: string; nextPath: string };
 	} = {},
-): string {
+) {
 	const {
 		compact = false,
 		showWorkspaceIcon = false,
@@ -729,9 +847,6 @@ function renderSessionSidebarRow(
 	const status = sessionStatus(session, state);
 	const shortcut = index !== undefined && index < 9 ? `ctrl ${index + 1}` : undefined;
 	const deletable = status !== "running";
-	const path = JSON.stringify(session.path);
-	const prevPath = reorder ? JSON.stringify(reorder.prevPath) : "";
-	const nextPath = reorder ? JSON.stringify(reorder.nextPath) : "";
 	const faviconUrl = showWorkspaceIcon
 		? `${endpoints.sessionsFavicon}?cwd=${encodeURIComponent(session.cwd)}`
 		: undefined;
@@ -743,73 +858,122 @@ function renderSessionSidebarRow(
 			pinned={pinned}
 		/>
 	);
-	return syncHtml(
+	return (
 		<li
 			id={sessionSidebarRowId(session.path)}
 			class={["session-sidebar-row", compact && "session-sidebar-row-compact"]}
 			draggable={reorder ? "true" : undefined}
 			data-attr={
-				reorder &&
-				`{ 'data-dragging': $_pinnedDragPath === ${path}, 'data-drop-position': $_pinnedDropPath === ${path} && $_pinnedDropPosition }`
+				reorder
+					? {
+							"data-dragging": () => $._pinnedDragPath === session.path,
+							"data-drop-position": () =>
+								$._pinnedDropPath === session.path &&
+								$._pinnedDropPosition,
+						}
+					: undefined
 			}
 			data-on:dragstart={
 				reorder &&
-				`if (evt.target.closest('input, textarea, .row-action')) { evt.preventDefault(); return; }
-				$_pinnedDragPath = ${path};
-				evt.dataTransfer.effectAllowed = 'move';
-				evt.dataTransfer.setData('text/plain', ${path});`
+				((evt) => {
+					if (
+						evt.target instanceof Element &&
+						evt.target.closest("input, textarea, .row-action")
+					) {
+						evt.preventDefault();
+						return;
+					}
+					$._pinnedDragPath = session.path;
+					if (evt.dataTransfer) {
+						evt.dataTransfer.effectAllowed = "move";
+						evt.dataTransfer.setData("text/plain", session.path);
+					}
+				})
 			}
 			data-on:dragover={
 				reorder &&
-				`if (!$_pinnedDragPath || $_pinnedDragPath === ${path}) return;
-				const rect = el.getBoundingClientRect();
-				const placement = evt.clientY < rect.top + rect.height / 2 ? 'before' : 'after';
-				const noop = (placement === 'before' && $_pinnedDragPath === ${prevPath}) || (placement === 'after' && $_pinnedDragPath === ${nextPath});
-				if (noop) {
-					if ($_pinnedDropPath === ${path}) $_pinnedDropPath = '';
-					return;
-				}
-				evt.preventDefault();
-				evt.dataTransfer.dropEffect = 'move';
-				$_pinnedDropPath = ${path};
-				$_pinnedDropPosition = placement;`
+				((evt, el) => {
+					if (!$._pinnedDragPath || $._pinnedDragPath === session.path) return;
+					const rect = el.getBoundingClientRect();
+					const placement =
+						evt.clientY < rect.top + rect.height / 2 ? "before" : "after";
+					const noop =
+						(placement === "before" &&
+							$._pinnedDragPath === reorder.prevPath) ||
+						(placement === "after" && $._pinnedDragPath === reorder.nextPath);
+					if (noop) {
+						if ($._pinnedDropPath === session.path) $._pinnedDropPath = "";
+						return;
+					}
+					evt.preventDefault();
+					if (evt.dataTransfer) evt.dataTransfer.dropEffect = "move";
+					$._pinnedDropPath = session.path;
+					$._pinnedDropPosition = placement;
+				})
 			}
 			data-on:dragleave={
 				reorder &&
-				`if ($_pinnedDropPath === ${path} && !el.contains(evt.relatedTarget)) $_pinnedDropPath = '';`
+				((evt, el) => {
+					if (
+						$._pinnedDropPath === session.path &&
+						!(
+							evt.relatedTarget instanceof Node &&
+							el.contains(evt.relatedTarget)
+						)
+					) {
+						$._pinnedDropPath = "";
+					}
+				})
 			}
 			data-on:drop={
 				reorder &&
-				`if (!$_pinnedDragPath || $_pinnedDragPath === ${path}) return;
-				evt.preventDefault();
-				const source = $_pinnedDragPath;
-				const placement = $_pinnedDropPosition || 'before';
-				$_pinnedDragPath = $_pinnedDropPath = $_pinnedDropPosition = '';
-				@post('${endpoints.sessionSidebarPinReorder}', {
-					payload: { sessionPath: source, targetSessionPath: ${path}, placement },
-					retry: 'never',
-				});`
+				((evt) => {
+					if (!$._pinnedDragPath || $._pinnedDragPath === session.path) return;
+					evt.preventDefault();
+					const source = $._pinnedDragPath;
+					const placement = $._pinnedDropPosition || "before";
+					$._pinnedDragPath = $._pinnedDropPath = $._pinnedDropPosition = "";
+					ds.post(endpoints.sessionSidebarPinReorder, {
+						payload: {
+							sessionPath: source,
+							targetSessionPath: session.path,
+							placement,
+						},
+						retry: "never",
+					});
+				})
 			}
 			data-on:dragend={
 				reorder &&
-				"$_pinnedDragPath = $_pinnedDropPath = $_pinnedDropPosition = ''"
+				(() =>
+					($._pinnedDragPath = $._pinnedDropPath = $._pinnedDropPosition = ""))
 			}
 			data-on:keydown={
 				reorder &&
-				`if (evt.altKey && !evt.ctrlKey && !evt.metaKey && !evt.shiftKey && (evt.code === 'ArrowUp' || evt.code === 'ArrowDown')) {
-					const target = evt.code === 'ArrowUp' ? ${prevPath} : ${nextPath};
-					if (target) {
-						evt.preventDefault();
-						@post('${endpoints.sessionSidebarPinReorder}', {
-							payload: {
-								sessionPath: ${path},
-								targetSessionPath: target,
-								placement: evt.code === 'ArrowUp' ? 'before' : 'after',
-							},
-							retry: 'never',
-						});
+				((evt) => {
+					if (
+						evt.altKey &&
+						!evt.ctrlKey &&
+						!evt.metaKey &&
+						!evt.shiftKey &&
+						(evt.code === "ArrowUp" || evt.code === "ArrowDown")
+					) {
+						const target =
+							evt.code === "ArrowUp" ? reorder.prevPath : reorder.nextPath;
+						if (target) {
+							evt.preventDefault();
+							ds.post(endpoints.sessionSidebarPinReorder, {
+								payload: {
+									sessionPath: session.path,
+									targetSessionPath: target,
+									placement:
+										evt.code === "ArrowUp" ? "before" : "after",
+								},
+								retry: "never",
+							});
+						}
 					}
-				}`
+				})
 			}
 		>
 			<button
@@ -853,7 +1017,7 @@ function renderSessionSidebarRow(
 					</span>
 					<SessionSidebarRenameTitle session={session} current={current} />
 					{compact && worktreeBranch && (
-						<span class="session-worktree-branch" title={worktreeBranch} safe>
+						<span class="session-worktree-branch" title={worktreeBranch}>
 							{worktreeBranch}
 						</span>
 					)}
@@ -871,7 +1035,7 @@ function renderSessionSidebarRow(
 					</span>
 				)}
 			</span>
-		</li>,
+		</li>
 	);
 }
 
@@ -894,8 +1058,8 @@ function sessionContextMenuAction(): string {
 	$_sessionContextMenu.showPopover({ source: $_sessionContextAnchor });`;
 }
 
-function renderSessionContextMenu(): string {
-	return syncHtml(
+function renderSessionContextMenu() {
+	return (
 		<>
 			<span
 				class="session-context-anchor"
@@ -910,42 +1074,50 @@ function renderSessionContextMenu(): string {
 				aria-label="Session actions"
 				data-popover
 				data-ref:_session-context-menu
-				data-signals__ifmissing={JSON.stringify({
+				data-signals__ifmissing={{
 					sessionContextPath: "",
 					_sessionContextTitle: "",
 					_sessionContextPinned: false,
 					_sessionContextRunning: false,
 					_sessionContextCurrent: false,
-				})}
-				data-on:click="evt.target.closest('[role=menuitem]:not(:disabled)') && el.hidePopover()"
-				data-on:toggle="
-					evt.newState === 'closed' &&
-						!el.matches(':popover-open') &&
-						el.parentElement
-							?.querySelector('[data-context-open]')
-							?.removeAttribute('data-context-open')
-				"
+				}}
+				data-on:click={(evt, el) =>
+					evt.target instanceof Element &&
+					evt.target.closest("[role=menuitem]:not(:disabled)") &&
+					el.hidePopover()
+				}
+				data-on:toggle={(evt, el) =>
+					evt.newState === "closed" &&
+					!el.matches(":popover-open") &&
+					el.parentElement
+						?.querySelector("[data-context-open]")
+						?.removeAttribute("data-context-open")
+				}
 			>
 				<button
 					type="button"
 					role="menuitem"
 					autofocus
-					data-text="$_sessionContextPinned ? 'Unpin' : 'Pin'"
-					data-on:click={`@post('${endpoints.sessionSidebarPin}', {
-						payload: { sessionPath: $sessionContextPath },
-						retry: 'never',
-					})`}
+					data-text={() => ($._sessionContextPinned ? "Unpin" : "Pin")}
+					data-on:click={() =>
+						ds.post(endpoints.sessionSidebarPin, {
+							payload: { sessionPath: $.sessionContextPath },
+							retry: "never",
+						})
+					}
 				>
 					Pin
 				</button>
 				<button
 					type="button"
 					role="menuitem"
-					data-attr:disabled="$_sessionTransitionStatus === 'loading'"
-					data-on:click={`@post('${endpoints.sessionsFork}', {
-						payload: { sessionPath: $sessionContextPath },
-						retry: 'never',
-					})`}
+					data-attr:disabled={() => $._sessionTransitionStatus === "loading"}
+					data-on:click={() =>
+						ds.post(endpoints.sessionsFork, {
+							payload: { sessionPath: $.sessionContextPath },
+							retry: "never",
+						})
+					}
 				>
 					Fork
 				</button>
@@ -954,28 +1126,30 @@ function renderSessionContextMenu(): string {
 					role="menuitem"
 					commandfor="workspace-dialog"
 					command="show-popover"
-					data-attr:disabled="$_sessionTransitionStatus === 'loading'"
-					data-on:click="$_workspaceAction = 'fork'"
+					data-attr:disabled={() => $._sessionTransitionStatus === "loading"}
+					data-on:click={() => ($._workspaceAction = "fork")}
 				>
 					Fork to workspace
 				</button>
 				<button
 					type="button"
 					role="menuitem"
-					data-on:click="
-						$sessionRenamePath = $sessionContextPath;
-						$sessionRenameTitle = $_sessionContextTitle;
-					"
+					data-on:click={() => {
+						$.sessionRenamePath = $.sessionContextPath;
+						$.sessionRenameTitle = $._sessionContextTitle;
+					}}
 				>
 					Rename
 				</button>
 				<button
 					type="button"
 					role="menuitem"
-					data-on:click={`@post('${endpoints.sessionsRegenerateTitle}', {
-						payload: { sessionPath: $sessionContextPath },
-						retry: 'never',
-					})`}
+					data-on:click={() =>
+						ds.post(endpoints.sessionsRegenerateTitle, {
+							payload: { sessionPath: $.sessionContextPath },
+							retry: "never",
+						})
+					}
 				>
 					Regenerate title
 				</button>
@@ -983,20 +1157,27 @@ function renderSessionContextMenu(): string {
 					type="button"
 					role="menuitem"
 					style="display: none"
-					data-show="$_sessionContextRunning"
-					data-on:click={`$_sessionContextCurrent
-						? @post('${endpoints.abort}', { payload: {}, retry: 'never' })
-						: @post('${endpoints.sessionsBackgroundAbort}', {
-								payload: { backgroundSessionPath: $sessionContextPath },
-								retry: 'never',
-							})`}
+					data-show={() => $._sessionContextRunning}
+					data-on:click={() =>
+						$._sessionContextCurrent
+							? ds.post(endpoints.abort, {
+									payload: {},
+									retry: "never",
+								})
+							: ds.post(endpoints.sessionsBackgroundAbort, {
+									payload: {
+										backgroundSessionPath: $.sessionContextPath,
+									},
+									retry: "never",
+								})
+					}
 				>
 					Stop
 				</button>
 				<button
 					type="button"
 					role="menuitem"
-					data-on:click="window.piUi.copyText($sessionContextPath)"
+					data-on:click={() => window.piUi.copyText($.sessionContextPath)}
 				>
 					Copy path
 				</button>
@@ -1007,15 +1188,15 @@ function renderSessionContextMenu(): string {
 					data-variant="destructive"
 					commandfor="session-delete-dialog"
 					command="show-modal"
-					data-attr:disabled="$_sessionContextRunning"
-					data-on:click="
-						$sessionDeletePath = $sessionContextPath;
-						$sessionDeleteTitle = $_sessionContextTitle;
-					"
+					data-attr:disabled={() => $._sessionContextRunning}
+					data-on:click={() => {
+						$.sessionDeletePath = $.sessionContextPath;
+						$.sessionDeleteTitle = $._sessionContextTitle;
+					}}
 				>
 					Delete
 				</button>
 			</div>
-		</>,
+		</>
 	);
 }

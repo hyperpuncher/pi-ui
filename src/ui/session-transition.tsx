@@ -1,6 +1,7 @@
+import { render } from "frag";
+
 import { endpoints } from "#src/server/routes/endpoints.ts";
 import type { AppStateSnapshot } from "#src/state/app-store.ts";
-import { syncHtml } from "#src/ui/sync-html.ts";
 import { primaryModifierExpression } from "#src/utils/keyboard.ts";
 
 function resumeSessionAction(
@@ -70,7 +71,7 @@ export function previousSessionAction(): string {
 export function renderSessionTransition(state: AppStateSnapshot): string {
 	const transition = state.sessionTransition;
 	const hasError = transition.status === "error";
-	return syncHtml(
+	return render(
 		<div
 			id="session-transition"
 			class="session-transition"
@@ -83,9 +84,7 @@ export function renderSessionTransition(state: AppStateSnapshot): string {
 					<p class="error-foreground session-transition-title">
 						Session transition failed
 					</p>
-					<p class="session-transition-detail" safe>
-						{transition.message}
-					</p>
+					<p class="session-transition-detail">{transition.message}</p>
 				</div>
 			)}
 		</div>,

@@ -1,18 +1,10 @@
-import {
-	newSessionAction,
-	toggleDialogAction,
-	toggleWorkspaceReviewAction,
-} from "#src/commands/actions.ts";
-import {
-	activeKeybind,
-	keybindAction,
-	keybindAria,
-	type KeybindId,
-} from "#src/keybinds.ts";
+import { $, type Child, render } from "frag";
+
+import { newSessionAction, toggleWorkspaceReviewAction } from "#src/commands/actions.ts";
+import { activeKeybind, keybindAria, type KeybindId } from "#src/keybinds.ts";
 import type { AppStateSnapshot } from "#src/state/app-store.ts";
 import { Icon, type IconName } from "#src/ui/icon.tsx";
 import { ShortcutTooltip } from "#src/ui/keyboard.tsx";
-import { syncHtml } from "#src/ui/sync-html.ts";
 
 type ToolbarAction =
 	"commands" | "review" | "new-chat" | "new-temporary-chat" | "sessions";
@@ -69,7 +61,7 @@ const toolbarItems: readonly ToolbarItem[] = [
 ];
 
 export function renderToolbar(state: AppStateSnapshot, reviewAvailable = false): string {
-	return syncHtml(
+	return render(
 		<div id="toolbar" aria-label="Message tools">
 			<div class="toolbar-review">
 				<ToolbarItemButton
@@ -116,7 +108,7 @@ function ToolbarButton(props: {
 	unavailable?: boolean;
 	pressed?: boolean;
 	tooltipAlign?: "start" | "center" | "end";
-	children: JSX.Element;
+	children: Child;
 }) {
 	return (
 		<button
@@ -129,12 +121,12 @@ function ToolbarButton(props: {
 			aria-pressed={props.pressed && "true"}
 			data-attr:aria-pressed={
 				props.action === "review"
-					? "$_workspaceReviewOpen ? 'true' : 'false'"
+					? () => ($._workspaceReviewOpen ? "true" : "false")
 					: undefined
 			}
 			data-attr:data-variant={
 				props.action === "review"
-					? "$_workspaceReviewOpen ? 'secondary' : 'ghost'"
+					? () => ($._workspaceReviewOpen ? "secondary" : "ghost")
 					: undefined
 			}
 			inert={props.unavailable}
@@ -145,17 +137,11 @@ function ToolbarButton(props: {
 			type="button"
 			data-attr:disabled={
 				isSessionChangingAction(props.action)
-					? "$_sessionTransitionStatus === 'loading'"
+					? () => $._sessionTransitionStatus === "loading"
 					: undefined
 			}
 			data-on:click={toolbarClickAction(props.action)}
-			data-on:keydown__window={keybindAction(
-				props.keybind,
-				toolbarClickAction(props.action) ??
-					(toolbarDialogTargets[props.action]?.command === "--toggle"
-						? "el.click()"
-						: toggleDialogAction()),
-			)}
+			data-keybind={props.keybind}
 			data-tooltip={props.label}
 			data-tooltip-delay
 			data-align={props.tooltipAlign}

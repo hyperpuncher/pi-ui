@@ -1,9 +1,10 @@
+import { $, ds, render } from "frag";
+
 import { endpoints } from "#src/server/routes/endpoints.ts";
 import type { AppLlamaDialog, AppLlamaModel } from "#src/state/app-store.ts";
-import { syncHtml } from "#src/ui/sync-html.ts";
 
 export function renderLlamaDialog(dialog: AppLlamaDialog | undefined): string {
-	return syncHtml(
+	return render(
 		<dialog
 			id="llama-dialog"
 			class="dialog"
@@ -11,11 +12,19 @@ export function renderLlamaDialog(dialog: AppLlamaDialog | undefined): string {
 			closedby="any"
 			data-preserve-attr="open"
 			data-effect={
-				dialog ? "if (!el.open) el.showModal()" : "if (el.open) el.close()"
+				dialog
+					? (el) => {
+							if (!el.open) el.showModal();
+						}
+					: (el) => {
+							if (el.open) el.close();
+						}
 			}
 			data-on:close={
 				dialog &&
-				`if (!el.open) @post('${endpoints.llamaClose}', { payload: {} })`
+				((_, el) => {
+					if (!el.open) ds.post(endpoints.llamaClose, { payload: {} });
+				})
 			}
 		>
 			{renderLlamaDialogContent(dialog)}
@@ -23,17 +32,15 @@ export function renderLlamaDialog(dialog: AppLlamaDialog | undefined): string {
 	);
 }
 
-function renderLlamaDialogContent(dialog: AppLlamaDialog | undefined): string {
+function renderLlamaDialogContent(dialog: AppLlamaDialog | undefined) {
 	const haystacks = dialog?.models.map(llamaSearchText) ?? [];
-	return syncHtml(
+	return (
 		<div id="llama-dialog-content" class="dialog-extra-wide">
 			{dialog ? (
 				<>
 					<header>
 						<h2 id="llama-dialog-title">llama.cpp models</h2>
-						<p safe>
-							{dialog.serverUrl ?? "Manage models loaded by the router."}
-						</p>
+						<p>{dialog.serverUrl ?? "Manage models loaded by the router."}</p>
 					</header>
 					{dialog.models.length > 0 && (
 						<div>
@@ -55,7 +62,7 @@ function renderLlamaDialogContent(dialog: AppLlamaDialog | undefined): string {
 					)}
 					<div class="dialog-option-list">
 						{dialog.models.length === 0 ? (
-							<p class="dialog-empty" safe>
+							<p class="dialog-empty">
 								{dialog.error ?? dialog.status ?? "No models found."}
 							</p>
 						) : (
@@ -64,7 +71,13 @@ function renderLlamaDialogContent(dialog: AppLlamaDialog | undefined): string {
 								<p
 									class="dialog-empty"
 									style="display: none"
-									data-show={`!${JSON.stringify(haystacks)}.some((model) => model.includes($_llamaSearch.trim().toLowerCase()))`}
+									data-show={() =>
+										!haystacks.some((model) =>
+											model.includes(
+												$._llamaSearch.trim().toLowerCase(),
+											),
+										)
+									}
 								>
 									No models found.
 								</p>
@@ -74,7 +87,7 @@ function renderLlamaDialogContent(dialog: AppLlamaDialog | undefined): string {
 					{dialog.progress && (
 						<div class="dialog-flow-compact">
 							<div class="dialog-progress-heading">
-								<span safe>{dialog.progress.label}</span>
+								<span>{dialog.progress.label}</span>
 								{dialog.progress.ratio !== undefined && (
 									<span>
 										{Math.round(dialog.progress.ratio * 100)}%
@@ -101,10 +114,7 @@ function renderLlamaDialogContent(dialog: AppLlamaDialog | undefined): string {
 						</div>
 					)}
 					{(dialog.status || dialog.error) && dialog.models.length > 0 && (
-						<p
-							class={["dialog-message", dialog.error && "error-foreground"]}
-							safe
-						>
+						<p class={["dialog-message", dialog.error && "error-foreground"]}>
 							{dialog.error ?? dialog.status}
 						</p>
 					)}
@@ -123,43 +133,43 @@ function renderLlamaDialogContent(dialog: AppLlamaDialog | undefined): string {
 			) : (
 				<div />
 			)}
-		</div>,
+		</div>
 	);
 }
 
-function renderModel(model: AppLlamaModel, dialog: AppLlamaDialog): string {
+function renderModel(model: AppLlamaModel, dialog: AppLlamaDialog) {
 	const active = model.status === "loaded" || model.status === "sleeping";
 	const busy = Boolean(dialog.busyModel);
-	return syncHtml(
+	return (
 		<button
 			type="button"
 			class="btn dialog-option dialog-option-between"
 			data-variant="ghost"
 			disabled={busy}
-			data-show={`${JSON.stringify(llamaSearchText(model))}.includes($_llamaSearch.trim().toLowerCase())`}
-			data-on:click={`@post('${endpoints.llamaToggle}', {
-			payload: { llamaModel: ${JSON.stringify(model.id)} },
-			retry: 'never',
-			})`}
+			data-show={() =>
+				llamaSearchText(model).includes($._llamaSearch.trim().toLowerCase())
+			}
+			data-on:click={() => {
+				ds.post(endpoints.llamaToggle, {
+					payload: { llamaModel: model.id },
+					retry: "never",
+				});
+			}}
 		>
 			<span class="dialog-option-text">
-				<span class="dialog-model-name" safe>
-					{model.id}
-				</span>
+				<span class="dialog-model-name">{model.id}</span>
 				{model.label && (
-					<span class="dialog-option-description" safe>
-						{model.label}
-					</span>
+					<span class="dialog-option-description">{model.label}</span>
 				)}
 			</span>
-			<span class="badge" data-variant={active ? "default" : "secondary"} safe>
+			<span class="badge" data-variant={active ? "default" : "secondary"}>
 				{dialog.busyModel === model.id
 					? active
 						? "unloading"
 						: "loading"
 					: model.status}
 			</span>
-		</button>,
+		</button>
 	);
 }
 

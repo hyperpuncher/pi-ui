@@ -8,6 +8,7 @@ interface FileTransferData {
 }
 
 interface PiUiNamespace {
+	copyText(text: string): Promise<boolean>;
 	controls: {
 		refresh(root?: Document | Element, options?: { resetScroll?: boolean }): void;
 		activate(command: HTMLElement, active: HTMLElement): void;
@@ -19,13 +20,16 @@ interface PiUiNamespace {
 	dateTime: {
 		hydrate(element: HTMLTimeElement): void;
 	};
+	elapsed: {
+		track(element: HTMLElement): void;
+	};
 	fonts: {
 		apply(mono: string, sans: string): void;
 	};
 	fileTransfer: {
 		pick(): void;
-		hasFiles(data?: FileTransferData): boolean;
-		insert(data?: FileTransferData | TransferFileCollection): Promise<void>;
+		hasFiles(data?: FileTransferData | null): boolean;
+		insert(data?: FileTransferData | TransferFileCollection | null): Promise<void>;
 		hasAttachments(): boolean;
 		canSubmit(prompt: string): boolean;
 		syncSession(key: string): void;
@@ -35,6 +39,9 @@ interface PiUiNamespace {
 		resetDrag(): void;
 	};
 	hydratePierreDiff(element: HTMLElement): void;
+	notifications: {
+		requestPermission(): void;
+	};
 	messageScroll: {
 		holdPosition(): void;
 		restorePosition(): void;
@@ -47,9 +54,12 @@ interface PiUiNamespace {
 	pickers: {
 		close(): void;
 		complete(name: string): void;
+		completeText(text: string): void;
+		slashQuery(): string | null;
 		isFileOpen(): boolean;
 		isOpen(): boolean;
 		sync(reset?: boolean): void;
+		syncSelection(): void;
 	};
 	prompt: {
 		autofocus(): void;
@@ -86,19 +96,4 @@ interface Window {
 		currentPreference(): "light" | "dark" | "system";
 		setMode(preference: "light" | "dark" | "system"): void;
 	};
-}
-
-declare namespace JSX {
-	interface HtmlTag {
-		autofocus?: boolean;
-	}
-
-	interface HtmlVideoTag {
-		playsinline?: boolean;
-		preload?: "none" | "metadata" | "auto" | "";
-	}
-
-	interface IntrinsicElements {
-		"datastar-inspector": Record<string, never>;
-	}
 }

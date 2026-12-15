@@ -30,7 +30,7 @@ export function shortcutParts(shortcut: string): string[] {
 	return formatShortcut(shortcut).split(/\s+/).filter(Boolean);
 }
 
-export type ShortcutKey =
+type ShortcutKey =
 	| { kind: "code"; code: string; token: string }
 	| { kind: "key"; key: string; token: string };
 
@@ -87,28 +87,6 @@ export function canonicalShortcut(spec: ShortcutSpec): string {
 	if (spec.shift) parts.push("shift");
 	parts.push(spec.key.token);
 	return parts.join(" ");
-}
-
-export function shortcutMatchExpression(
-	spec: ShortcutSpec,
-	event = "evt",
-	os: OperatingSystem = operatingSystem,
-): string {
-	const conditions: string[] = [
-		spec.primary
-			? primaryModifierExpression(event, os)
-			: `!${event}.ctrlKey && !${event}.metaKey`,
-	];
-	conditions.push(spec.alt ? `${event}.altKey` : `!${event}.altKey`);
-	if (spec.key.kind === "code") {
-		conditions.push(spec.shift ? `${event}.shiftKey` : `!${event}.shiftKey`);
-	}
-	conditions.push(
-		spec.key.kind === "code"
-			? `${event}.code === '${spec.key.code}'`
-			: `${event}.key === '${spec.key.key}'`,
-	);
-	return conditions.join(" && ");
 }
 
 export function ariaKeyshortcuts(spec: ShortcutSpec): string {

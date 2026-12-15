@@ -16,6 +16,7 @@ import {
 	escapeHtml,
 	type HtmlOptions,
 } from "@pierre/words/html";
+import { render } from "frag";
 
 import { activeCodeThemeObjects } from "#src/code-themes.ts";
 import { codeThemeKey } from "#src/pierre-theme.ts";
@@ -24,7 +25,6 @@ import { createHighlightPalette, encodeHighlightLines } from "#src/ui/code-highl
 import { Icon } from "#src/ui/icon.tsx";
 import { renderMermaid } from "#src/ui/mermaid.ts";
 import { BoundedCache } from "#src/ui/render-cache.ts";
-import { syncHtml } from "#src/ui/sync-html.ts";
 import { linkifyFileMentionsInHtml } from "#src/utils/file-mentions.ts";
 import { existingMentionPath } from "#src/utils/workspace.ts";
 import { fileUriToPath } from "#static/file-uri.js";
@@ -684,8 +684,8 @@ function resolveLocalImagePath(
 	}
 }
 
-function renderCopyButton(disabled: boolean): string {
-	return syncHtml(
+function renderCopyButton(disabled: boolean) {
+	return (
 		<button
 			class="btn code-copy-button"
 			data-variant="ghost"
@@ -697,7 +697,7 @@ function renderCopyButton(disabled: boolean): string {
 		>
 			<Icon name="copy" />
 			<Icon name="check" />
-		</button>,
+		</button>
 	);
 }
 
@@ -741,11 +741,11 @@ function postProcessHtml(html: string, workspacePath = ""): string {
 		processed = processed
 			.replaceAll(
 				'<span><button type="button" data-code-action="copy" aria-label="Copy code">Copy</button></span>',
-				copyButtonHtml,
+				render(copyButtonHtml),
 			)
 			.replaceAll(
 				'<span><button type="button" data-code-action="copy" aria-label="Copy code" disabled="">Copy</button></span>',
-				copyButtonDisabledHtml,
+				render(copyButtonDisabledHtml),
 			);
 	}
 	if (!workspacePath) return processed;

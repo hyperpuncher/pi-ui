@@ -1,6 +1,7 @@
+import type { Html } from "frag";
+
 import { endpoints } from "#src/server/routes/endpoints.ts";
 import type { AppSessionSummary } from "#src/state/app-store.ts";
-import { syncHtml } from "#src/ui/sync-html.ts";
 import { formatMessageCount } from "#src/utils/format.ts";
 import {
 	formatHomePath,
@@ -13,7 +14,7 @@ export function SessionSubtitle(props: {
 	class: string | Array<string | false | undefined>;
 	workspaceNameOnly?: boolean;
 	showSubtitle?: boolean;
-}): string {
+}): Html {
 	const managed = managedWorktreeParts(props.session.cwd);
 	const workspace = managed
 		? `${managed.project} · ${managed.branch}`
@@ -21,7 +22,7 @@ export function SessionSubtitle(props: {
 			? workspaceDisplayName(props.session.cwd)
 			: formatHomePath(props.session.cwd);
 	const faviconUrl = `${endpoints.sessionsFavicon}?cwd=${encodeURIComponent(props.session.cwd)}`;
-	return syncHtml(
+	return (
 		<span class={props.class}>
 			<span class="session-subtitle-content">
 				<span
@@ -29,18 +30,16 @@ export function SessionSubtitle(props: {
 					style={`--favicon: url("${faviconUrl}")`}
 					aria-hidden="true"
 				/>
-				<span class="session-workspace" safe>
-					{workspace}
-				</span>
+				<span class="session-workspace">{workspace}</span>
 				{props.showSubtitle !== false && (
 					<>
 						<span class="session-subtitle-separator" aria-hidden="true" />
-						<span class="session-subtitle-text" safe>
+						<span class="session-subtitle-text">
 							{formatMessageCount(props.session.messageCount)}
 						</span>
 					</>
 				)}
 			</span>
-		</span>,
+		</span>
 	);
 }

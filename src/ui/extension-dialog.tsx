@@ -1,9 +1,10 @@
+import { $, ds, render } from "frag";
+
 import { endpoints } from "#src/server/routes/endpoints.ts";
 import type { AppExtensionDialog } from "#src/state/app-store.ts";
-import { syncHtml } from "#src/ui/sync-html.ts";
 
 export function renderExtensionDialog(dialog: AppExtensionDialog | undefined): string {
-	return syncHtml(
+	return render(
 		<dialog
 			id="extension-dialog"
 			class="dialog"
@@ -11,11 +12,28 @@ export function renderExtensionDialog(dialog: AppExtensionDialog | undefined): s
 			closedby="any"
 			data-preserve-attr="open"
 			data-effect={
-				dialog ? "if (!el.open) el.showModal()" : "if (el.open) el.close()"
+				dialog
+					? (el) => {
+							if (!el.open) el.showModal();
+						}
+					: (el) => {
+							if (el.open) el.close();
+						}
 			}
 			data-on:close={
 				dialog &&
-				`if (!el.open) { ${postResponse(JSON.stringify(dialog.id), "''", true)} }`
+				((_, el) => {
+					if (!el.open) {
+						ds.post(endpoints.extensionUiResponse, {
+							payload: {
+								extensionRequestId: dialog.id,
+								extensionResponse: "",
+								extensionCancelled: true,
+							},
+							retry: "never",
+						});
+					}
+				})
 			}
 			data-signals:_extension-response__ifmissing="''"
 		>
@@ -24,31 +42,34 @@ export function renderExtensionDialog(dialog: AppExtensionDialog | undefined): s
 	);
 }
 
-function renderExtensionDialogContent(dialog: AppExtensionDialog | undefined): string {
-	return syncHtml(
+function renderExtensionDialogContent(dialog: AppExtensionDialog | undefined) {
+	return (
 		<div
 			id="extension-dialog-content"
 			class="dialog-wide"
-			data-effect={!dialog && "$_extensionResponse = ''"}
+			data-effect={
+				!dialog &&
+				(() => {
+					$._extensionResponse = "";
+				})
+			}
 		>
 			{dialog ? renderContent(dialog) : <div />}
-		</div>,
+		</div>
 	);
 }
 
-function renderContent(dialog: AppExtensionDialog): string {
+function renderContent(dialog: AppExtensionDialog) {
 	if (dialog.kind === "select") return renderSelect(dialog);
 	if (dialog.kind === "confirm") return renderConfirm(dialog);
 	return renderText(dialog);
 }
 
-function renderSelect(dialog: Extract<AppExtensionDialog, { kind: "select" }>): string {
-	return syncHtml(
+function renderSelect(dialog: Extract<AppExtensionDialog, { kind: "select" }>) {
+	return (
 		<>
 			<header>
-				<h2 id="extension-dialog-title" safe>
-					{dialog.title}
-				</h2>
+				<h2 id="extension-dialog-title">{dialog.title}</h2>
 			</header>
 			<div class="dialog-option-list">
 				{dialog.options.map((option) => (
@@ -56,30 +77,32 @@ function renderSelect(dialog: Extract<AppExtensionDialog, { kind: "select" }>): 
 						type="button"
 						class="btn dialog-option"
 						data-variant="ghost"
-						data-on:click={responseAction(
-							dialog.id,
-							"el.textContent ?? ''",
-							true,
-						)}
-						safe
+						data-on:click={(_, el) => {
+							ds.post(endpoints.extensionUiResponse, {
+								payload: {
+									extensionRequestId: dialog.id,
+									extensionResponse: el.textContent ?? "",
+									extensionCancelled: false,
+								},
+								retry: "never",
+							});
+						}}
 					>
 						{option}
 					</button>
 				))}
 			</div>
 			{cancelFooter()}
-		</>,
+		</>
 	);
 }
 
-function renderConfirm(dialog: Extract<AppExtensionDialog, { kind: "confirm" }>): string {
-	return syncHtml(
+function renderConfirm(dialog: Extract<AppExtensionDialog, { kind: "confirm" }>) {
+	return (
 		<>
 			<header>
-				<h2 id="extension-dialog-title" safe>
-					{dialog.title}
-				</h2>
-				<p safe>{dialog.message}</p>
+				<h2 id="extension-dialog-title">{dialog.title}</h2>
+				<p>{dialog.message}</p>
 			</header>
 			<footer>
 				<button
@@ -94,34 +117,50 @@ function renderConfirm(dialog: Extract<AppExtensionDialog, { kind: "confirm" }>)
 				<button
 					type="button"
 					class="btn"
-					data-on:click={responseAction(dialog.id, "confirm")}
+					data-on:click={() => {
+						ds.post(endpoints.extensionUiResponse, {
+							payload: {
+								extensionRequestId: dialog.id,
+								extensionResponse: "confirm",
+								extensionCancelled: false,
+							},
+							retry: "never",
+						});
+					}}
 					autofocus
 				>
 					Confirm
 				</button>
 			</footer>
-		</>,
+		</>
 	);
 }
 
-function renderText(
-	dialog: Extract<AppExtensionDialog, { kind: "input" | "editor" }>,
-): string {
-	const submit = responseAction(dialog.id, "$_extensionResponse", true);
-	return syncHtml(
+function renderText(dialog: Extract<AppExtensionDialog, { kind: "input" | "editor" }>) {
+	const submit = ds(() => {
+		ds.post(endpoints.extensionUiResponse, {
+			payload: {
+				extensionRequestId: dialog.id,
+				extensionResponse: $._extensionResponse,
+				extensionCancelled: false,
+			},
+			retry: "never",
+		});
+	});
+	return (
 		<>
 			<header>
-				<h2 id="extension-dialog-title" safe>
-					{dialog.title}
-				</h2>
+				<h2 id="extension-dialog-title">{dialog.title}</h2>
 			</header>
 			<div
 				id={`extension-input-${dialog.id}`}
 				class="field"
 				data-prefill={dialog.prefill ?? ""}
-				data-init="$_extensionResponse = el.dataset.prefill"
+				data-init={(el) => {
+					$._extensionResponse = el.dataset.prefill ?? "";
+				}}
 			>
-				<label class="sr-only" for="extension-dialog-input" safe>
+				<label class="sr-only" for="extension-dialog-input">
 					{dialog.title}
 				</label>
 				{dialog.kind === "editor" ? (
@@ -139,7 +178,19 @@ function renderText(
 						placeholder={dialog.placeholder}
 						data-bind:_extension-response
 						autocomplete="off"
-						data-on:keydown={`if (evt.key === 'Enter' && !evt.isComposing) { evt.preventDefault(); ${submit} }`}
+						data-on:keydown={(evt) => {
+							if (evt.key === "Enter" && !evt.isComposing) {
+								evt.preventDefault();
+								ds.post(endpoints.extensionUiResponse, {
+									payload: {
+										extensionRequestId: dialog.id,
+										extensionResponse: $._extensionResponse,
+										extensionCancelled: false,
+									},
+									retry: "never",
+								});
+							}
+						}}
 						autofocus
 					/>
 				)}
@@ -158,12 +209,12 @@ function renderText(
 					Continue
 				</button>
 			</footer>
-		</>,
+		</>
 	);
 }
 
-function cancelFooter(): string {
-	return syncHtml(
+function cancelFooter() {
+	return (
 		<footer>
 			<button
 				type="button"
@@ -174,22 +225,6 @@ function cancelFooter(): string {
 			>
 				Cancel
 			</button>
-		</footer>,
+		</footer>
 	);
-}
-
-function responseAction(id: string, value: string, expression = false): string {
-	return postResponse(
-		JSON.stringify(id),
-		expression ? value : JSON.stringify(value),
-		false,
-	);
-}
-
-function postResponse(id: string, value: string, cancelled: boolean): string {
-	return `@post('${endpoints.extensionUiResponse}', { payload: {
-		extensionRequestId: ${id},
-		extensionResponse: ${value},
-		extensionCancelled: ${cancelled},
-	}, retry: 'never' })`;
 }

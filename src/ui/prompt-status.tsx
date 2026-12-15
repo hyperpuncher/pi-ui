@@ -1,3 +1,5 @@
+import { $, render } from "frag";
+
 import type {
 	AppStateSnapshot,
 	AppUsage,
@@ -5,7 +7,6 @@ import type {
 	AppUsageLimitWindow,
 } from "#src/state/app-store.ts";
 import { loaderIcon } from "#src/ui/status-icon.tsx";
-import { syncHtml } from "#src/ui/sync-html.ts";
 import { clamp } from "#src/utils/clamp.ts";
 import { formatTokens } from "#src/utils/format.ts";
 
@@ -14,42 +15,44 @@ export function renderPromptStatus(state: AppStateSnapshot): string {
 	const workingText =
 		state.extensionWorkingVisible && activityText ? activityText : undefined;
 	const statusIndicator = workingText ? state.extensionWorkingIndicator : undefined;
-	return syncHtml(
+	return render(
 		<span id="prompt-status" class="prompt-status">
 			{state.extensionStatuses.map((status) => (
-				<span class="extension-status" data-extension-status={status.key} safe>
+				<span class="extension-status" data-extension-status={status.key}>
 					{status.text}
 				</span>
 			))}
 			<span
 				class="prompt-status-message"
-				data-show={workingText ? undefined : "$_promptSubmitting"}
+				data-show={workingText ? undefined : () => $._promptSubmitting}
 				style={workingText ? undefined : "display: none"}
 			>
 				{statusIndicator === undefined
 					? loaderIcon()
-					: statusIndicator && <span safe>{statusIndicator}</span>}
-				<span safe>{workingText ?? "Sending…"}</span>
+					: statusIndicator && <span>{statusIndicator}</span>}
+				<span>{workingText ?? "Sending…"}</span>
 			</span>
 			{renderUsageIndicators(state.usage)}
 		</span>,
 	);
 }
 
-function renderUsageIndicators(usage: AppUsage): string {
+function renderUsageIndicators(usage: AppUsage) {
 	const contextPercent = usage.contextPercent ?? 0;
 	const limitPercent =
 		usage.limits?.windows.reduce(
 			(maximum, window) => Math.max(maximum, window.usedPercent),
 			0,
 		) ?? 0;
-	return syncHtml(
+	return (
 		<span class="usage-indicators">
 			<button
 				type="button"
 				class="usage-indicator"
 				data-tooltip="Context usage"
-				data-on:click="el.focus()"
+				data-on:click={(_, el) => {
+					el.focus();
+				}}
 				aria-label={usage.text}
 			>
 				{usageRing(contextPercent, usageColor(contextPercent))}
@@ -60,18 +63,20 @@ function renderUsageIndicators(usage: AppUsage): string {
 					type="button"
 					class="usage-indicator"
 					data-tooltip={usage.limits.label}
-					data-on:click="el.focus()"
+					data-on:click={(_, el) => {
+						el.focus();
+					}}
 					aria-label={formatLimitsAriaLabel(usage.limits)}
 				>
 					{usageRing(limitPercent, usageColor(limitPercent))}
 					{renderLimitsTooltip(usage.limits)}
 				</button>
 			)}
-		</span>,
+		</span>
 	);
 }
 
-function renderContextTooltip(usage: AppUsage): string {
+function renderContextTooltip(usage: AppUsage) {
 	const { contextPercent, contextTokens, contextWindow } = usage;
 	const compactions =
 		usage.compactionCount && usage.compactionCount > 0
@@ -91,7 +96,7 @@ function renderContextTooltip(usage: AppUsage): string {
 		contextTokens !== undefined &&
 		contextWindow !== undefined;
 
-	return syncHtml(
+	return (
 		<span
 			role="tooltip"
 			data-slot="tooltip-content"
@@ -136,12 +141,12 @@ function renderContextTooltip(usage: AppUsage): string {
 					</span>
 				</>
 			)}
-		</span>,
+		</span>
 	);
 }
 
-function renderLimitsTooltip(limits: AppUsageLimits): string {
-	return syncHtml(
+function renderLimitsTooltip(limits: AppUsageLimits) {
+	return (
 		<span
 			role="tooltip"
 			data-slot="tooltip-content"
@@ -180,7 +185,7 @@ function renderLimitsTooltip(limits: AppUsageLimits): string {
 					</span>
 				);
 			})}
-		</span>,
+		</span>
 	);
 }
 
@@ -200,9 +205,9 @@ function formatLimitsAriaLabel(limits: AppUsageLimits): string {
 		.join(" • ")}`;
 }
 
-function usageRing(percent: number, className: string): string {
+function usageRing(percent: number, className: string) {
 	const circumference = 2 * Math.PI * 10;
-	return syncHtml(
+	return (
 		<svg class="usage-ring" viewBox="0 0 24 24" aria-hidden="true">
 			<circle
 				cx="12"
@@ -227,7 +232,7 @@ function usageRing(percent: number, className: string): string {
 					circumference - (clamp(percent, 0, 100) / 100) * circumference
 				}
 			/>
-		</svg>,
+		</svg>
 	);
 }
 

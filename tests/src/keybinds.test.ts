@@ -2,27 +2,17 @@ import { afterEach, test } from "bun:test";
 
 import {
 	activeKeybind,
+	activeKeybindBindings,
 	activeKeybindSpecs,
-	keybindAction,
 	keybindAria,
 	parseKeybindOverrides,
 	setActiveKeybinds,
 } from "#src/keybinds.ts";
 import { operatingSystem } from "#src/utils/platform.ts";
+import { matchKeybind } from "#static/app/keybinds.js";
 import { assertEquals } from "#testing/assertions";
 
 afterEach(() => setActiveKeybinds({}));
-
-function execute(expression: string, event: Partial<KeyboardEvent>, modal = false) {
-	let called = 0;
-	let prevented = 0;
-	new Function("evt", "document", "action", expression)(
-		{ ...event, preventDefault: () => prevented++ },
-		{ querySelector: () => (modal ? {} : null) },
-		() => called++,
-	);
-	return { called, prevented };
-}
 
 test("default keybinds come from commands and focus actions", () => {
 	assertEquals(activeKeybind("new-chat"), "ctrl O");
@@ -55,65 +45,28 @@ test("invalid, untyped, and unknown overrides keep the default", () => {
 });
 
 test("modal dialogs block guarded focus shortcuts but not new-chat actions", () => {
+	const config = activeKeybindBindings();
 	assertEquals(
-		execute(
-			keybindAction("focus-prompt", "action();"),
-			{ altKey: true, code: "KeyP" },
-			true,
-		),
-		{ called: 0, prevented: 0 },
+		matchKeybind({ altKey: true, code: "KeyP" }, config, () => true),
+		undefined,
 	);
 	const primary = operatingSystem === "darwin" ? { metaKey: true } : { ctrlKey: true };
 	assertEquals(
-		execute(
-			keybindAction("new-chat", "action();"),
-			{ ...primary, code: "KeyO" },
-			true,
-		),
-		{ called: 1, prevented: 1 },
+		matchKeybind({ ...primary, code: "KeyO" }, config, () => true),
+		"new-chat",
 	);
 });
 
-test("generated actions match the effective chord on the running platform", () => {
+test("dispatcher matches effective overrides on the running platform", () => {
 	setActiveKeybinds({ "new-chat": "ctrl N" });
+	const config = activeKeybindBindings();
 	const primary = operatingSystem === "darwin" ? { metaKey: true } : { ctrlKey: true };
-	const expression = keybindAction("new-chat", "action();");
-	assertEquals(execute(expression, { ...primary, code: "KeyN" }), {
-		called: 1,
-		prevented: 1,
-	});
-	assertEquals(execute(expression, { ...primary, code: "KeyO" }), {
-		called: 0,
-		prevented: 0,
-	});
-	assertEquals(execute(expression, { ...primary, altKey: true, code: "KeyN" }), {
-		called: 0,
-		prevented: 0,
-	});
-});
-
-test("generated alt actions match only the alt chord", () => {
-	const expression = keybindAction("focus-prompt", "action();");
-	assertEquals(execute(expression, { altKey: true, code: "KeyP" }), {
-		called: 1,
-		prevented: 1,
-	});
-	assertEquals(execute(expression, { altKey: false, code: "KeyP" }), {
-		called: 0,
-		prevented: 0,
-	});
-	assertEquals(execute(expression, { altKey: true, code: "KeyO" }), {
-		called: 0,
-		prevented: 0,
-	});
-	assertEquals(execute(expression, { altKey: true, metaKey: true, code: "KeyP" }), {
-		called: 0,
-		prevented: 0,
-	});
-	assertEquals(execute(expression, { altKey: true, ctrlKey: true, code: "KeyP" }), {
-		called: 0,
-		prevented: 0,
-	});
+	assertEquals(matchKeybind({ ...primary, code: "KeyN" }, config), "new-chat");
+	assertEquals(matchKeybind({ ...primary, code: "KeyO" }, config), undefined);
+	assertEquals(
+		matchKeybind({ ...primary, altKey: true, code: "KeyN" }, config),
+		undefined,
+	);
 });
 
 test("keybind aria reflects the effective chord", () => {

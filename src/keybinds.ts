@@ -3,7 +3,6 @@ import {
 	ariaKeyshortcuts,
 	canonicalShortcut,
 	parseShortcut,
-	shortcutMatchExpression,
 	type ShortcutSpec,
 } from "#src/utils/keyboard.ts";
 import { operatingSystem } from "#src/utils/platform.ts";
@@ -20,11 +19,11 @@ const focusKeybindIds = [
 	"focus-workspace-editor",
 ] as const;
 
-export type FocusKeybindId = (typeof focusKeybindIds)[number];
+type FocusKeybindId = (typeof focusKeybindIds)[number];
 
 export type KeybindId = AppCommandId | FocusKeybindId;
 
-export type KeybindOverrides = Partial<Record<KeybindId, string>>;
+type KeybindOverrides = Partial<Record<KeybindId, string>>;
 
 type KeybindDefinition = {
 	shortcut: string;
@@ -151,23 +150,23 @@ export function keybindAria(...ids: KeybindId[]): string {
 		.join(" ");
 }
 
-export function keybindAction(id: KeybindId, action: string): string {
-	const spec = activeSpec(id);
-	if (!spec) return "";
-	const match = shortcutMatchExpression(spec);
-	const guard = activeDefinitions.get(id)?.guardModal
-		? " && !document.querySelector(':modal, dialog:popover-open')"
-		: "";
-	return `if (${match}${guard}) { evt.preventDefault(); ${action} }`;
-}
+type KeybindBinding = {
+	id: KeybindId;
+	spec: ShortcutSpec;
+	guardModal: boolean;
+};
 
-export function keybindActions(
-	...entries: readonly (readonly [KeybindId, string])[]
-): string {
-	return entries
-		.map(([id, action]) => keybindAction(id, action))
-		.filter(Boolean)
-		.join(" ");
+export function activeKeybindBindings(): {
+	darwin: boolean;
+	bindings: KeybindBinding[];
+} {
+	const bindings: KeybindBinding[] = [];
+	for (const [id, definition] of activeDefinitions) {
+		const spec = parseShortcut(definition.shortcut);
+		if (!spec) continue;
+		bindings.push({ id, spec, guardModal: definition.guardModal });
+	}
+	return { darwin: operatingSystem === "darwin", bindings };
 }
 
 function activeSpec(id: KeybindId): ShortcutSpec | undefined {

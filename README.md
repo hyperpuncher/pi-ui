@@ -29,7 +29,7 @@ keyboard-first minimal gui for [`pi`](https://pi.dev)
 
 - [`pi`](https://github.com/earendil-works/pi)
 - [`datastar`](https://data-star.dev/)
-- [`kita-jsx`](https://github.com/kitajs/html)
+- [`frag`](https://github.com/hyperpuncher/frag)
 - [`pierre-diffs`](https://diffs.com/)
 - [`pele`](https://github.com/obsidianmd/pele)
 

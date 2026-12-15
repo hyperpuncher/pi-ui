@@ -5,8 +5,8 @@ import {
 	canonicalShortcut,
 	hasPrimaryModifier,
 	parseShortcut,
-	shortcutMatchExpression,
 } from "#src/utils/keyboard.ts";
+import { matchesShortcut } from "#static/app/keybinds.js";
 import { assertEquals } from "#testing/assertions";
 
 const modifiers = (ctrlKey: boolean, metaKey: boolean) => ({ ctrlKey, metaKey });
@@ -37,45 +37,65 @@ test("shortcut parser rejects malformed chords", () => {
 	assertEquals(parseShortcut("meta K"), undefined);
 });
 
-test("generated shortcuts match physical keys and reject extra modifiers on both platforms", () => {
-	for (const platform of ["linux", "darwin"] as const) {
-		const match = new Function(
-			"evt",
-			`return !!(${shortcutMatchExpression(parseShortcut("ctrl alt O")!, "evt", platform)});`,
-		);
-		const primary = platform === "darwin" ? { metaKey: true } : { ctrlKey: true };
-		assertEquals(match({ ...primary, altKey: true, code: "KeyO" }), true);
-		assertEquals(match({ ...primary, altKey: true, code: "KeyP" }), false);
-		assertEquals(match({ ...primary, code: "KeyO" }), false);
+test("shortcut matcher matches physical keys and rejects extra modifiers on both platforms", () => {
+	const spec = parseShortcut("ctrl alt O")!;
+	for (const darwin of [false, true]) {
+		const primary = darwin ? { metaKey: true } : { ctrlKey: true };
 		assertEquals(
-			match({ ...primary, altKey: true, shiftKey: true, code: "KeyO" }),
+			matchesShortcut({ ...primary, altKey: true, code: "KeyO" }, spec, darwin),
+			true,
+		);
+		assertEquals(
+			matchesShortcut({ ...primary, altKey: true, code: "KeyP" }, spec, darwin),
+			false,
+		);
+		assertEquals(matchesShortcut({ ...primary, code: "KeyO" }, spec, darwin), false);
+		assertEquals(
+			matchesShortcut(
+				{ ...primary, altKey: true, shiftKey: true, code: "KeyO" },
+				spec,
+				darwin,
+			),
 			false,
 		);
 		assertEquals(
-			match({ ctrlKey: true, metaKey: true, altKey: true, code: "KeyO" }),
+			matchesShortcut(
+				{ ctrlKey: true, metaKey: true, altKey: true, code: "KeyO" },
+				spec,
+				darwin,
+			),
 			false,
 		);
 	}
 });
 
 test("non-primary shortcuts reject control and command", () => {
-	const match = new Function(
-		"evt",
-		`return !!(${shortcutMatchExpression(parseShortcut("alt F")!, "evt")});`,
+	const spec = parseShortcut("alt F")!;
+	assertEquals(matchesShortcut({ altKey: true, code: "KeyF" }, spec, false), true);
+	assertEquals(
+		matchesShortcut({ altKey: true, ctrlKey: true, code: "KeyF" }, spec, false),
+		false,
 	);
-	assertEquals(match({ altKey: true, code: "KeyF" }), true);
-	assertEquals(match({ altKey: true, ctrlKey: true, code: "KeyF" }), false);
-	assertEquals(match({ altKey: true, metaKey: true, code: "KeyF" }), false);
+	assertEquals(
+		matchesShortcut({ altKey: true, metaKey: true, code: "KeyF" }, spec, false),
+		false,
+	);
 });
 
 test("symbolic shortcuts accept the shift needed to type the symbol", () => {
-	const match = new Function(
-		"evt",
-		`return !!(${shortcutMatchExpression(parseShortcut("ctrl ^")!, "evt", "darwin")});`,
+	const spec = parseShortcut("ctrl ^")!;
+	assertEquals(
+		matchesShortcut({ metaKey: true, shiftKey: true, key: "^" }, spec, true),
+		true,
 	);
-	assertEquals(match({ metaKey: true, shiftKey: true, key: "^" }), true);
-	assertEquals(match({ metaKey: true, shiftKey: true, key: "6" }), false);
-	assertEquals(match({ ctrlKey: true, shiftKey: true, key: "^" }), false);
+	assertEquals(
+		matchesShortcut({ metaKey: true, shiftKey: true, key: "6" }, spec, true),
+		false,
+	);
+	assertEquals(
+		matchesShortcut({ ctrlKey: true, shiftKey: true, key: "^" }, spec, true),
+		false,
+	);
 });
 
 test("aria-keyshortcuts lists control and meta variants for primary chords", () => {

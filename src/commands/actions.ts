@@ -7,24 +7,14 @@ export function newSessionAction(temporary = false): string {
 	return `if ($_sessionTransitionStatus !== 'loading') { @post('${endpoint}', { payload: {}, retry: 'never' }); requestAnimationFrame(() => window.piUi.prompt.autofocus()); }`;
 }
 
-export function toggleDialogAction(): string {
-	return "el.commandForElement.togglePopover();";
+type CycleDirection = "forward" | "backward";
+
+function cycleModelAction(direction: CycleDirection): string {
+	return `@post('${endpoints.modelCycle}', { payload: { modelCycleDirection: '${direction}' }, retry: 'never' })`;
 }
 
-type CycleDirection = "forward" | "backward" | "event-shift";
-
-function cycleDirectionExpression(direction: CycleDirection): string {
-	return direction === "event-shift"
-		? "evt.shiftKey ? 'backward' : 'forward'"
-		: `'${direction}'`;
-}
-
-export function cycleModelAction(direction: CycleDirection): string {
-	return `@post('${endpoints.modelCycle}', { payload: { modelCycleDirection: ${cycleDirectionExpression(direction)} }, retry: 'never' })`;
-}
-
-export function cycleThinkingAction(direction: CycleDirection): string {
-	return `@post('${endpoints.thinkingCycle}', { payload: { thinkingCycleDirection: ${cycleDirectionExpression(direction)} }, retry: 'never' })`;
+function cycleThinkingAction(direction: CycleDirection): string {
+	return `@post('${endpoints.thinkingCycle}', { payload: { thinkingCycleDirection: '${direction}' }, retry: 'never' })`;
 }
 
 export function authDialogAction(mode: "login" | "logout"): string {
@@ -49,11 +39,11 @@ function toggleKeybindHintsAction(): string {
 	return `@post('${endpoints.keybindHints}', { payload: { keybindHints: !$_keybindHints } })`;
 }
 
-export function toggleMinimalModeAction(): string {
+function toggleMinimalModeAction(): string {
 	return `@post('${endpoints.minimalMode}', { payload: { minimalMode: !$_minimalMode } })`;
 }
 
-export function toggleToolOutputAction(): string {
+function toggleToolOutputAction(): string {
 	return `@post('${endpoints.toolOutput}', { payload: { toolOutputHidden: $_minimalMode ? false : !$_toolOutputHidden } })`;
 }
 

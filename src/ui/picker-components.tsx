@@ -1,5 +1,6 @@
+import type { Child, Html } from "frag";
+
 import { Icon, type IconName } from "#src/ui/icon.tsx";
-import { syncHtml } from "#src/ui/sync-html.ts";
 
 const fileIconGroups: ReadonlyArray<readonly [IconName, readonly string[]]> = [
 	["file-json", ["json", "jsonc", "toml", "xml", "yaml", "yml"]],
@@ -77,11 +78,11 @@ function filePickerDirectory(label: string, description: string): string {
 export function PickerList(props: {
 	id: string;
 	label: string;
-	children: JSX.Element | JSX.Element[] | string[];
+	children: Child;
 	class?: string;
 	role?: "listbox" | "menu";
-}): string {
-	return syncHtml(
+}): Html {
+	return (
 		<ul
 			id={props.id}
 			aria-label={props.label}
@@ -89,7 +90,7 @@ export function PickerList(props: {
 			class={props.class ?? "picker-list"}
 		>
 			{props.children}
-		</ul>,
+		</ul>
 	);
 }
 
@@ -99,9 +100,9 @@ export function PickerRow(props: {
 	label: string;
 	description: string;
 	selected?: boolean;
-}): string {
+}): Html {
 	const directory = filePickerDirectory(props.label, props.description);
-	return syncHtml(
+	return (
 		<li
 			id={`file-option-${encodeURIComponent(props.value)}`}
 			role="option"
@@ -116,23 +117,17 @@ export function PickerRow(props: {
 					name={filePickerIconName(props.label)}
 					class="picker-row-file-icon"
 				/>
-				<span class="picker-row-file-name" safe>
-					{props.label}
-				</span>
-				{directory && (
-					<span class="picker-row-file-path" safe>
-						{directory}
-					</span>
-				)}
+				<span class="picker-row-file-name">{props.label}</span>
+				{directory && <span class="picker-row-file-path">{directory}</span>}
 			</div>
-		</li>,
+		</li>
 	);
 }
 
-export function PickerMetadata(props: { text: string }): string {
-	return syncHtml(
-		<span class="badge" data-variant="secondary" safe>
+export function PickerMetadata(props: { text: string }): Html {
+	return (
+		<span class="badge" data-variant="secondary">
 			{props.text}
-		</span>,
+		</span>
 	);
 }

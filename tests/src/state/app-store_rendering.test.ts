@@ -1,6 +1,6 @@
 import { onTestFinished, test } from "bun:test";
 
-import { attributesToString } from "@kitajs/html";
+import { _attr } from "frag";
 
 import { DatastarClientHub } from "#src/server/datastar-client-hub.ts";
 import { AppStore } from "#src/state/app-store.ts";
@@ -656,9 +656,7 @@ test("initial page signals match live state after activity and session transitio
 		// HTMLRewriter returns the encoded attribute, not its DOM-decoded value.
 		assertEqual(
 			` data-signals="${initialSignals}"`,
-			attributesToString({
-				"data-signals": state.renderer.renderSignals(state),
-			}),
+			_attr("data-signals", state.renderer.renderSignals(state)),
 		);
 	}
 });

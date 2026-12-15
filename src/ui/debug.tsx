@@ -1,10 +1,11 @@
+import { render } from "frag";
+
 import type { AppStateSnapshot } from "#src/state/app-store.ts";
-import { syncHtml } from "#src/ui/sync-html.ts";
 
 export function renderDebugOverlay(state: AppStateSnapshot): string {
 	if (!state.debugUi) return "";
 
-	return syncHtml(
+	return render(
 		<aside id="debug-overlay" class="debug-panel" aria-label="Debug information">
 			<dl class="debug-values">
 				<dt title="Animation callbacks per second, not displayed frames. Sampled over one second.">

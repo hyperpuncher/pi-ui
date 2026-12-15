@@ -37,7 +37,7 @@ test("slash picker anchors its selected result nearest the prompt", () => {
 	assertStringIncludes(html, 'aria-selected="true"');
 	assertStringIncludes(html, "$prompt = '';");
 	assertStringIncludes(html, "@post('/prompt'");
-	assertStringIncludes(html, "payload: { prompt: &#34;/login&#34; }");
+	assertStringIncludes(html, "payload: { prompt: '/login' }");
 });
 
 test("slash picker completes user-defined commands instead of running them", () => {
@@ -56,10 +56,10 @@ test("slash picker completes user-defined commands instead of running them", () 
 			],
 		}),
 	);
-	assertStringIncludes(html, "window.piUi.pickers.complete(&#34;skill:review&#34;)");
-	assertStringIncludes(html, "window.piUi.pickers.complete(&#34;plan&#34;)");
-	assertStringIncludes(html, "window.piUi.pickers.complete(&#34;compact&#34;)");
-	assertStringIncludes(html, "payload: { prompt: &#34;/reload&#34; }");
+	assertStringIncludes(html, "window.piUi.pickers.complete('skill:review')");
+	assertStringIncludes(html, "window.piUi.pickers.complete('plan')");
+	assertStringIncludes(html, "window.piUi.pickers.complete('compact')");
+	assertStringIncludes(html, "payload: { prompt: '/reload' }");
 });
 
 test("file suggestions have stable option ids without nested focus targets", () => {
@@ -110,7 +110,7 @@ test("slash picker renders argument completions after a command space", () => {
 	assertStringIncludes(html, 'aria-label="Command arguments"');
 	assertStringIncludes(html, 'data-show="$_slashPickerOpen && true"');
 	assertStringIncludes(html, 'id="slash-option-Odin%20"');
-	assertStringIncludes(html, "window.piUi.pickers.completeText(&#34;/docs Odin &#34;)");
+	assertStringIncludes(html, "window.piUi.pickers.completeText('/docs Odin ')");
 	assertStringIncludes(html, "Odin docs");
 	assertFalse(html.includes('id="slash-option-docs"'));
 

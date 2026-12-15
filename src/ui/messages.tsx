@@ -1,10 +1,11 @@
 import { type ThemedToken, tokenStyle } from "@pierre/diffs";
+import { $, type Child, ds, raw, render } from "frag";
 
 import { htmlToolName } from "#src/agent/html-extension.ts";
 import { providerErrorPresentation } from "#src/agent/provider-error-message.ts";
 import { formatDuration, toolTitleParts } from "#src/agent/tool-presentation.ts";
 import { authDialogAction } from "#src/commands/actions.ts";
-import { keybindActions, keybindAria } from "#src/keybinds.ts";
+import { keybindAria } from "#src/keybinds.ts";
 import { codeThemeKey } from "#src/pierre-theme.ts";
 import { endpoints } from "#src/server/routes/endpoints.ts";
 import type { TranscriptMessageTitlePart } from "#src/state/transcript-state.ts";
@@ -21,7 +22,6 @@ import { renderMarkdownStreaming } from "#src/ui/markdown.tsx";
 import { BoundedCache } from "#src/ui/render-cache.ts";
 import type { AppMessage } from "#src/ui/render-state.ts";
 import { loaderIcon, StatusIcon } from "#src/ui/status-icon.tsx";
-import { syncHtml } from "#src/ui/sync-html.ts";
 import { splitFileMentions } from "#src/utils/file-mentions.ts";
 import { formatElapsedSeconds } from "#src/utils/format.ts";
 import { asRecord, isString, type JsonValue } from "#src/utils/type-guards.ts";
@@ -50,7 +50,7 @@ function displayImageSize(width?: number, height?: number) {
 	return { width: Math.round(width * scale), height: Math.round(height * scale) };
 }
 
-export type MessageRenderOptions = {
+type MessageRenderOptions = {
 	thinkingHidden?: boolean;
 	minimalMode?: boolean;
 	agentActive?: boolean;
@@ -64,43 +64,64 @@ export function renderMessages(
 	compactTools = true,
 	options: MessageRenderOptions = {},
 ): string {
-	return syncHtml(
+	return render(
 		<main
 			id="messages"
 			class={messages.length === 0 ? "messages-empty" : undefined}
-			data-class:messages-loading="$_sessionSwitching || $_sessionTransitionStatus === 'loading'"
-			data-attr:aria-busy="$_sessionSwitching || $_sessionTransitionStatus === 'loading' ? 'true' : 'false'"
+			data-class:messages-loading={() =>
+				$._sessionSwitching || $._sessionTransitionStatus === "loading"
+			}
+			data-attr:aria-busy={() =>
+				$._sessionSwitching || $._sessionTransitionStatus === "loading"
+					? "true"
+					: "false"
+			}
 			aria-live="polite"
 			aria-keyshortcuts={keybindAria("focus-conversation")}
 			tabindex="-1"
-			data-init="window.piUi.messageScroll.bindResize()"
+			data-init={() => {
+				window.piUi.messageScroll.bindResize();
+			}}
 			data-preserve-attr="style"
 			data-indicator:_history-trimming
-			data-on:pi-ui-trim={`if (!$_historyLoading && !$_historyTrimming && $_sessionTransitionStatus !== 'loading') {
-				@post('${endpoints.messagesTrim}', { payload: evt.detail, retry: 'never' });
-			}`}
-			data-on:keydown__window={keybindActions(
-				[
-					"toggle-thinking",
-					`@post('${endpoints.thinkingVisibilityToggle}', { payload: {}, retry: 'never' });`,
-				],
-				["focus-conversation", "el.focus({ preventScroll: true });"],
-			)}
+			data-on:pi-ui-trim={(evt) => {
+				if (
+					!$._historyLoading &&
+					!$._historyTrimming &&
+					$._sessionTransitionStatus !== "loading"
+				) {
+					ds.post(endpoints.messagesTrim, {
+						payload: evt.detail,
+						retry: "never",
+					});
+				}
+			}}
+			data-keybind="toggle-thinking focus-conversation"
+			data-on:pi-ui-keybind={(evt, el) => {
+				if (evt.detail === "focus-conversation") {
+					el.focus({ preventScroll: true });
+				} else {
+					ds.post(endpoints.thinkingVisibilityToggle, {
+						payload: {},
+						retry: "never",
+					});
+				}
+			}}
 		>
 			<div class="messages-stack">
 				<div id="message-list">
 					<div
 						class="older-messages-loading"
-						data-show="$_historyLoading"
+						data-show={() => $._historyLoading}
 						style="display: none"
 					>
 						{loaderIcon("Loading older messages")}
 					</div>
-					{renderOlderMessagesTrigger(hasOlderMessages)}
+					{raw(renderOlderMessagesTrigger(hasOlderMessages))}
 					{messages.length === 0
 						? renderEmptyMessages(authenticated)
 						: messages.map((message) =>
-								renderMessage(message, compactTools, options),
+								raw(renderMessage(message, compactTools, options)),
 							)}
 				</div>
 
@@ -118,8 +139,16 @@ export function renderMessages(
 }
 
 export function renderOlderMessagesTrigger(active: boolean): string {
-	const loadOlder = `if (!$_historyLoading && !$_sessionSwitching && $_sessionTransitionStatus !== 'loading') { @post('${endpoints.messagesOlder}', { payload: {}, retry: 'never' }) }`;
-	return syncHtml(
+	const loadOlder = ds(() => {
+		if (
+			!$._historyLoading &&
+			!$._sessionSwitching &&
+			$._sessionTransitionStatus !== "loading"
+		) {
+			ds.post(endpoints.messagesOlder, { payload: {}, retry: "never" });
+		}
+	});
+	return render(
 		<div
 			id="older-messages-trigger"
 			data-active={active && "1"}
@@ -152,7 +181,7 @@ function renderPreOutput(text: string) {
 	return (
 		<div class="tool-output-surface tool-pre-output">
 			<pre class="tool-pre">
-				<code safe>{text}</code>
+				<code>{text}</code>
 			</pre>
 		</div>
 	);
@@ -161,11 +190,12 @@ function renderPreOutput(text: string) {
 function renderDiffOutput(message: AppMessage) {
 	return (
 		<div class="diff-output tool-output-surface tool-rendered-output">
-			{message.renderedHtml ??
-				renderPendingToolOutput(
-					stripDiffMetadata(message.text),
-					"tool-output-diff-padding",
-				)}
+			{message.renderedHtml
+				? raw(message.renderedHtml)
+				: renderPendingToolOutput(
+						stripDiffMetadata(message.text),
+						"tool-output-diff-padding",
+					)}
 		</div>
 	);
 }
@@ -173,7 +203,9 @@ function renderDiffOutput(message: AppMessage) {
 function renderCodeOutput(message: AppMessage) {
 	return (
 		<div class="code-output tool-output-surface tool-rendered-output">
-			{message.renderedHtml ?? renderPendingCodeOutput(message.text)}
+			{message.renderedHtml
+				? raw(message.renderedHtml)
+				: renderPendingCodeOutput(message.text)}
 		</div>
 	);
 }
@@ -193,7 +225,9 @@ function renderPendingCodeOutput(text: string) {
 	const rendered = renderInlineCode(text);
 	return (
 		<pre class="tool-pending-output tool-pending-code">
-			<code data-hl-palette={rendered.palette || undefined}>{rendered.html}</code>
+			<code data-hl-palette={rendered.palette || undefined}>
+				{raw(rendered.html)}
+			</code>
 		</pre>
 	);
 }
@@ -201,7 +235,7 @@ function renderPendingCodeOutput(text: string) {
 function renderPendingToolOutput(text: string, paddingClass: string) {
 	return (
 		<pre class={["tool-pending-output", paddingClass]}>
-			<code safe>{text}</code>
+			<code>{text}</code>
 		</pre>
 	);
 }
@@ -219,13 +253,11 @@ function stripDiffMetadata(text: string): string {
 }
 
 function renderToolTitle(title: string, parts: TranscriptMessageTitlePart[] | undefined) {
-	if (!parts?.length) return <span safe>{title}</span>;
+	if (!parts?.length) return <span>{title}</span>;
 	if (isShellCommandHeader(parts)) {
 		return (
 			<span class="tool-command-title">
-				<span class="tool-command-prompt" safe>
-					{parts[0]!.text.trimEnd()}
-				</span>
+				<span class="tool-command-prompt">{parts[0]!.text.trimEnd()}</span>
 				<span class="tool-command-content">
 					{renderToolTitlePart(
 						parts[1]!,
@@ -249,11 +281,7 @@ function renderToolTitlePart(
 	snippets: CodeSnippet[] = [],
 ) {
 	if (!part.highlight) {
-		return (
-			<span class={toolTitlePartClass(part, index)} safe>
-				{part.text}
-			</span>
-		);
+		return <span class={toolTitlePartClass(part, index)}>{part.text}</span>;
 	}
 	const rendered = renderInlineCode(
 		part.highlight === "javascript" ? part.text.trimEnd() : part.text,
@@ -266,7 +294,7 @@ function renderToolTitlePart(
 			class={toolTitlePartClass(part, index)}
 			data-hl-palette={rendered.palette || undefined}
 		>
-			{rendered.html}
+			{raw(rendered.html)}
 		</span>
 	);
 }
@@ -339,16 +367,10 @@ function renderUserFileAttachment(
 		<>
 			<span class="fine-print message-file-icon">
 				<AttachmentFileIcon kind={kind} />
-				{extension && (
-					<span class="message-file-extension" safe>
-						{extension}
-					</span>
-				)}
+				{extension && <span class="message-file-extension">{extension}</span>}
 			</span>
 			<span class="message-file-content">
-				<span class="message-file-name" safe>
-					{attachment.name}
-				</span>
+				<span class="message-file-name">{attachment.name}</span>
 				<span class="fine-print message-file-kind">{kind}</span>
 			</span>
 		</>
@@ -399,12 +421,11 @@ export function renderFileMentionText(text: string, workspacePath?: string): str
 	return splitFileMentions(text, (path) => existingMentionPath(path, workspacePath))
 		.map((segment) =>
 			segment.type === "file"
-				? syncHtml(
+				? render(
 						<a
 							class="file-mention-link"
 							href="#"
 							data-pi-file-path={segment.path}
-							safe
 						>
 							{segment.text}
 						</a>,
@@ -414,26 +435,20 @@ export function renderFileMentionText(text: string, workspacePath?: string): str
 		.join("");
 }
 
-function renderPlainTextLinks(text: string): string {
+function renderPlainTextLinks(text: string) {
 	const parts = text.split(/(https?:\/\/\S+)/gu);
-	return syncHtml(
+	return (
 		<>
 			{parts.filter(Boolean).map((part) =>
 				part.startsWith("http://") || part.startsWith("https://") ? (
-					<a
-						class="message-link"
-						href={part}
-						target="_blank"
-						rel="noreferrer"
-						safe
-					>
+					<a class="message-link" href={part} target="_blank" rel="noreferrer">
 						{part}
 					</a>
 				) : (
-					<span safe>{part}</span>
+					<span>{part}</span>
 				),
 			)}
-		</>,
+		</>
 	);
 }
 
@@ -442,22 +457,25 @@ export function renderMessage(
 	compactTools = true,
 	options: MessageRenderOptions = {},
 ): string {
-	if (message.role === "user") return renderUserMessage(message, options.workspacePath);
+	if (message.role === "user") {
+		return render(renderUserMessage(message, options.workspacePath));
+	}
 	if (message.role === "assistant" || message.role === "thought") {
 		return renderNarrativeMessage(message, options);
 	}
 	if (message.role === "system" || message.role === "notice") {
-		return renderSystemMessage(message);
+		return render(renderSystemMessage(message));
 	}
 	if (
 		message.role === "compaction" ||
 		message.role === "summary" ||
 		message.role === "skill"
 	) {
-		return renderContextMessage(message);
+		return render(renderContextMessage(message));
 	}
-	if (message.page && message.pageUrl)
-		return renderPageMessage(message, message.pageUrl);
+	if (message.page && message.pageUrl) {
+		return render(renderPageMessage(message, message.pageUrl));
+	}
 	return renderToolMessage(message, compactTools, options);
 }
 
@@ -514,18 +532,18 @@ function renderImageAttachment(
 	);
 }
 
-function renderUserMediaAttachments(attachments: AppMessage["attachments"]): string {
+function renderUserMediaAttachments(attachments: AppMessage["attachments"]) {
 	const media =
 		attachments?.filter((attachment) => attachment.image || attachment.video) ?? [];
 	if (!media.length) return "";
-	return syncHtml(
+	return (
 		<div class="message-attachments">
 			{media.map((attachment, index) =>
 				attachment.image
 					? renderImageAttachment(attachment, index)
 					: renderVideoAttachment(attachment),
 			)}
-		</div>,
+		</div>
 	);
 }
 
@@ -547,12 +565,12 @@ function renderVideoAttachment(
 	);
 }
 
-function renderUserMessage(message: AppMessage, workspacePath?: string): string {
+function renderUserMessage(message: AppMessage, workspacePath?: string) {
 	const fileAttachments =
 		message.attachments?.filter(
 			(attachment) => !attachment.image && !attachment.video,
 		) ?? [];
-	return syncHtml(
+	return (
 		<article
 			class="message message-user"
 			id={`message-${message.id}`}
@@ -568,15 +586,20 @@ function renderUserMessage(message: AppMessage, workspacePath?: string): string 
 			)}
 			{message.text && (
 				<p class="message-user-text">
-					{renderFileMentionText(message.text, workspacePath)}
+					{raw(renderFileMentionText(message.text, workspacePath))}
 				</p>
 			)}
-		</article>,
+		</article>
 	);
 }
 
 function toggleMessageExpandAction(id: string): string {
-	return `@post('${endpoints.messagesToggleExpand}', { payload: { messageId: ${JSON.stringify(id)} }, retry: 'never' })`;
+	return ds(() => {
+		ds.post(endpoints.messagesToggleExpand, {
+			payload: { messageId: id },
+			retry: "never",
+		});
+	});
 }
 
 const thoughtLeadingBlockPattern = /^(?:[#>]+\s*|[-*+]\s+|\d+\.\s+)+/;
@@ -625,7 +648,9 @@ function renderElapsedMeta(timestamp: Date, className: string) {
 		<span
 			class={className}
 			data-elapsed-start={String(timestamp.getTime())}
-			data-init="window.piUi.elapsed.track(el)"
+			data-init={(el) => {
+				window.piUi.elapsed.track(el);
+			}}
 		>
 			{formatElapsedSeconds(Math.max(0, Date.now() - timestamp.getTime()))}
 		</span>
@@ -640,7 +665,7 @@ function renderMinimalActivityRow(
 		state: "running" | "success" | "error" | "thought";
 		label: string;
 		step?: number;
-		content: JSX.Element | string;
+		content: Child;
 		settledMeta?: string;
 	},
 ): string {
@@ -653,7 +678,7 @@ function renderMinimalActivityRow(
 					true,
 				) || message.meta
 			: message.meta);
-	return syncHtml(
+	return render(
 		<article
 			class={props.className}
 			id={`message-${message.id}`}
@@ -677,11 +702,7 @@ function renderMinimalActivityRow(
 				</span>
 				{props.live
 					? renderElapsedMeta(startedAt, "tool-meta")
-					: settled && (
-							<span class="tool-meta" safe>
-								{settled}
-							</span>
-						)}
+					: settled && <span class="tool-meta">{settled}</span>}
 			</div>
 		</article>,
 	);
@@ -710,17 +731,18 @@ function renderNarrativeMessage(
 				settledMeta: message.thoughtDuration,
 			});
 		}
-		const content =
+		const content = raw(
 			message.renderedHtml ??
-			renderMarkdownStreaming(message.text, {
-				workspacePath: options.workspacePath,
-			});
+				renderMarkdownStreaming(message.text, {
+					workspacePath: options.workspacePath,
+				}),
+		);
 		const isCollapsible =
 			Boolean(options.thinkingHidden) ||
 			(Boolean(options.minimalMode) && Boolean(message.minimalExpanded));
 		if (isCollapsible) {
 			const preview = thoughtPreview(message.text);
-			return syncHtml(
+			return render(
 				<article
 					class={[
 						"message message-narrative message-thought message-context tool-timeline-item thought-foreground",
@@ -743,9 +765,7 @@ function renderNarrativeMessage(
 								<span class="thought-summary-title">
 									<span class="thought-summary-label">thought</span>
 									{preview && (
-										<span class="thought-preview" safe>
-											{preview}
-										</span>
+										<span class="thought-preview">{preview}</span>
 									)}
 								</span>
 								<span class="context-chevron">
@@ -755,7 +775,7 @@ function renderNarrativeMessage(
 							{message.streaming
 								? renderElapsedMeta(message.timestamp, "tool-meta")
 								: message.thoughtDuration && (
-										<span class="tool-meta" safe>
+										<span class="tool-meta">
 											{message.thoughtDuration}
 										</span>
 									)}
@@ -769,7 +789,7 @@ function renderNarrativeMessage(
 				</article>,
 			);
 		}
-		return syncHtml(
+		return render(
 			<article
 				class="message message-narrative message-thought tool-timeline-item thought-foreground"
 				id={`message-${message.id}`}
@@ -792,12 +812,13 @@ function renderNarrativeMessage(
 			</article>,
 		);
 	}
-	const content =
+	const content = raw(
 		message.renderedHtml ??
-		renderMarkdownStreaming(message.text, {
-			workspacePath: options.workspacePath,
-		});
-	return syncHtml(
+			renderMarkdownStreaming(message.text, {
+				workspacePath: options.workspacePath,
+			}),
+	);
+	return render(
 		<article
 			class="message message-narrative message-assistant"
 			id={`message-${message.id}`}
@@ -837,20 +858,20 @@ function renderNarrativeMessage(
 }
 
 export function renderStreamingPendingSlot(id: string, pendingHtml: string): string {
-	return syncHtml(
+	return render(
 		<div id={`message-${id}-pending`} class="markdown-stream-pending">
-			{pendingHtml}
+			{raw(pendingHtml)}
 		</div>,
 	);
 }
 
 const noticeLabels = { info: "Info: ", warning: "Warning: ", error: "Error: " };
 
-function renderSystemMessage(message: AppMessage): string {
+function renderSystemMessage(message: AppMessage) {
 	if (message.state === "error") return renderErrorMessage(message);
 	const hasStatus = message.role === "notice";
 	const level = message.level ?? "warning";
-	return syncHtml(
+	return (
 		<article
 			class={[
 				"message message-narrative message-system-row",
@@ -867,7 +888,7 @@ function renderSystemMessage(message: AppMessage): string {
 					{hasStatus && <span class="sr-only">{noticeLabels[level]}</span>}
 					{message.title ? (
 						<>
-							<span safe>{message.title}</span>
+							<span>{message.title}</span>
 							<span class="context-meta">
 								{renderPlainTextLinks(message.text)}
 							</span>
@@ -877,13 +898,13 @@ function renderSystemMessage(message: AppMessage): string {
 					)}
 				</span>
 			</p>
-		</article>,
+		</article>
 	);
 }
 
-function renderErrorMessage(message: AppMessage): string {
+function renderErrorMessage(message: AppMessage) {
 	const { summary, details, hasDetails } = providerErrorPresentation(message.text);
-	return syncHtml(
+	return (
 		<article
 			class="message message-narrative message-system message-system-row message-status-row tool-timeline-item"
 			id={`message-${message.id}`}
@@ -897,9 +918,7 @@ function renderErrorMessage(message: AppMessage): string {
 						<span class="tool-row-main">
 							<span class="context-title">
 								error
-								<span class="context-meta" safe>
-									{summary}
-								</span>
+								<span class="context-meta">{summary}</span>
 							</span>
 							<span class="context-chevron">
 								<Icon name="chevron-right" />
@@ -914,25 +933,23 @@ function renderErrorMessage(message: AppMessage): string {
 					<p class="message-system-text tool-header">
 						<span class="tool-title">
 							error
-							<span class="context-meta" safe>
-								{summary}
-							</span>
+							<span class="context-meta">{summary}</span>
 						</span>
 					</p>
 				</>
 			)}
-		</article>,
+		</article>
 	);
 }
 
-function renderContextMessage(message: AppMessage): string {
+function renderContextMessage(message: AppMessage) {
 	const label =
 		message.role === "compaction"
 			? "compacted"
 			: message.role === "summary"
 				? "summarize"
 				: "skill";
-	return syncHtml(
+	return (
 		<article
 			class={[
 				"message message-context tool-timeline-item",
@@ -950,11 +967,9 @@ function renderContextMessage(message: AppMessage): string {
 					<StatusIcon class="tool-state-dot" state="success" />
 					<span class="tool-row-main">
 						<span class="context-title">
-							<span safe>{label}</span>
+							<span>{label}</span>
 							{message.meta && (
-								<span class="context-meta" safe>
-									{message.meta}
-								</span>
+								<span class="context-meta">{message.meta}</span>
 							)}
 						</span>
 						<span class="context-chevron">
@@ -965,19 +980,21 @@ function renderContextMessage(message: AppMessage): string {
 				<div class="tool-output-surface context-output">
 					<div class="markdown-content" data-ignore>
 						<div>
-							{message.renderedHtml ??
-								renderMarkdownStreaming(message.text)}
+							{raw(
+								message.renderedHtml ??
+									renderMarkdownStreaming(message.text),
+							)}
 						</div>
 					</div>
 				</div>
 			</details>
-		</article>,
+		</article>
 	);
 }
 
 /** A finished render_html call shows only its page, like any other reply content. */
-function renderPageMessage(message: AppMessage, pageUrl: string): string {
-	return syncHtml(
+function renderPageMessage(message: AppMessage, pageUrl: string) {
+	return (
 		<article
 			class="message message-narrative message-page"
 			id={`message-${message.id}`}
@@ -994,7 +1011,7 @@ function renderPageMessage(message: AppMessage, pageUrl: string): string {
 				loading="lazy"
 				data-ignore-morph
 			></iframe>
-		</article>,
+		</article>
 	);
 }
 
@@ -1089,31 +1106,34 @@ function renderNestedToolCalls(message: AppMessage) {
 					call.name === "edit" && call.status === "ok"
 						? nestedEditDiffCounts(call.arguments)
 						: undefined;
-				return renderToolMessage({
-					id: nestedId,
-					toolExpanded: Boolean(
-						message.expandedNestedCallIds?.includes(nestedId),
-					),
-					role: "tool",
-					timestamp: message.timestamp,
-					title: call.name,
-					titleParts: toolTitleParts(call.name, call.arguments ?? {}),
-					state:
-						call.status === "ok"
-							? "success"
-							: call.status === "unfinished" && message.state === "running"
-								? "running"
-								: "error",
-					text,
-					format: "output",
-					compactMeta,
-					meta:
-						call.status === "unfinished" && message.state !== "running"
-							? "unfinished"
-							: call.durationMs !== undefined
-								? formatDuration(call.durationMs)
-								: undefined,
-				});
+				return raw(
+					renderToolMessage({
+						id: nestedId,
+						toolExpanded: Boolean(
+							message.expandedNestedCallIds?.includes(nestedId),
+						),
+						role: "tool",
+						timestamp: message.timestamp,
+						title: call.name,
+						titleParts: toolTitleParts(call.name, call.arguments ?? {}),
+						state:
+							call.status === "ok"
+								? "success"
+								: call.status === "unfinished" &&
+									  message.state === "running"
+									? "running"
+									: "error",
+						text,
+						format: "output",
+						compactMeta,
+						meta:
+							call.status === "unfinished" && message.state !== "running"
+								? "unfinished"
+								: call.durationMs !== undefined
+									? formatDuration(call.durationMs)
+									: undefined,
+					}),
+				);
 			})}
 			{showIncomplete && (
 				<p class="fine-print">Nested call record is incomplete.</p>
@@ -1169,7 +1189,6 @@ function renderMetaSegment(segment: string) {
 							class={
 								token.startsWith("+") ? "tool-meta-add" : "tool-meta-del"
 							}
-							safe
 						>
 							{token}
 						</span>
@@ -1179,32 +1198,22 @@ function renderMetaSegment(segment: string) {
 		);
 	}
 	if (/^\d+ failed$/.test(segment)) {
-		return (
-			<span class="tool-meta-error" safe>
-				{segment}
-			</span>
-		);
+		return <span class="tool-meta-error">{segment}</span>;
 	}
-	return <span safe>{segment}</span>;
+	return <span>{segment}</span>;
 }
 
 function renderToolMeta(message: AppMessage, expanded: boolean) {
 	if (message.state === "running") {
 		return (
 			<span class="tool-meta">
-				{message.meta && <span safe>{message.meta}</span>}
+				{message.meta && <span>{message.meta}</span>}
 				{renderElapsedMeta(message.timestamp, "tool-elapsed")}
 			</span>
 		);
 	}
 	if (expanded || !message.compactMeta) {
-		return message.meta ? (
-			<span class="tool-meta" safe>
-				{message.meta}
-			</span>
-		) : (
-			""
-		);
+		return message.meta ? <span class="tool-meta">{message.meta}</span> : "";
 	}
 	const segments = [
 		...message.compactMeta.split(" · "),
@@ -1355,7 +1364,7 @@ function renderToolMessage(
 		</>
 	);
 
-	return syncHtml(
+	return render(
 		<article
 			class={[
 				"message message-tool tool-timeline-item",

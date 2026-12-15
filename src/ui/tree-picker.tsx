@@ -1,7 +1,8 @@
+import { $, ds, type Html, render } from "frag";
+
 import { endpoints } from "#src/server/routes/endpoints.ts";
 import type { AppTreeEntry } from "#src/state/app-store.ts";
 import { DateTime } from "#src/ui/date-time.tsx";
-import { syncHtml } from "#src/ui/sync-html.ts";
 
 const treeLabelClasses = {
 	user: "tree-kind-user",
@@ -13,13 +14,13 @@ const treeLabelClasses = {
 
 /** The tree rows exist only while the dialog is open; a long session has thousands. */
 export function renderTreePicker(entries: readonly AppTreeEntry[] = []): string {
-	return syncHtml(
+	return render(
 		<div id="tree-picker">
 			<div role="menu" id="tree-menu" class="tree-menu" aria-orientation="vertical">
 				<div
 					role="group"
 					aria-labelledby="tree-menu-heading"
-					data-show="!$treeSelectedId"
+					data-show={() => !$.treeSelectedId}
 				>
 					<span role="heading" id="tree-menu-heading" class="sr-only">
 						Session entries
@@ -28,24 +29,24 @@ export function renderTreePicker(entries: readonly AppTreeEntry[] = []): string 
 				</div>
 				<SummaryChoice />
 			</div>
-			<p class="command-empty" role="status" data-show="!$treeSelectedId">
+			<p class="command-empty" role="status" data-show={() => !$.treeSelectedId}>
 				No session entries found.
 			</p>
 		</div>,
 	);
 }
 
-function SummaryChoice(): string {
-	return syncHtml(
+function SummaryChoice(): Html {
+	return (
 		<div
 			role="group"
 			aria-labelledby="tree-summary-heading"
-			data-show="$treeSelectedId"
+			data-show={() => $.treeSelectedId}
 		>
 			<span
 				role="heading"
 				id="tree-summary-heading"
-				data-show="!$treeCustomSummary"
+				data-show={() => !$.treeCustomSummary}
 			>
 				Summarize branch?
 			</span>
@@ -58,24 +59,42 @@ function SummaryChoice(): string {
 			{SummaryOption({
 				label: "Summarize with custom prompt",
 				keepOpen: true,
-				action: `
-					$treeCustomSummary = true;
-					queueMicrotask(() => document.getElementById('tree-summary-input')?.focus());
-				`,
+				action: ds(() => {
+					$.treeCustomSummary = true;
+					queueMicrotask(() =>
+						document.getElementById("tree-summary-input")?.focus(),
+					);
+				}),
 			})}
 			<label
 				class="command-group-label"
 				for="tree-summary-input"
-				data-show="$treeCustomSummary"
+				data-show={() => $.treeCustomSummary}
 			>
 				Summary instructions
 			</label>
-			<div class="input-group tree-summary-input" data-show="$treeCustomSummary">
+			<div
+				class="input-group tree-summary-input"
+				data-show={() => $.treeCustomSummary}
+			>
 				<input
 					id="tree-summary-input"
 					placeholder="What should the summary focus on?"
 					data-bind:tree-summary-instructions
-					data-on:keydown={`if (evt.key === 'Enter' && !evt.isComposing) { evt.preventDefault(); ${navigateAction(true, true)} }`}
+					data-on:keydown={(evt) => {
+						if (evt.key === "Enter" && !evt.isComposing) {
+							evt.preventDefault();
+							document.getElementById("tree-dialog")?.togglePopover(false);
+							ds.post(endpoints.treeNavigate, {
+								retry: "never",
+								payload: {
+									treeEntryId: $.treeSelectedId,
+									treeSummarize: true,
+									treeSummaryInstructions: $.treeSummaryInstructions,
+								},
+							});
+						}
+					}}
 				/>
 				<button
 					type="button"
@@ -88,7 +107,7 @@ function SummaryChoice(): string {
 					Continue
 				</button>
 			</div>
-		</div>,
+		</div>
 	);
 }
 
@@ -97,40 +116,52 @@ function SummaryOption(props: {
 	label: string;
 	action: string;
 	keepOpen?: boolean;
-}): string {
-	return syncHtml(
+}) {
+	return (
 		<div
 			id={props.id}
 			role="menuitem"
 			tabindex="-1"
 			data-keep-command-open={props.keepOpen}
-			data-show="!$treeCustomSummary"
-			data-attr:aria-disabled="!$treeSelectedId ? 'true' : 'false'"
+			data-show={() => !$.treeCustomSummary}
+			data-attr:aria-disabled={() => (!$.treeSelectedId ? "true" : "false")}
 			data-on:click={props.action}
 		>
 			{props.label}
-		</div>,
+		</div>
 	);
 }
 
 function navigateAction(summarize: boolean, custom = false): string {
-	return `
-		document.getElementById('tree-dialog')?.togglePopover(false);
-		@post('${endpoints.treeNavigate}', {
-			retry: 'never',
-			payload: {
-				treeEntryId: $treeSelectedId,
-				treeSummarize: ${summarize},
-				treeSummaryInstructions: ${custom ? "$treeSummaryInstructions" : "''"},
-			},
-		});
-	`;
+	return custom
+		? ds(() => {
+				document.getElementById("tree-dialog")?.togglePopover(false);
+				ds.post(endpoints.treeNavigate, {
+					retry: "never",
+					payload: {
+						treeEntryId: $.treeSelectedId,
+						treeSummarize: summarize,
+						treeSummaryInstructions: $.treeSummaryInstructions,
+					},
+				});
+			})
+		: ds(() => {
+				document.getElementById("tree-dialog")?.togglePopover(false);
+				ds.post(endpoints.treeNavigate, {
+					retry: "never",
+					payload: {
+						treeEntryId: $.treeSelectedId,
+						treeSummarize: summarize,
+						treeSummaryInstructions: "",
+					},
+				});
+			});
 }
 
-function renderTreeRow(entry: AppTreeEntry): string {
+function renderTreeRow(entry: AppTreeEntry) {
 	const haystack =
 		`${entry.role} ${entry.text} ${entry.meta} ${entry.label ?? ""}`.toLowerCase();
-	return syncHtml(
+	return (
 		<div
 			role="menuitem"
 			tabindex="-1"
@@ -140,27 +171,22 @@ function renderTreeRow(entry: AppTreeEntry): string {
 				entry.active && "tree-row-active",
 			]}
 			aria-current={entry.active && "true"}
-			data-attr:hidden={`!${JSON.stringify(haystack)}.includes($_treeQuery.trim().toLowerCase())`}
+			data-attr:hidden={() => !haystack.includes($._treeQuery.trim().toLowerCase())}
 			data-keep-command-open
 			data-active-tree-row={entry.active}
-			data-attr:aria-disabled="$treeSelectedId ? 'true' : 'false'"
+			data-attr:aria-disabled={() => ($.treeSelectedId ? "true" : "false")}
 			data-on:click={selectTreeEntryAction(entry.id)}
 		>
 			<span class="tree-branch">
-				<span class="tree-prefix" safe>
-					{entry.prefix}
-				</span>
+				<span class="tree-prefix">{entry.prefix}</span>
 				<span class="tree-node" aria-hidden="true" />
 			</span>
 			<span class="tree-kind-cell">
-				<span class={`tree-kind ${treeLabelClasses[entry.kind]}`} safe>
+				<span class={`tree-kind ${treeLabelClasses[entry.kind]}`}>
 					{entry.role}
 				</span>
 			</span>
-			<span
-				class={["tree-entry-text", entry.kind === "tool" && "tree-entry-tool"]}
-				safe
-			>
+			<span class={["tree-entry-text", entry.kind === "tool" && "tree-entry-tool"]}>
 				{entry.label && `[${entry.label}] `}
 				{entry.text}
 			</span>
@@ -171,20 +197,22 @@ function renderTreeRow(entry: AppTreeEntry): string {
 					label={entry.meta}
 				/>
 			</span>
-		</div>,
+		</div>
 	);
 }
 
 function selectTreeEntryAction(entryId: string): string {
-	return `
-		$treeSelectedId = ${JSON.stringify(entryId)};
-		$treeCustomSummary = false;
-		$_treeQuery = '';
+	return ds(() => {
+		$.treeSelectedId = entryId;
+		$.treeCustomSummary = false;
+		$._treeQuery = "";
 		requestAnimationFrame(() => {
-			window.piUi.controls.refresh(document.getElementById('tree-dialog'));
-			document.getElementById('tree-summary-no')?.dispatchEvent(
-				new MouseEvent('mousemove', { bubbles: true }),
+			window.piUi.controls.refresh(
+				document.getElementById("tree-dialog") ?? undefined,
 			);
+			document
+				.getElementById("tree-summary-no")
+				?.dispatchEvent(new MouseEvent("mousemove", { bubbles: true }));
 		});
-	`;
+	});
 }

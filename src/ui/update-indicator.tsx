@@ -1,14 +1,15 @@
+import { ds, render } from "frag";
+
 import { endpoints } from "#src/server/routes/endpoints.ts";
 import { Icon, type IconName } from "#src/ui/icon.tsx";
 import { ShortcutTooltip } from "#src/ui/keyboard.tsx";
 import { loaderIcon } from "#src/ui/status-icon.tsx";
-import { syncHtml } from "#src/ui/sync-html.ts";
 import type { AvailableUpdate, UpdateProgress } from "#src/update-check.ts";
 import { clamp } from "#src/utils/clamp.ts";
 
 export function renderUpdateBadge(update: AvailableUpdate): string {
 	const { icon, label, tooltip } = describeBadge(update);
-	return syncHtml(
+	return render(
 		<button
 			id="update-badge"
 			type="button"
@@ -33,7 +34,7 @@ export function renderUpdatePopover(
 	hasRunningSessions = false,
 ): string {
 	const title = popoverTitle(update);
-	return syncHtml(
+	return render(
 		<div
 			id="update-popover"
 			popover="auto"
@@ -47,9 +48,9 @@ export function renderUpdatePopover(
 			<div class="update-popover-heading">
 				<strong class="update-popover-title">{title}</strong>
 				<span class="update-popover-versions">
-					<span safe>{update.currentVersion}</span>
+					<span>{update.currentVersion}</span>
 					<span aria-hidden="true">→</span>
-					<strong safe>{update.latestVersion}</strong>
+					<strong>{update.latestVersion}</strong>
 				</span>
 			</div>
 			{renderPopoverBody(update, hasRunningSessions)}
@@ -65,12 +66,12 @@ export function renderUpdatePopover(
 	);
 }
 
-function renderPopoverBody(update: AvailableUpdate, hasRunningSessions: boolean): string {
+function renderPopoverBody(update: AvailableUpdate, hasRunningSessions: boolean) {
 	switch (update.status) {
 		case "downloading":
 			return renderDownloadProgress(update.progress);
 		case "restarting":
-			return syncHtml(
+			return (
 				<div class="update-actions">
 					<button
 						type="button"
@@ -82,10 +83,10 @@ function renderPopoverBody(update: AvailableUpdate, hasRunningSessions: boolean)
 						{loaderIcon("Restarting")}
 						<span>Restarting…</span>
 					</button>
-				</div>,
+				</div>
 			);
 		case "ready":
-			return syncHtml(
+			return (
 				<div class="update-actions">
 					{hasRunningSessions && (
 						<p class="update-status-note">A session is currently running.</p>
@@ -95,61 +96,59 @@ function renderPopoverBody(update: AvailableUpdate, hasRunningSessions: boolean)
 						"rotate-ccw",
 						"Restart to update",
 					)}
-				</div>,
+				</div>
 			);
 		case "error":
 			return renderErrorBody(update);
 		case "available":
-			return update.canAutoUpdate
-				? syncHtml(
-						<div class="update-actions">
-							{renderActionButton(
-								endpoints.updateInstall,
-								"arrow-up",
-								"Update now",
-							)}
-						</div>,
-					)
-				: renderUpgradeCommand(update.upgradeCommand);
+			return update.canAutoUpdate ? (
+				<div class="update-actions">
+					{renderActionButton(
+						endpoints.updateInstall,
+						"arrow-up",
+						"Update now",
+					)}
+				</div>
+			) : (
+				renderUpgradeCommand(update.upgradeCommand)
+			);
 	}
 }
 
-function renderErrorBody(update: AvailableUpdate): string {
-	return syncHtml(
+function renderErrorBody(update: AvailableUpdate) {
+	return (
 		<div class="update-actions">
-			{update.error && (
-				<p class="update-error" safe>
-					{update.error}
-				</p>
-			)}
+			{update.error && <p class="update-error">{update.error}</p>}
 			{update.canAutoUpdate
 				? renderActionButton(endpoints.updateInstall, "arrow-up", "Retry update")
 				: renderUpgradeCommand(update.upgradeCommand)}
-		</div>,
+		</div>
 	);
 }
 
-function renderActionButton(endpoint: string, icon: IconName, label: string): string {
-	return syncHtml(
+function renderActionButton(endpoint: string, icon: IconName, label: string) {
+	return (
 		<button
 			type="button"
 			class="btn"
 			data-variant="primary"
 			data-size="sm"
 			autofocus
-			data-on:click={`@post('${endpoint}', { payload: {}, retry: 'never' })`}
+			data-on:click={() => {
+				ds.post(endpoint, { payload: {}, retry: "never" });
+			}}
 		>
 			<Icon name={icon} />
 			<span>{label}</span>
-		</button>,
+		</button>
 	);
 }
 
-function renderDownloadProgress(progress: UpdateProgress | undefined): string {
+function renderDownloadProgress(progress: UpdateProgress | undefined) {
 	const verifying = progress?.phase === "verifying";
 	const ratio = progressRatio(progress);
 	const percent = ratio === undefined ? undefined : Math.round(ratio * 100);
-	return syncHtml(
+	return (
 		<div class="update-progress">
 			<div class="update-progress-meta">
 				{renderProgressLabel(verifying, progress)}
@@ -164,33 +163,26 @@ function renderDownloadProgress(progress: UpdateProgress | undefined): string {
 				max="100"
 				value={verifying ? 100 : percent}
 			/>
-		</div>,
+		</div>
 	);
 }
 
-function renderProgressLabel(
-	verifying: boolean,
-	progress: UpdateProgress | undefined,
-): string {
+function renderProgressLabel(verifying: boolean, progress: UpdateProgress | undefined) {
 	if (verifying) {
-		return syncHtml(
+		return (
 			<span class="update-progress-label">
 				{loaderIcon("Verifying")}
 				<span>Verifying…</span>
-			</span>,
+			</span>
 		);
 	}
-	return syncHtml(
-		<span class="update-progress-label" safe>
-			{formatProgressBytes(progress)}
-		</span>,
-	);
+	return <span class="update-progress-label">{formatProgressBytes(progress)}</span>;
 }
 
-function renderUpgradeCommand(command: string): string {
-	return syncHtml(
+function renderUpgradeCommand(command: string) {
+	return (
 		<div class="update-command" data-code-block data-code-source={command}>
-			<code safe>{command}</code>
+			<code>{command}</code>
 			<button
 				class="btn code-copy-button"
 				data-variant="ghost"
@@ -203,7 +195,7 @@ function renderUpgradeCommand(command: string): string {
 				<Icon name="copy" />
 				<Icon name="check" />
 			</button>
-		</div>,
+		</div>
 	);
 }
 

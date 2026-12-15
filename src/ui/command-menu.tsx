@@ -1,18 +1,23 @@
+import { $, ds, render } from "frag";
+
 import { commandActions } from "#src/commands/actions.ts";
 import { appCommandCatalog, type AppCommandMetadata } from "#src/commands/catalog.ts";
 import { activeKeybind } from "#src/keybinds.ts";
 import { ShortcutKbd } from "#src/ui/keyboard.tsx";
-import { syncHtml } from "#src/ui/sync-html.ts";
 
-export const resetCommandDialogOnOpen = `if (evt.newState === 'open') {
-	const input = el.querySelector('search input');
-	input.value = '';
-	input.dispatchEvent(new Event('input', { bubbles: true }));
-	window.piUi.controls.refresh(el);
-}`;
+const resetCommandDialogOnOpen = ds<HTMLDialogElement, ToggleEvent>((evt, el) => {
+	if (evt.newState === "open") {
+		const input = el.querySelector<HTMLInputElement>("search input");
+		if (input) {
+			input.value = "";
+			input.dispatchEvent(new Event("input", { bubbles: true }));
+		}
+		window.piUi.controls.refresh(el);
+	}
+});
 
 export function renderCommandMenu(): string {
-	return syncHtml(
+	return render(
 		<dialog
 			id="command-dialog"
 			class="command-dialog"
@@ -38,10 +43,13 @@ export function renderCommandMenu(): string {
 						aria-controls="command-menu"
 						data-autofocus-desktop=""
 						data-bind:_command-query
-						data-effect="
-							$_commandQuery;
-							queueMicrotask(() => window.piUi.controls.refresh(el.closest('.command')));
-						"
+						data-on-signal-patch-filter={{ include: /^_commandQuery$/ }}
+						data-on-signal-patch={(el) =>
+							queueMicrotask(() => {
+								const root = el.closest(".command");
+								if (root) window.piUi.controls.refresh(root);
+							})
+						}
 					/>
 				</search>
 				<div role="listbox" id="command-menu" aria-orientation="vertical">
@@ -68,17 +76,19 @@ function commandRowId(id: string): string {
 
 const asyncPickerCommands = new Set(["resume-session", "session-tree"]);
 
-function renderCommandRow(item: AppCommandMetadata): string {
+function renderCommandRow(item: AppCommandMetadata) {
 	const searchText = `${item.title} ${item.description} ${item.id}`.toLowerCase();
 	const shortcut = activeKeybind(item.id);
-	return syncHtml(
+	return (
 		<div
 			id={commandRowId(item.id)}
 			role="option"
 			aria-selected="false"
 			tabindex="-1"
 			data-keep-command-open={asyncPickerCommands.has(item.id) ? "" : undefined}
-			data-attr:hidden={`!${JSON.stringify(searchText)}.includes($_commandQuery.trim().toLowerCase())`}
+			data-attr:hidden={() =>
+				!searchText.includes($._commandQuery.trim().toLowerCase())
+			}
 			data-on:click={commandActions[item.id]}
 		>
 			<span class="command-item-content">
@@ -90,6 +100,6 @@ function renderCommandRow(item: AppCommandMetadata): string {
 					<ShortcutKbd shortcut={shortcut} />
 				</span>
 			)}
-		</div>,
+		</div>
 	);
 }
