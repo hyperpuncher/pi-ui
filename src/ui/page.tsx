@@ -56,6 +56,7 @@ export function renderPage(
 	return doctype(
 		<html
 			lang="en"
+			data-color-scheme={state.theme === "system" ? undefined : state.theme}
 			style={`--font-sans: ${fonts.sans}; --font-mono: ${fonts.mono}; ${themePaletteStyle(codeThemes)}`}
 		>
 			<head>
