@@ -997,11 +997,9 @@ export function antigravityAcpExtension(
 		return { sessionId: acpSessionId, isFresh: true };
 	}
 
-	async function discoverModels(force = false): Promise<ProviderModelConfig[]> {
-		if (!force) {
-			const cached = readCachedModels();
-			if (cached?.length) return cached;
-		}
+	let inflightDiscovery: Promise<ProviderModelConfig[]> | undefined;
+
+	async function runModelDiscovery(): Promise<ProviderModelConfig[]> {
 		const probeDir = await mkdtemp(join(tmpdir(), "pi-agy-probe-"));
 		const probe = new AcpClient({
 			command: agyBin,
@@ -1051,6 +1049,16 @@ export function antigravityAcpExtension(
 				// ignore temp cleanup failures
 			}
 		}
+	}
+
+	async function discoverModels(force = false): Promise<ProviderModelConfig[]> {
+		if (!force) {
+			const cached = readCachedModels();
+			if (cached?.length) return cached;
+		}
+		return (inflightDiscovery ??= runModelDiscovery().finally(() => {
+			inflightDiscovery = undefined;
+		}));
 	}
 
 	function streamSimple(
@@ -1221,7 +1229,12 @@ export function antigravityAcpExtension(
 		apiKey: "agy-managed",
 		api: ANTIGRAVITY_API as Api,
 		models: readCachedModels(true) ?? [],
-		refreshModels: async (context) => await discoverModels(Boolean(context?.force)),
+		refreshModels: async (context) => {
+			if (context?.signal?.aborted || context?.allowNetwork === false) {
+				return readCachedModels(true) ?? [];
+			}
+			return discoverModels(Boolean(context?.force));
+		},
 		streamSimple,
 	});
 

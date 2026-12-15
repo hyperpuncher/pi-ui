@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
 import { join } from "node:path";
 
 import { isContextOverflow } from "@earendil-works/pi-ai";
@@ -77,7 +77,11 @@ async function launchFakeAgy() {
 		model,
 		collect,
 		streamSimple: provider.streamSimple,
-		refreshModels: () => provider.refreshModels({ force: true }),
+		refreshModels: (context?: {
+			force?: boolean;
+			allowNetwork?: boolean;
+			signal?: AbortSignal;
+		}) => provider.refreshModels(context ?? { force: true }),
 	};
 }
 
@@ -372,6 +376,27 @@ test("native ACP session/fork branches at messageId on /tree and forks cross-ses
 		]);
 	} finally {
 		delete process.env.FAKE_AGY_FORK;
+		handlers.get("session_shutdown")?.();
+	}
+});
+
+test("refreshModels skips probe when allowNetwork is false and deduplicates concurrent probes", async () => {
+	const { handlers, refreshModels } = await launchFakeAgy();
+	const spawnSpy = spyOn(Bun, "spawn");
+	try {
+		await refreshModels({ allowNetwork: false });
+		expect(spawnSpy).not.toHaveBeenCalled();
+
+		const [first, second, third] = await Promise.all([
+			refreshModels({ force: true, allowNetwork: true }),
+			refreshModels({ force: true, allowNetwork: true }),
+			refreshModels({ force: true, allowNetwork: true }),
+		]);
+		expect(spawnSpy).toHaveBeenCalledTimes(1);
+		expect(second).toBe(first);
+		expect(third).toBe(first);
+	} finally {
+		spawnSpy.mockRestore();
 		handlers.get("session_shutdown")?.();
 	}
 });
