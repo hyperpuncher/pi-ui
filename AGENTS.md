@@ -1,29 +1,21 @@
 ## Docs
 
-Read relevant docs in full before implementing against them:
+- Bun: `~/docs/bun/`
+- Datastar: `~/docs/datastar-docs/` (`tao.md` and `opinions.md` set the defaults), `~/docs/datastar/`
+- Open Props: `~/docs/open-props/`
+- Modern web guidance: `~/docs/modern-web-guidance/skills/modern-web-guidance/guides/`
+- pi: `~/docs/pi/`
 
-- Bun docs: https://bun.sh/docs
-- Bun docs repo mirror: `~/docs/bun/` (https://github.com/oven-sh/bun)
-- Datastar docs under `~/docs/datastar-docs/` (`tao.md` and `opinions.md` set the defaults), source under `~/docs/datastar/`, Pro and Rocket under `~/docs/datastar-pro/` and `~/docs/datastar-rocket/`
-- frag docs/source under `~/projects/frag/` (or `node_modules/frag`)
-- Open Props docs/source under `~/docs/open-props/`
-- Modern web guidance under `~/docs/modern-web-guidance/skills/modern-web-guidance/guides/`
-- pi coding-agent docs under `~/docs/pi/packages/coding-agent/`
+## Conventions
 
-## Project conventions
-
-- Runtime: Bun server with a browser UI.
 - Browser target: Baseline newly available. Prefer native platform features; do not add non-Baseline features or polyfills for unsupported browsers.
-- Interactivity: Datastar with SSE helpers from `frag/sse` (wrapped in `src/server/datastar.ts`).
-- HTML rendering: `frag` JSX (sync-only, safe-by-default compiler), not React.
-- Markdown rendering: `@pierre/words` with Pierre Highlights (`@pierre/words/highlights`) for code highlighting and Pele for Mermaid diagrams.
+- Interactivity: Datastar with SSE wrappers in `src/server/datastar.ts` (use the `frag` skill for JSX and typed Datastar expressions).
+- State and writes: prefer backend-owned UI state; use frontend signals only for local UI state and writes. Send writes with `ds.post()` and signals; use `<form>` only for native validation, never for form-encoded submission.
+- Content rendering: `@pierre/words` (Markdown), `@pierre/highlights` (code highlighting), `@pierre/diffs`, `@pierre/trees`, and `pele` (Mermaid).
 - Styling: project-owned semantic CSS over selective Open Props primitive packs, with central foundations and colocated feature styles.
-- Project-owned UI colors use OKLCH, including translucent overlays and shadows; externally supplied code-highlighting themes are exempt.
-- Shared controls use native HTML plus semantic classes and `data-*` variants or sizes; do not wrap basic elements in JSX components solely for styling.
-- Distribution: compile standalone executables with `bun build --compile`; release workflows build on each target platform.
-- Prefer backend-owned UI state; use frontend signals only for local UI state and writes.
-- Datastar attributes in TSX: use normal JSX attributes unless the attribute name contains a `.` and must be passed another way.
-- Datastar write interactions send signals with `@post()`. Use `<form>` only for native validation, and never for form-encoded submission.
+- Colors: use OKLCH for project-owned UI colors, including translucent overlays and shadows; externally supplied code-highlighting themes are exempt.
+- Shared controls: use native HTML plus semantic classes and `data-*` variants or sizes; do not wrap basic elements in JSX components solely for styling.
+- Packaging: keep runtime code and assets compatible with standalone `bun build --compile` binaries.
 
 ## Validation
 
