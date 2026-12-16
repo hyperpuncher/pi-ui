@@ -403,9 +403,6 @@
 			display: none;
 		}
 	}
-	.session-workspace-group[open][data-active="true"] > .session-workspace-heading {
-		color: var(--text);
-	}
 	.session-workspace-favicon {
 		filter: grayscale(1);
 		opacity: 0.7;
@@ -418,17 +415,23 @@
 		.session-workspace-favicon {
 		background-image: var(--favicon-open);
 	}
-	.session-workspace-group:is([open][data-active="true"], :has(:focus-visible))
-		> .session-workspace-heading
-		.session-workspace-favicon,
-	.session-workspace-heading:hover .session-workspace-favicon,
-	.session-workspace-group:has(
-			> .session-workspace-list > .session-sidebar-row[data-context-open]
+	.session-workspace-group:is(
+			:hover,
+			[open][data-active="true"],
+			:has(:is(:focus-visible, [data-context-open]))
 		)
-		> .session-workspace-heading
-		.session-workspace-favicon {
-		filter: none;
-		opacity: 1;
+		> .session-workspace-heading,
+	.session-workspace-group:has(
+			+ .session-workspace-peek:hover,
+			+ .session-workspace-peek :is(:focus-visible, [data-context-open])
+		)
+		> .session-workspace-heading {
+		color: var(--text);
+
+		& .session-workspace-favicon {
+			filter: none;
+			opacity: 1;
+		}
 	}
 	.session-workspace-name {
 		min-width: 0;
