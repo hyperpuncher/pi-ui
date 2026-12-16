@@ -467,6 +467,10 @@
 		overflow-clip-margin: unset;
 		object-fit: cover;
 	}
+	.prompt-attachment-image-content {
+		background: var(--surface-transparency);
+		background-size: 0.75rem 0.75rem;
+	}
 	.prompt-attachment-video-badge {
 		position: absolute;
 		inset: 0;

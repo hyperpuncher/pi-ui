@@ -385,6 +385,7 @@
 	}
 	.message-image {
 		object-fit: contain;
+		background: var(--surface-transparency);
 	}
 	.message-video {
 		width: auto;
@@ -428,6 +429,7 @@
 		max-height: calc(100dvh - 3rem);
 		border-radius: var(--radius-lg);
 		object-fit: contain;
+		background: var(--surface-transparency);
 		box-shadow: var(--shadow-xl);
 		cursor: zoom-out;
 		will-change: transform;

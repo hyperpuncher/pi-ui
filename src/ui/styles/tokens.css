@@ -37,6 +37,11 @@
 		--surface-code-light: oklch(97.67% 0 none);
 		--surface-code-dark: oklch(15.33% 0 none);
 		--surface-code: light-dark(var(--surface-code-light), var(--surface-code-dark));
+		--surface-transparency: repeating-conic-gradient(
+				light-dark(oklch(88% 0 none), oklch(18% 0 none)) 0 25%,
+				light-dark(oklch(97% 0 none), oklch(26% 0 none)) 0 50%
+			)
+			0 0 / 1rem 1rem;
 
 		/* Text and interaction */
 		--text: light-dark(var(--gray-15), var(--gray-1));

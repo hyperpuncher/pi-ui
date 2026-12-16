@@ -142,6 +142,7 @@
 		}
 
 		& img[data-markdown="img"] {
+			background: var(--surface-transparency);
 			cursor: zoom-in;
 		}
 
