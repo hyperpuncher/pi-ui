@@ -15,7 +15,7 @@
         "@pierre/trees": "^1.3.0",
         "@pierre/words": "^0.3.0",
         "@types/bun": "^1.4.5",
-        "frag": "npm:@hyperpuncher/frag@^0.3.1",
+        "frag": "npm:@hyperpuncher/frag@^0.3.2",
         "open-props": "^1.7.23",
         "oxlint": "^1.98.0",
         "pele": "^1.13.0",
@@ -284,7 +284,7 @@
 
     "formdata-polyfill": ["formdata-polyfill@4.0.10", "", { "dependencies": { "fetch-blob": "^3.1.2" } }, "sha512-buewHzMvYL29jdeQTVILecSaZKnt/RJWjoZCF5OW60Z67/GmSLBkOFM7qh1PI3zFNtJbaZL5eQu1vLfazOwj4g=="],
 
-    "frag": ["@hyperpuncher/frag@0.3.1", "", {}, "sha512-2bdSOxUgmDCNiPmmnsmQsxcphOHa4ogR0MplTnOC95eKrm31tpzPULTjfsMBgaAHgp0m5eydrhfj5ow79xJelA=="],
+    "frag": ["@hyperpuncher/frag@0.3.2", "", {}, "sha512-t2sf3zyUL1Rs6pd6gQHAkupTKPpFCRCe1ZV0NOP2Lxeg8QeUSMKo8fY17wYWu1wbSzW2a06sNalplX+dsbqhXQ=="],
 
     "gaxios": ["gaxios@7.3.1", "", { "dependencies": { "extend": "^3.0.2", "https-proxy-agent": "^7.0.1", "node-fetch": "^3.3.2" } }, "sha512-kB3rzJV7d9juLZh8/56QTXCwQfxyhdOMdyYk1HdQKFtF8TJTDTZQJtixWIwXdE9Jji91mC41DUNpjleo4L4eAQ=="],
 
