@@ -4,6 +4,8 @@ const liveEdgeThresholdPx = 8;
 const scrollControlThresholdPx = 48;
 // Space left above a user message after a jump to it (matches --message-gap).
 const userRowOffsetPx = 32;
+const userTurnSelector =
+	"#message-list > .message-user:not(.message-user + .message-user)";
 const trimmedMessageLimit = 50;
 // Critically damped spring angular frequency (rad/s) for live-edge following.
 const followSpringOmega = 24;
@@ -600,7 +602,7 @@ function updateScrollControl(messages = messagesEl()) {
 function previousUserRow(messages) {
 	if (messages.scrollTop <= 0) return undefined;
 	const top = messages.getBoundingClientRect().top;
-	const rows = messages.querySelectorAll("#message-list > .message-user");
+	const rows = messages.querySelectorAll(userTurnSelector);
 	for (let index = rows.length - 1; index >= 0; index -= 1) {
 		if (rows[index].getBoundingClientRect().top < top) return rows[index];
 	}
@@ -752,7 +754,7 @@ export function scrollNextUser() {
 	const messages = messagesEl();
 	if (!messages) return;
 	const top = messages.getBoundingClientRect().top + userRowOffsetPx + 1;
-	for (const row of messages.querySelectorAll("#message-list > .message-user")) {
+	for (const row of messages.querySelectorAll(userTurnSelector)) {
 		if (row.getBoundingClientRect().top > top) {
 			scrollToUserRow(messages, row);
 			return;
