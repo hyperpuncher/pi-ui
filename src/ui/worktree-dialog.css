@@ -93,9 +93,6 @@
 		color: var(--text-muted);
 		font-size: var(--text-sm);
 	}
-	.worktree-create-fields .input:user-invalid {
-		border-color: var(--status-danger);
-	}
 	.worktree-base-select {
 		width: 100%;
 	}

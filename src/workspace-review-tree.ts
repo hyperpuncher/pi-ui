@@ -15,10 +15,10 @@ export const workspaceTreeStyle = [
 	"--trees-border-color-override: transparent",
 	"--trees-fg-override: var(--text)",
 	"--trees-font-family-override: var(--font-sans)",
-	"--trees-focus-ring-color-override: var(--text-muted)",
+	"--trees-focus-ring-color-override: var(--focus-ring)",
 	"--trees-padding-inline-override: 8px",
 	"--trees-scrollbar-gutter-override: 4px",
-	"--trees-search-bg-override: light-dark(var(--surface-base), var(--surface-control))",
+	"--trees-search-bg-override: transparent",
 	"--trees-selected-bg-override: var(--selection)",
 	"--trees-selected-focused-border-color-override: var(--text-muted)",
 	"--trees-status-added-override: var(--status-success)",
@@ -33,6 +33,19 @@ export const workspaceTreeStyle = [
 export const workspaceTreeUnsafeCss = `
 	[data-item-git-status] > [data-item-section='content'] { color: var(--trees-fg); }
 	[data-file-tree-virtualized-sticky='true'] { will-change: auto; }
+	[data-file-tree-search-input] {
+		border-radius: var(--radius-md);
+		box-shadow: inset 0 0 0 1px var(--border);
+		transition: box-shadow 130ms ease;
+	}
+	[data-file-tree-search-input]:hover {
+		box-shadow: inset 0 0 0 1px var(--border-hover);
+	}
+	[data-file-tree-search-input]:is(:focus-visible, [data-file-tree-search-input-fake-focus='true']) {
+		box-shadow: inset 0 0 0 1px var(--focus-ring);
+		outline: 2px solid transparent;
+		outline-offset: 1px;
+	}
 `;
 
 export const workspaceReviewTreeOptions = {

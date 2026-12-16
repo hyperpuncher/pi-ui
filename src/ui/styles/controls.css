@@ -28,7 +28,6 @@
 		text-decoration: none;
 		transition:
 			background-color 130ms ease,
-			border-color 130ms ease,
 			color 130ms ease,
 			opacity 130ms ease,
 			scale 70ms var(--ease-out);
@@ -38,9 +37,8 @@
 		}
 
 		&:focus-visible {
-			outline: 3px solid var(--focus-ring);
+			outline: 2px solid var(--focus-ring);
 			outline-offset: 0;
-			border-color: var(--focus-ring);
 		}
 	}
 
@@ -135,9 +133,9 @@
 	}
 
 	.btn:where([data-variant="outline"]) {
-		border-color: var(--border);
 		background: var(--surface-base);
 		color: var(--text);
+		box-shadow: inset 0 0 0 1px var(--border);
 		&:where(:not(:disabled):hover) {
 			background: var(--surface-muted);
 		}
@@ -171,13 +169,16 @@
 	}
 
 	:where(.input, .field > input, .field > textarea, .field > select),
-	.input-group {
-		border: 1px solid var(--border);
-		border-radius: var(--radius-lg);
+	.input-group:not(.raised-surface) {
+		border: 1px solid transparent;
+		border-radius: var(--radius-md);
 		background: transparent;
-		transition:
-			border-color 130ms ease,
-			box-shadow 130ms ease;
+		box-shadow: inset 0 0 0 1px var(--border);
+		transition: box-shadow 130ms ease;
+
+		&:not(:disabled):hover {
+			box-shadow: inset 0 0 0 1px var(--border-hover);
+		}
 	}
 
 	:where(.input, .field > input, .field > select) {
@@ -194,21 +195,15 @@
 	}
 
 	:where(.input, .field > input, .field > textarea, .field > select):focus-visible,
-	.input-group:focus-within {
+	.input-group:not(.raised-surface):focus-within {
+		box-shadow: inset 0 0 0 1px var(--focus-ring);
 		outline: 2px solid transparent;
 		outline-offset: 1px;
-		border-color: var(--focus-ring);
-		box-shadow: 0 0 0 3px var(--focus-ring);
 	}
 
-	:where(
-		.input,
-		.field > input,
-		.field > textarea,
-		.field > select,
-		.input-group:not(.raised-surface)
-	) {
-		background: light-dark(transparent, var(--surface-code));
+	:where(.input, .field > input, .field > textarea, .field > select):user-invalid,
+	.field[data-invalid="true"] > :where(input, textarea, select) {
+		box-shadow: inset 0 0 0 1px var(--status-danger);
 	}
 
 	.field {

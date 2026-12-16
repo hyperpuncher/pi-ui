@@ -119,9 +119,6 @@
 	.workspace-command {
 		max-height: min(26rem, calc(100dvh - 2rem));
 	}
-	.workspace-dialog > .command > search:focus-within {
-		border-color: var(--border);
-	}
 	.workspace-dialog-header,
 	.workspace-command-header,
 	.workspace-browser-bar,
@@ -177,22 +174,23 @@
 		padding-block-end: 0.125rem;
 	}
 	.workspace-jump-pill {
-		border: 1px solid var(--border);
+		border: 1px solid transparent;
 		border-radius: var(--radius-sm);
 		background: var(--surface-control);
 		padding: 0.125rem 0.5rem;
 		color: var(--text-muted);
 		font: var(--text-xs)/1.25 var(--font-mono);
+		box-shadow: inset 0 0 0 1px var(--border);
 	}
 	.workspace-jump-pill:is(:hover, :focus-visible) {
 		background: var(--surface-muted);
 		color: var(--text);
 	}
 	.workspace-jump-pill.active {
-		border-color: var(--focus-ring);
 		background: var(--surface-muted);
 		color: var(--text);
 		font-weight: 600;
+		box-shadow: inset 0 0 0 1px var(--focus-ring);
 	}
 	.workspace-menu {
 		flex: 1;
@@ -322,9 +320,6 @@
 		min-height: 0;
 		flex: 1;
 		flex-direction: column;
-	}
-	.command-tree > .command > search {
-		background: var(--surface-base);
 	}
 	.tree-menu {
 		min-height: 0;

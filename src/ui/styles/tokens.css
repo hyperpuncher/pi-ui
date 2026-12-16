@@ -50,6 +50,7 @@
 		--action-primary-text: light-dark(var(--gray-0), var(--gray-14));
 		--border: light-dark(oklch(90.33% 0 none), var(--gray-13));
 		--focus-ring: light-dark(var(--gray-4), var(--gray-6));
+		--border-hover: color-mix(in oklch, var(--focus-ring) 55%, var(--border));
 		--selection: light-dark(var(--gray-2), var(--gray-12));
 		--status-danger: var(--status-error);
 		--status-error: light-dark(

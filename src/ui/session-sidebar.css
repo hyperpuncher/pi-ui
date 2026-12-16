@@ -153,17 +153,18 @@
 		min-width: 0;
 		height: calc(1.5em + 0.25rem);
 		margin: -0.125rem -0.25rem;
-		border: 1px solid var(--border);
+		border: 1px solid transparent;
 		border-radius: var(--radius-sm);
 		background: light-dark(var(--surface-base), var(--surface-code));
 		padding: 0 calc(0.25rem - 1px);
+		box-shadow: inset 0 0 0 1px var(--border);
 		pointer-events: auto;
 		user-select: text;
 	}
 	.session-rename-input:focus-visible {
-		border-color: var(--focus-ring);
-		outline: 1px solid var(--focus-ring);
-		outline-offset: -1px;
+		box-shadow: inset 0 0 0 1px var(--focus-ring);
+		outline: 2px solid transparent;
+		outline-offset: 1px;
 	}
 
 	.session-row-actions {
