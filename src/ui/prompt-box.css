@@ -548,7 +548,6 @@
 		width: 1.25rem;
 		height: 1.25rem;
 		place-items: center;
-		border: 1px solid var(--action-primary);
 		border-radius: 999px;
 		background: var(--action-primary);
 		color: var(--action-primary-text);

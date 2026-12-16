@@ -55,25 +55,25 @@
 	.font-card {
 		display: block;
 		min-width: 0;
-		border: 1px solid var(--border);
+		border: 1px solid transparent;
 		border-radius: var(--radius-lg);
 		background: var(--surface-raised);
 		padding: 1rem;
 		text-align: start;
+		box-shadow: inset 0 0 0 1px var(--border);
 		cursor: pointer;
 		transition:
-			border-color 150ms var(--ease-out),
+			box-shadow 150ms var(--ease-out),
 			scale 150ms var(--ease-out);
 	}
 	.font-card:hover {
-		border-color: var(--focus-ring);
+		box-shadow: inset 0 0 0 1px var(--focus-ring);
 	}
 	.font-card:active {
 		scale: 0.985;
 	}
 	.font-card:has(input:checked) {
-		border-color: var(--action-primary);
-		box-shadow: 0 0 0 2px var(--action-primary);
+		box-shadow: inset 0 0 0 2px var(--action-primary);
 	}
 	.font-card:has(input:focus-visible) {
 		outline: 2px solid var(--focus-ring);
@@ -128,13 +128,21 @@
 		overflow: hidden;
 		content-visibility: auto;
 		contain-intrinsic-block-size: auto 8.75rem;
-		border: 1px solid var(--border);
+		border: 1px solid transparent;
 		border-radius: var(--radius-lg);
 		background: var(--surface-raised);
 		text-align: start;
-		transition:
-			border-color 130ms ease,
-			scale 130ms var(--ease-out);
+		transition: scale 130ms var(--ease-out);
+
+		&::after {
+			position: absolute;
+			inset: 0;
+			border-radius: inherit;
+			box-shadow: inset 0 0 0 1px var(--border);
+			pointer-events: none;
+			transition: box-shadow 130ms ease;
+			content: "" / "";
+		}
 	}
 	.code-theme-preview {
 		display: block;
@@ -174,17 +182,16 @@
 		box-shadow: 0 1px 2px oklch(0% 0 none / 35%);
 	}
 
-	.code-theme-card:hover {
-		border-color: var(--focus-ring);
+	.code-theme-card:hover::after {
+		box-shadow: inset 0 0 0 1px var(--focus-ring);
 	}
 
 	.code-theme-card:active {
 		scale: 0.985;
 	}
 
-	.code-theme-card[aria-pressed="true"] {
-		border-color: var(--action-primary);
-		box-shadow: 0 0 0 1px var(--action-primary);
+	.code-theme-card[aria-pressed="true"]::after {
+		box-shadow: inset 0 0 0 2px var(--action-primary);
 	}
 
 	.code-theme-card:disabled {
