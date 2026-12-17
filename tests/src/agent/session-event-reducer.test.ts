@@ -8,6 +8,7 @@ import {
 	type SessionEventReducerContext,
 	type SessionEventStateSink,
 } from "#src/agent/session-event-reducer.ts";
+import { AppStore } from "#src/state/app-store.ts";
 import type {
 	TranscriptMessage,
 	TranscriptMessageOptions,
@@ -57,8 +58,9 @@ class FakeState implements SessionEventStateSink {
 		this.updates.push({ id, patch });
 	}
 
-	syncStreamingText(role: "thought" | "assistant", text: string): void {
+	syncStreamingText(role: "thought" | "assistant", text: string): string {
 		(role === "thought" ? this.thoughts : this.assistant).push(text);
+		return `streaming-${role}-${this.thoughts.length + this.assistant.length}`;
 	}
 
 	finishAssistant(): void {
@@ -170,6 +172,185 @@ test("syncs the current segment snapshot across multiple blocks and after tool c
 	);
 	assertEquals(state.thoughts, ["first\n\nsecond"]);
 	assertEquals(state.assistant, ["after tool"]);
+});
+
+test("updates existing segment rows in place on late or interleaved block events", () => {
+	const store = new AppStore();
+	const { context: baseContext } = fixture();
+	const tools = createSessionEventToolState();
+	const context: SessionEventReducerContext = {
+		...baseContext,
+		state: store,
+		tools,
+		convertMessage: () => [],
+	};
+	const assistantStart = { role: "assistant" as const, content: [], timestamp: 1 };
+	const thinking = { type: "thinking" as const, thinking: "think" };
+	const text = { type: "text" as const, text: "answer" };
+
+	reduceSessionEvent(
+		event({ type: "message_start", message: assistantStart }),
+		context,
+	);
+	reduceSessionEvent(
+		event({
+			type: "message_update",
+			message: assistantStart,
+			assistantMessageEvent: {
+				type: "thinking_delta",
+				contentIndex: 0,
+				delta: "think",
+				partial: { content: [thinking] },
+			},
+		}),
+		context,
+	);
+	reduceSessionEvent(
+		event({
+			type: "message_update",
+			message: assistantStart,
+			assistantMessageEvent: {
+				type: "text_delta",
+				contentIndex: 1,
+				delta: "answer",
+				partial: { content: [thinking, text] },
+			},
+		}),
+		context,
+	);
+	// Interleaved thinking_delta and late thinking_end (as in openai-completions) update
+	// the existing thought row in place instead of appending a duplicate after the reply.
+	const updatedThinking = { type: "thinking" as const, thinking: "think more" };
+	reduceSessionEvent(
+		event({
+			type: "message_update",
+			message: assistantStart,
+			assistantMessageEvent: {
+				type: "thinking_delta",
+				contentIndex: 0,
+				delta: " more",
+				partial: { content: [updatedThinking, text] },
+			},
+		}),
+		context,
+	);
+	reduceSessionEvent(
+		event({
+			type: "message_update",
+			message: assistantStart,
+			assistantMessageEvent: {
+				type: "thinking_end",
+				contentIndex: 0,
+				content: "think more",
+				partial: { content: [updatedThinking, text] },
+			},
+		}),
+		context,
+	);
+	const withToolCall = {
+		content: [
+			updatedThinking,
+			{ type: "text" as const, text: "answer final" },
+			{ type: "toolCall" as const, id: "call-1", name: "read", arguments: {} },
+		],
+	};
+	reduceSessionEvent(
+		event({
+			type: "message_update",
+			message: assistantStart,
+			assistantMessageEvent: {
+				type: "toolcall_start",
+				contentIndex: 2,
+				partial: withToolCall,
+			},
+		}),
+		context,
+	);
+	reduceSessionEvent(
+		event({
+			type: "message_update",
+			message: assistantStart,
+			assistantMessageEvent: {
+				type: "text_end",
+				contentIndex: 1,
+				content: "answer final",
+				partial: withToolCall,
+			},
+		}),
+		context,
+	);
+	reduceSessionEvent(
+		event({
+			type: "message_end",
+			message: { ...assistantStart, stopReason: "toolUse" as const },
+		}),
+		context,
+	);
+	assertEquals(
+		store.transcript.allMessages.map(({ role, text }) => ({ role, text })),
+		[
+			{ role: "thought", text: "think more" },
+			{ role: "assistant", text: "answer final" },
+			{ role: "tool", text: "preview:read" },
+		],
+	);
+});
+
+test("merges multiple thinking blocks in the same segment without duplicating after thinking_end", () => {
+	const store = new AppStore();
+	const { context: baseContext } = fixture();
+	const context: SessionEventReducerContext = {
+		...baseContext,
+		state: store,
+		convertMessage: () => [],
+	};
+	const assistantStart = { role: "assistant" as const, content: [], timestamp: 1 };
+	const first = { type: "thinking" as const, thinking: "first" };
+	const second = { type: "thinking" as const, thinking: "second" };
+
+	reduceSessionEvent(
+		event({
+			type: "message_update",
+			message: assistantStart,
+			assistantMessageEvent: {
+				type: "thinking_delta",
+				contentIndex: 0,
+				delta: "first",
+				partial: { content: [first] },
+			},
+		}),
+		context,
+	);
+	reduceSessionEvent(
+		event({
+			type: "message_update",
+			message: assistantStart,
+			assistantMessageEvent: {
+				type: "thinking_end",
+				contentIndex: 0,
+				content: "first",
+				partial: { content: [first] },
+			},
+		}),
+		context,
+	);
+	reduceSessionEvent(
+		event({
+			type: "message_update",
+			message: assistantStart,
+			assistantMessageEvent: {
+				type: "thinking_delta",
+				contentIndex: 1,
+				delta: "second",
+				partial: { content: [first, second] },
+			},
+		}),
+		context,
+	);
+	assertEquals(
+		store.transcript.allMessages.map(({ role, text }) => ({ role, text })),
+		[{ role: "thought", text: "first\n\nsecond" }],
+	);
 });
 
 test("reduces agent, message, queue, and completion events", () => {

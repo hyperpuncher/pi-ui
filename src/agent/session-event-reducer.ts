@@ -33,8 +33,12 @@ export type SessionEventStateSink = {
 		options?: TranscriptMessageOptions,
 	): string;
 	updateMessage(id: string, patch: Partial<Omit<TranscriptMessage, "id">>): void;
-	syncStreamingText(role: "thought" | "assistant", text: string): void;
-	finishThought?(): void;
+	syncStreamingText(
+		role: "thought" | "assistant",
+		text: string,
+		targetId?: string,
+	): string;
+	finishThought?(targetId?: string): void;
 	finishAssistant(): void;
 	showRecentMessages(): void;
 	setActivityText(activityText: string | undefined): void;
@@ -44,6 +48,7 @@ export type SessionEventStateSink = {
 export type SessionEventToolState = {
 	messageIds: Map<string, string>;
 	previewMessages: Map<number, { id: string; argumentPrefix: string | undefined }>;
+	segmentMessages: Map<string, string>;
 	callArgs: Map<string, ToolArguments>;
 };
 
@@ -51,6 +56,7 @@ export function createSessionEventToolState(): SessionEventToolState {
 	return {
 		messageIds: new Map(),
 		previewMessages: new Map(),
+		segmentMessages: new Map(),
 		callArgs: new Map(),
 	};
 }
@@ -58,6 +64,7 @@ export function createSessionEventToolState(): SessionEventToolState {
 export function clearSessionEventToolState(tools: SessionEventToolState): void {
 	tools.messageIds.clear();
 	tools.previewMessages.clear();
+	tools.segmentMessages.clear();
 	tools.callArgs.clear();
 }
 
@@ -67,6 +74,7 @@ export function cloneSessionEventToolState(
 	return {
 		messageIds: new Map(tools.messageIds),
 		previewMessages: new Map(tools.previewMessages),
+		segmentMessages: new Map(tools.segmentMessages),
 		callArgs: new Map(tools.callArgs),
 	};
 }
@@ -85,6 +93,7 @@ export function restoreSessionEventToolState(
 ): void {
 	restoreMap(target.messageIds, source.messageIds);
 	restoreMap(target.previewMessages, source.previewMessages);
+	restoreMap(target.segmentMessages, source.segmentMessages);
 	restoreMap(target.callArgs, source.callArgs);
 }
 
@@ -134,15 +143,19 @@ function earlyPreviewArgs(prefix: string): Record<string, string> | undefined {
 	}
 }
 
-/** Current segment's streamed text from the authoritative partial snapshot. */
-function currentSegmentText(
+/** Segment bounds and text around contentIndex from the authoritative partial snapshot. */
+function segmentSnapshot(
 	content: AssistantEventMessage["content"],
+	contentIndex: number,
 	type: "thinking" | "text",
-): string {
-	let start = content.length;
+): { start: number; text: string } {
+	const clampedIndex = Math.max(0, Math.min(contentIndex, content.length));
+	let start = clampedIndex;
 	while (start > 0 && content[start - 1]?.type !== "toolCall") start -= 1;
+	let end = clampedIndex;
+	while (end < content.length && content[end]?.type !== "toolCall") end += 1;
 	const parts: string[] = [];
-	for (let index = start; index < content.length; index += 1) {
+	for (let index = start; index < end; index += 1) {
 		const block = content[index];
 		if (type === "thinking" && block?.type === "thinking" && block.thinking) {
 			parts.push(block.thinking);
@@ -150,7 +163,10 @@ function currentSegmentText(
 			parts.push(block.text);
 		}
 	}
-	return parts.join(type === "thinking" ? "\n\n" : "");
+	return {
+		start,
+		text: parts.join(type === "thinking" ? "\n\n" : ""),
+	};
 }
 
 export function reduceSessionEvent(
@@ -192,6 +208,9 @@ export function reduceSessionEvent(
 			state.setActivityText("Working…");
 			break;
 		case "message_start":
+			if (event.message.role === "assistant") {
+				tools.segmentMessages.clear();
+			}
 			if (event.message.role === "toolResult") {
 				const id = tools.messageIds.get(event.message.toolCallId);
 				if (id && event.message.nestedCalls) {
@@ -284,15 +303,20 @@ export function reduceSessionEvent(
 					assistantEvent.type === "thinking_end"
 						? "thinking"
 						: "text";
-				const text = currentSegmentText(assistantEvent.partial.content, block);
-				if (text) {
-					state.syncStreamingText(
-						block === "thinking" ? "thought" : "assistant",
-						text,
-					);
-				}
+				const role = block === "thinking" ? "thought" : "assistant";
+				const { start, text } = segmentSnapshot(
+					assistantEvent.partial.content,
+					assistantEvent.contentIndex,
+					block,
+				);
+				const key = `${start}:${role}`;
+				const existingId = tools.segmentMessages.get(key);
+				const id = text
+					? state.syncStreamingText(role, text, existingId)
+					: existingId;
+				if (id && !existingId) tools.segmentMessages.set(key, id);
 				if (assistantEvent.type === "thinking_end") {
-					state.finishThought?.();
+					state.finishThought?.(id);
 				}
 			}
 			break;
@@ -300,6 +324,7 @@ export function reduceSessionEvent(
 		case "message_end":
 			if (event.message.role === "assistant") {
 				state.finishAssistant();
+				tools.segmentMessages.clear();
 				if (
 					event.message.stopReason === "error" &&
 					!isAbortErrorMessage(event.message.errorMessage)

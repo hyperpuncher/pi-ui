@@ -413,22 +413,34 @@ export class AppStore {
 		if (!this.transcript.updateMessage(id, patch)) return;
 		this.presentation?.messageUpdated(id);
 	}
-	syncStreamingText(role: "thought" | "assistant", text: string): void {
-		if (role === "assistant" && this.transcript.activeThoughtMessageId) {
-			this.finishThought();
-		}
-		const existingId =
+	syncStreamingText(
+		role: "thought" | "assistant",
+		text: string,
+		targetId?: string,
+	): string {
+		const activeId =
 			role === "thought"
 				? this.transcript.activeThoughtMessageId
 				: this.transcript.activeAssistantMessageId;
-		const previousText = existingId
-			? this.transcript.getMessage(existingId)?.text
+		if (targetId && targetId !== activeId) {
+			if (this.transcript.getMessage(targetId)?.text !== text) {
+				this.updateMessage(targetId, { text });
+			}
+			return targetId;
+		}
+		if (role === "assistant" && this.transcript.activeThoughtMessageId) {
+			this.finishThought();
+		}
+		const previousText = activeId
+			? this.transcript.getMessage(activeId)?.text
 			: undefined;
 		const id = this.transcript.syncStreamingText(role, text);
-		if (!existingId) this.presentation?.messageAppended(id, role);
+		if (!activeId) this.presentation?.messageAppended(id, role);
 		else if (previousText !== text) this.presentation?.streamingMessageChanged(id);
+		return id;
 	}
-	finishThought(): void {
+	finishThought(targetId?: string): void {
+		if (targetId && this.transcript.activeThoughtMessageId !== targetId) return;
 		const thoughtId = this.transcript.finishThought();
 		if (thoughtId !== undefined) this.presentation?.assistantFinished({ thoughtId });
 	}
