@@ -75,7 +75,7 @@ jobs:
             - uses: oven-sh/setup-bun@v2
             - name: generate release manifest
               run: bun scripts/generate-release-manifest.ts dist "$GITHUB_REF_NAME"
-            - uses: hyperpuncher/release-notes@v1
+            - uses: hyperpuncher/actions/release-notes@v1
               id: notes
             - run: gh release create "$GITHUB_REF_NAME" dist/* --verify-tag --title "$GITHUB_REF_NAME" --notes-file "${{ steps.notes.outputs.path }}"
             # npm trusts only npm.yml, so npm.yml must start its own run.
@@ -83,20 +83,22 @@ jobs:
 
     aur:
         needs: [release]
-        permissions:
-            contents: read
-        uses: ./.github/workflows/aur.yml
+        uses: hyperpuncher/actions/.github/workflows/publish-aur.yml@v1
         with:
             tag: ${{ github.ref_name }}
+            name: pi-ui
+            bin_template: packaging/aur/PKGBUILD.in
         secrets:
             AUR_KEY: ${{ secrets.AUR_KEY }}
 
     homebrew:
         needs: [release]
-        permissions:
-            contents: read
-        uses: ./.github/workflows/homebrew.yml
+        uses: hyperpuncher/actions/.github/workflows/publish-homebrew.yml@v1
         with:
             tag: ${{ github.ref_name }}
+            name: pi-ui
+            assets: |
+                SHA256_DARWIN_ARM64=pi-ui-darwin-arm64.tar.zst
+                SHA256_DARWIN_X64=pi-ui-darwin-x64.tar.zst
         secrets:
             GH_PAT: ${{ secrets.GH_PAT }}
