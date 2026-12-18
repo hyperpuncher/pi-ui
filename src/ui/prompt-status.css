@@ -197,6 +197,9 @@
 		}
 	}
 
+	.update-badge {
+		font-variant-numeric: tabular-nums;
+	}
 	.update-badge > svg {
 		color: var(--action-primary);
 	}
