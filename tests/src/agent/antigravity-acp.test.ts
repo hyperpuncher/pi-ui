@@ -226,6 +226,30 @@ test("pi native compact() runs in an isolated ACP session and session_compact re
 	}
 });
 
+test("aborting a running turn ends the stream immediately without waiting on agy", async () => {
+	const { handlers, model, streamSimple } = await launchFakeAgy();
+	try {
+		const controller = new AbortController();
+		const startedAt = performance.now();
+		let lastEvent: any;
+		for await (const event of streamSimple(
+			model,
+			{ messages: [{ role: "user", content: "stall on cancel", timestamp: 0 }] },
+			{ signal: controller.signal },
+		)) {
+			lastEvent = event;
+			if (event.type === "text_delta") {
+				controller.abort();
+			}
+		}
+		expect(lastEvent.type).toBe("error");
+		expect(lastEvent.reason).toBe("aborted");
+		expect(performance.now() - startedAt).toBeLessThan(2_000);
+	} finally {
+		handlers.get("session_shutdown")?.();
+	}
+});
+
 test("stopReason refusal surfaces as a quota-exhausted error", async () => {
 	const { handlers, collect } = await launchFakeAgy();
 	try {

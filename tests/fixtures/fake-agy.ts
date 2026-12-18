@@ -102,6 +102,14 @@ async function handle(msg: {
 			if (msg.params.prompt?.[0]?.text === "trigger refusal") {
 				return reply({ stopReason: "refusal" });
 			}
+			if (msg.params.prompt?.[0]?.text === "stall on cancel") {
+				update({
+					sessionUpdate: "agent_message_chunk",
+					content: { type: "text", text: "partial" },
+				});
+				await sleep(5_000);
+				return reply({ stopReason: "cancelled" });
+			}
 			if (msg.params.prompt?.some((b) => b.text === "echo prompt blocks")) {
 				update({
 					sessionUpdate: "agent_message_chunk",

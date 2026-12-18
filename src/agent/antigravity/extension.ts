@@ -787,12 +787,20 @@ export function antigravityAcpExtension(
 				isError: true,
 			});
 		}
+		if (cancelled) {
+			run.queue.length = 0;
+			if (run.segment) finalizeRun(run);
+			else if (activeRun === run) activeRun = undefined;
+			return;
+		}
 		drainRun(run);
 	}
 
 	function cancelRun(run: AcpRun): void {
+		if (run.outcome) return;
 		mcpServer?.abortActive();
 		client?.cancel(run.sessionId);
+		finishRun(run, { kind: "done", result: { stopReason: "cancelled" } });
 	}
 
 	function attachSegment(
@@ -802,8 +810,6 @@ export function antigravityAcpExtension(
 		signal: AbortSignal | undefined,
 	): void {
 		const onAbort = () => cancelRun(run);
-		if (signal?.aborted) onAbort();
-		else signal?.addEventListener("abort", onAbort, { once: true });
 		run.segment = {
 			stream,
 			partial,
@@ -815,6 +821,11 @@ export function antigravityAcpExtension(
 			detach: () => signal?.removeEventListener("abort", onAbort),
 		};
 		stream.push({ type: "start", partial });
+		if (signal?.aborted) {
+			onAbort();
+			return;
+		}
+		signal?.addEventListener("abort", onAbort, { once: true });
 		drainRun(run);
 	}
 
@@ -1110,6 +1121,7 @@ export function antigravityAcpExtension(
 			let isFresh = false;
 			let activeClient: AcpClient;
 			try {
+				options?.signal?.throwIfAborted();
 				activeClient = await ensureClient();
 				if (stateless) {
 					const created = await activeClient.newSession(currentCwd, {
@@ -1172,6 +1184,7 @@ export function antigravityAcpExtension(
 						currentThoughtValue = targetThought;
 					}
 				}
+				options?.signal?.throwIfAborted();
 			} catch (error) {
 				const aborted = options?.signal?.aborted === true;
 				partial.stopReason = aborted ? "aborted" : "error";
