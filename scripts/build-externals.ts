@@ -1,6 +1,5 @@
-/** Unused dynamic Shiki backend subpaths (keeps static `shiki/textmate` bundled). */
+/** Unused dynamic Shiki backend subpaths (keeps static `shiki/core` and `shiki/textmate` bundled). */
 export const shikiExternals = [
-	"shiki/core",
 	"shiki/langs",
 	"shiki/themes",
 	"shiki/wasm",

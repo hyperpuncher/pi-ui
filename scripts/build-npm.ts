@@ -1,4 +1,5 @@
 import { chmod, mkdir, rm } from "node:fs/promises";
+import { builtinModules } from "node:module";
 
 import { fragPlugin } from "frag/plugin";
 
@@ -33,3 +34,23 @@ const worker = await Bun.build({
 });
 for (const log of worker.logs) console.warn(log);
 await chmod(executable, 0o755);
+
+const builtins = new Set(builtinModules);
+const source = (await Bun.file(executable).text()).replace(/^#!.*\n/, "");
+const leaked = [
+	...new Set(
+		new Bun.Transpiler({ loader: "js" })
+			.scanImports(source)
+			.filter(
+				(entry) =>
+					entry.kind === "import-statement" &&
+					!entry.path.startsWith("node:") &&
+					!entry.path.startsWith("bun") &&
+					!builtins.has(entry.path),
+			)
+			.map((entry) => entry.path),
+	),
+];
+if (leaked.length > 0) {
+	throw new Error(`npm bundle has unresolved static imports: ${leaked.join(", ")}`);
+}
