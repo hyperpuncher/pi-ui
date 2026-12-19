@@ -54,6 +54,6 @@ test("keepalive streams flush SSE headers immediately even with empty initial ou
 	} finally {
 		clearTimeout(timeout);
 		controller.abort();
-		server.stop(true);
+		await server.stop(true);
 	}
 });

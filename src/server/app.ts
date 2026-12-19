@@ -99,7 +99,7 @@ export async function createApp(options: CreateAppOptions = {}) {
 	if (!(await preloadToolHighlighterPromise)) {
 		console.error("Failed to preload tool highlighter");
 	}
-	workspaceReview.open(store.workspacePath);
+	void workspaceReview.open(store.workspacePath);
 	const transferredFiles = await transferredFilesReady;
 	const resources: RouteResources = { host, sessionImages, htmlPages };
 	const updates = new UpdateController({

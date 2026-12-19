@@ -156,7 +156,7 @@ export class SessionCatalog {
 	}
 
 	async refresh(
-		prepare: () => Promise<PreparedSessionList> = SessionCatalog.prepare,
+		prepare: () => Promise<PreparedSessionList> = () => SessionCatalog.prepare(),
 		options: SessionCatalogOptions = {},
 	): Promise<void> {
 		if (this.disposed) return;

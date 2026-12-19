@@ -55,7 +55,9 @@ export class WorkspaceReviewController {
 		this.debounceMs = options?.debounceMs ?? defaultDebounceMs;
 		store.prepareWorkspace = (path) => this.prepare(path);
 		store.refreshWorkspace = (refreshOptions) => this.refresh(refreshOptions);
-		store.listenForWorkspacePath((path) => this.open(path));
+		store.listenForWorkspacePath((path) => {
+			void this.open(path);
+		});
 	}
 
 	async prepare(path: string): Promise<WorkspaceReviewSnapshot> {

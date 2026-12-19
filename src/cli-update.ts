@@ -41,7 +41,7 @@ export async function runUpdateCommand(args: readonly string[]): Promise<void> {
 		await installStandaloneUpdate({
 			version: update.latestVersion,
 			asset: update.asset,
-			onProgress: progress.report,
+			onProgress: (state) => progress.report(state),
 		});
 	} finally {
 		progress.finish();

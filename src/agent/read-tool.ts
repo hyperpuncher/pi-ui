@@ -44,7 +44,7 @@ export function createBunReadToolDefinition(cwd: string) {
 			},
 		},
 	});
-	const execute = definition.execute;
+	const execute = definition.execute.bind(definition);
 	definition.execute = async (...args: Parameters<typeof execute>) => {
 		const result = await execute(...args);
 		const note = dequeue(pendingNotes, args[1].path);

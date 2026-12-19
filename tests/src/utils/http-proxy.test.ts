@@ -30,8 +30,8 @@ const server = Bun.serve({
 });
 const targetUrl = `http://127.0.0.1:${server.port}/`;
 
-afterAll(() => {
-	server.stop(true);
+afterAll(async () => {
+	await server.stop(true);
 });
 
 async function withProxyEnv<T>(

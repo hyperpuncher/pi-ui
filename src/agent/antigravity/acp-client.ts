@@ -325,7 +325,7 @@ export class AcpClient {
 		this.rejectAll(new Error("Antigravity ACP client disposed"));
 		if (this.proc) {
 			try {
-				this.proc.stdin.end();
+				void this.proc.stdin.end();
 			} catch {
 				// ignore
 			}
@@ -342,7 +342,7 @@ export class AcpClient {
 		if (!this.isRunning || !this.proc) {
 			throw new Error("Antigravity ACP process is not running");
 		}
-		this.proc.stdin.write(`${JSON.stringify(message)}\n`);
+		void this.proc.stdin.write(`${JSON.stringify(message)}\n`);
 		void this.proc.stdin.flush();
 	}
 

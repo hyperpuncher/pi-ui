@@ -230,11 +230,11 @@ export type RuntimeControllerDependencies = Readonly<{
 
 const runtimeControllerDependencies: RuntimeControllerDependencies = {
 	createRuntime: createAgentSessionRuntime,
-	prepareSessions: SessionCatalog.prepare,
-	createSessionManager: SessionManager.create,
-	createMemorySessionManager: SessionManager.inMemory,
-	forkSessionManager: SessionManager.forkFrom,
-	openSessionManager: SessionManager.open,
+	prepareSessions: (...args) => SessionCatalog.prepare(...args),
+	createSessionManager: (...args) => SessionManager.create(...args),
+	createMemorySessionManager: (...args) => SessionManager.inMemory(...args),
+	forkSessionManager: (...args) => SessionManager.forkFrom(...args),
+	openSessionManager: (...args) => SessionManager.open(...args),
 	assertSessionCwdExists,
 	moveToTrash,
 	shareSession,

@@ -25,18 +25,32 @@ jobs:
                     - name: windows-x64
                       os: windows-2025
                     - name: windows-arm64
-                      os: windows-2025
-                      target: bun-windows-arm64
+                      os: windows-11-arm
 
         steps:
             - uses: actions/checkout@v7
             - uses: oven-sh/setup-bun@v2
             - name: install dependencies
               run: bun ci
+            - name: build assets
+              run: bun run assets:build
+            - name: record linux startup order
+              if: startsWith(matrix.name, 'linux-')
+              shell: bash
+              run: |
+                  PI_UI_AOT_RECORD_ORDER=1 bun scripts/build.ts
+                  BUN_AOT_ORDER_OUT=/tmp/startup.order PI_UI_HOST=127.0.0.1 PI_UI_PORT=47911 ./dist/pi-ui > /dev/null 2>&1 &
+                  pid=$!
+                  for _ in $(seq 1 100); do
+                    if curl -fsS http://127.0.0.1:47911/ > /dev/null 2>&1; then break; fi
+                    sleep 0.05
+                  done
+                  kill -KILL "$pid" 2>/dev/null || true
+                  wait "$pid" 2>/dev/null || true
             - name: build executable
               env:
-                  PI_UI_BUILD_TARGET: ${{ matrix.target }}
-              run: bun run build
+                  PI_UI_AOT_ORDER: ${{ startsWith(matrix.name, 'linux-') && '/tmp/startup.order' || '' }}
+              run: bun scripts/build.ts
             - name: package artifact
               shell: bash
               env:

@@ -559,7 +559,7 @@ test("slash search is shared across connections and survives reconnect", async (
 	await readUntil(secondReader, (text) =>
 		text.includes("event: datastar-patch-signals"),
 	);
-	state.renderer.setSlashSearch("review");
+	void state.renderer.setSlashSearch("review");
 	const firstFiltered = await readUntil(firstReader, (text) =>
 		text.includes("event: datastar-patch-signals"),
 	);

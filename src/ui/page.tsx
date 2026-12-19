@@ -215,7 +215,7 @@ export function renderPage(
 							evt.preventDefault();
 							$._isDraggingFile = false;
 							window.piUi.fileTransfer.resetDrag();
-							window.piUi.fileTransfer.insert(evt.dataTransfer);
+							void window.piUi.fileTransfer.insert(evt.dataTransfer);
 						}
 					},
 				}}

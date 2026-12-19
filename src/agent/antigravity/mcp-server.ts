@@ -405,7 +405,7 @@ export function startPiUiMcpServer(
 			abortActive();
 			lastCodemodeTrace = undefined;
 			lastRenderedHtmlPage = undefined;
-			server.stop(true);
+			void server.stop(true);
 		},
 	};
 }

@@ -231,7 +231,7 @@ function renderAuthenticationFlow(dialog: AppAuthDialog) {
 }
 
 const copyDeviceCodeAction = ds((_, el) => {
-	window.piUi.copyText(el.dataset.code ?? "").then((copied) => {
+	void window.piUi.copyText(el.dataset.code ?? "").then((copied) => {
 		$._authCopyStatus = copied ? "Code copied." : "Copy the code shown above.";
 	});
 });

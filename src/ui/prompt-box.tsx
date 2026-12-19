@@ -155,7 +155,9 @@ export function renderPromptBox(state: AppStateSnapshot): string {
 									window.piUi.fileTransfer.hasFiles(evt.clipboardData)
 								) {
 									evt.preventDefault();
-									window.piUi.fileTransfer.insert(evt.clipboardData);
+									void window.piUi.fileTransfer.insert(
+										evt.clipboardData,
+									);
 								}
 							}}
 							data-on:keydown={(evt, el) => {
@@ -195,7 +197,7 @@ export function renderPromptBox(state: AppStateSnapshot): string {
 									const submittedPrompt = $.prompt;
 									$._promptSubmitting = true;
 									window.piUi.prompt.clear();
-									window.piUi.fileTransfer.submit(
+									void window.piUi.fileTransfer.submit(
 										evt.altKey
 											? endpoints.promptFollowUp
 											: endpoints.prompt,

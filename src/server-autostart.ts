@@ -43,7 +43,7 @@ export function serverAutostartConfig(
 	runtime: ServerRuntime = currentServerRuntime(),
 ): ServerAutostartConfig {
 	if (platform !== "linux" && platform !== "darwin" && platform !== "windows") {
-		throw new Error(`server autostart is not supported on ${platform}`);
+		throw new Error(`server autostart is not supported on ${String(platform)}`);
 	}
 	const home = homedir();
 	if (!home) throw new Error("could not determine the user home directory");

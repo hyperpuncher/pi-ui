@@ -70,7 +70,7 @@ export class TransferredFileStore {
 					if (written > MAX_TRANSFER_FILE_BYTES) {
 						throw new TransferredFileError(fileTooLargeError());
 					}
-					writer.write(chunk);
+					await writer.write(chunk);
 				}
 			}
 			ended = true;

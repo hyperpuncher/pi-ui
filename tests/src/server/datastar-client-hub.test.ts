@@ -116,7 +116,7 @@ test("hub removes a client after a failed send", () => {
 		},
 	};
 	const factory: ConstructorParameters<typeof DatastarClientHub>[0] = (start) => {
-		start(stream);
+		void start(stream);
 		return new Response();
 	};
 	const hub = new DatastarClientHub(factory);

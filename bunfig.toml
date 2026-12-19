@@ -10,3 +10,7 @@ useTabs = true
 sortImports = true
 sortPackageJson = true
 ignorePatterns = ["config.schema.json", "static/vendor/**"]
+
+[lint]
+typeAware = true
+ignorePatterns = ["static/build/**", "static/vendor/**"]

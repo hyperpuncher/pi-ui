@@ -9,7 +9,7 @@ import { isString, type JsonValue } from "#src/utils/type-guards.ts";
 function stringListStore(defaultPath: () => string) {
 	let pendingWrite = Promise.resolve();
 	return {
-		async read(path = defaultPath()): Promise<string[]> {
+		read: async (path = defaultPath()): Promise<string[]> => {
 			try {
 				const value: JsonValue = await Bun.file(path).json();
 				return Array.isArray(value)
@@ -20,7 +20,10 @@ function stringListStore(defaultPath: () => string) {
 				throw error;
 			}
 		},
-		async write(entries: readonly string[], path = defaultPath()): Promise<string[]> {
+		write: async (
+			entries: readonly string[],
+			path = defaultPath(),
+		): Promise<string[]> => {
 			const normalized = uniqueStrings(entries.map((entry) => entry.trim()));
 			const write = pendingWrite.then(async () => {
 				await mkdir(dirname(path), { recursive: true });
