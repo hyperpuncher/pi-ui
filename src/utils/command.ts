@@ -37,11 +37,11 @@ export async function outputCommand(
 					.bytes()
 					.then((bytes) => ({ bytes, exceeded: false }))
 			: readBounded(child.stdout, options.maxOutputBytes, () => child.kill());
-	const [stdoutResult, stderr, code] = await Promise.all([
-		stdoutPromise,
-		new Response(child.stderr).bytes(),
-		child.exited,
-	]);
+	const { stdoutResult, stderr, code } = await Promise.allKeyed({
+		stdoutResult: stdoutPromise,
+		stderr: new Response(child.stderr).bytes(),
+		code: child.exited,
+	});
 	return {
 		code,
 		stdout: stdoutResult.bytes,

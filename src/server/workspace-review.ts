@@ -52,12 +52,20 @@ export type WorkspaceReviewMetadataCache = {
 };
 
 async function readWorkspaceMetadata(root: string) {
-	const [headResult, logResult, branchResult] = await Promise.all([
-		git(root, "rev-parse", "--verify", "HEAD"),
-		git(root, "log", "-n", String(workspaceReviewHistoryPageSize), ...commitLogArgs),
-		git(root, "symbolic-ref", "--quiet", "--short", "HEAD"),
-	]);
-	return { root, headResult, logResult, branchResult };
+	return {
+		root,
+		...(await Promise.allKeyed({
+			headResult: git(root, "rev-parse", "--verify", "HEAD"),
+			logResult: git(
+				root,
+				"log",
+				"-n",
+				String(workspaceReviewHistoryPageSize),
+				...commitLogArgs,
+			),
+			branchResult: git(root, "symbolic-ref", "--quiet", "--short", "HEAD"),
+		})),
+	};
 }
 
 export async function readWorkspaceReview(

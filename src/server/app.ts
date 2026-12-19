@@ -39,13 +39,13 @@ export type CreateAppOptions = Readonly<{
 
 export async function createApp(options: CreateAppOptions = {}) {
 	const transferredFilesReady = TransferredFileStore.create();
-	const [staticAssets, appConfig, pinnedSessionPaths, collapsedSessionWorkspaces] =
-		await Promise.all([
-			createStaticAssetServer(staticRoot),
-			ensureAppConfig(),
-			readPinnedSessions(),
-			readCollapsedWorkspaces(),
-		]);
+	const { staticAssets, appConfig, pinnedSessionPaths, collapsedSessionWorkspaces } =
+		await Promise.allKeyed({
+			staticAssets: createStaticAssetServer(staticRoot),
+			appConfig: ensureAppConfig(),
+			pinnedSessionPaths: readPinnedSessions(),
+			collapsedSessionWorkspaces: readCollapsedWorkspaces(),
+		});
 	setActiveKeybinds(parseKeybindOverrides(appConfig.keybinds));
 	const codeTheme = validCodeThemes(appConfig.codeTheme) ?? defaultCodeThemes();
 	const fonts = validFonts(appConfig.fonts) ?? defaultFonts();
