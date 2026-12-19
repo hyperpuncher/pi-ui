@@ -12,7 +12,7 @@ export function appRenderSnapshot(
 			overrides.projectRoot ?? overrides.workspacePath ?? store.projectRoot,
 	};
 	return Object.defineProperties(
-		Object.create(store),
+		Object.create(store) as AppStateSnapshot,
 		Object.fromEntries(
 			Object.entries(values).map(([key, value]) => [key, { value }]),
 		),

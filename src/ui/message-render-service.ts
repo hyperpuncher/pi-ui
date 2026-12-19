@@ -388,7 +388,7 @@ export class MessageRenderService {
 		}
 		const messages = this.store.transcript.allMessages;
 		let cursor = index + 1;
-		while (cursor < messages.length && isActivityRole(messages[cursor]!.role)) {
+		while (cursor < messages.length && isActivityRole(messages[cursor].role)) {
 			cursor += 1;
 		}
 		const next = messages[cursor];
@@ -401,10 +401,10 @@ export class MessageRenderService {
 		const ids: string[] = [];
 		for (
 			let cursor = messageIndex - 1;
-			cursor >= 0 && isActivityRole(messages[cursor]!.role);
+			cursor >= 0 && isActivityRole(messages[cursor].role);
 			cursor -= 1
 		) {
-			ids.push(messages[cursor]!.id);
+			ids.push(messages[cursor].id);
 		}
 		return ids;
 	}
@@ -416,7 +416,7 @@ export class MessageRenderService {
 		let first = message;
 		for (
 			let cursor = index - 1;
-			cursor >= 0 && isActivityRole(messages[cursor]!.role);
+			cursor >= 0 && isActivityRole(messages[cursor].role);
 			cursor -= 1
 		) {
 			first = messages[cursor]!;
@@ -581,14 +581,14 @@ export class MessageRenderService {
 		let activityStart = messageIndex;
 		let stepCount = 0;
 		let thoughtCount = 0;
-		while (activityStart > 0 && isActivityRole(messages[activityStart - 1]!.role)) {
+		while (activityStart > 0 && isActivityRole(messages[activityStart - 1].role)) {
 			activityStart -= 1;
-			if (messages[activityStart]!.role === "tool") stepCount += 1;
+			if (messages[activityStart].role === "tool") stepCount += 1;
 			else thoughtCount += 1;
 		}
 		if (stepCount === 0 && thoughtCount === 0) return undefined;
 		const elapsedMs =
-			message.timestamp.getTime() - messages[activityStart]!.timestamp.getTime();
+			message.timestamp.getTime() - messages[activityStart].timestamp.getTime();
 		const duration =
 			stepCount > 0
 				? formatActivityDuration(elapsedMs)

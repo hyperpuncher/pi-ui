@@ -52,5 +52,5 @@ test("frames stay on their interval grid after an idle gap", () => {
 	frames.schedule();
 	jest.advanceTimersByTime(frameIntervalMs);
 	// Fake timers round delays to whole milliseconds.
-	assertEquals(Math.round((times[1]! - times[0]!) / frameIntervalMs), 3);
+	assertEquals(Math.round((times[1] - times[0]) / frameIntervalMs), 3);
 });

@@ -54,7 +54,7 @@ async function staticContentVersion(root: string): Promise<string> {
 	hasher.update(`${appVersion}\0`);
 	for (const [index, path] of paths.entries()) {
 		hasher.update(`${relative(root, path)}\0`);
-		hasher.update(contents[index]!);
+		hasher.update(contents[index]);
 	}
 	return hasher.digest("hex").slice(0, 16);
 }

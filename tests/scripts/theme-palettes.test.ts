@@ -18,12 +18,12 @@ test("generated theme palettes match bundled themes with accessible contrast and
 			const ink = luminance(value) + 0.05;
 			return Math.max(pane / ink, ink / pane);
 		};
-		const values = palettes[name]!;
+		const values = palettes[name];
 		expect(values.length, name).toBe(PALETTE_PROPERTIES.length);
 		const series = values.slice(5);
 		expect(new Set(series).size, name).toBe(8);
 		for (const [index, property] of PALETTE_PROPERTIES.entries()) {
-			const value = values[index]!;
+			const value = values[index];
 			const minContrast = property.startsWith("--chart-") ? 3 : 4.5;
 			expect(contrast(value), `${name} ${property}`).toBeGreaterThanOrEqual(
 				minContrast,

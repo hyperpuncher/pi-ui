@@ -194,7 +194,7 @@ export function buildWorkspaceBreadcrumbs(
 async function readSubdirectories(
 	directory: string,
 	include: (name: string) => boolean,
-	pathImpl: typeof path.posix | typeof path.win32,
+	pathImpl: typeof path.posix,
 ): Promise<string[]> {
 	const entries = (await readdir(directory, { withFileTypes: true })).filter((entry) =>
 		include(entry.name),

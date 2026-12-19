@@ -2,7 +2,7 @@ import { isRecord, isString } from "#src/utils/type-guards.ts";
 
 export type CodeThemes = Readonly<{ dark: string; light: string }>;
 
-export function isCodeThemes<Value>(value: Value): value is Value & CodeThemes {
+export function isCodeThemes(value: unknown): value is CodeThemes {
 	return isRecord(value) && isString(value.dark) && isString(value.light);
 }
 

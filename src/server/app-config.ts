@@ -12,7 +12,7 @@ let pendingWrite = Promise.resolve();
 
 async function readAppConfig(path = appConfigPath()): Promise<AppConfig> {
 	try {
-		const value: JsonValue = await Bun.file(path).json();
+		const value = (await Bun.file(path).json()) as JsonValue;
 		return isJsonObject(value) ? value : {};
 	} catch (error) {
 		if (isNotFound(error) || error instanceof SyntaxError) {

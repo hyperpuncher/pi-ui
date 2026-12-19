@@ -345,7 +345,11 @@ function formatTreeEntry(
 }
 
 function formatToolDetail(name: string, args: JsonRecord): string {
-	const path = String(args.path || args.file_path || "");
+	const path = isString(args.path)
+		? args.path
+		: isString(args.file_path)
+			? args.file_path
+			: "";
 	switch (name) {
 		case "read": {
 			const offset = isNumber(args.offset) ? args.offset : undefined;
@@ -360,15 +364,15 @@ function formatToolDetail(name: string, args: JsonRecord): string {
 		case "edit":
 			return path;
 		case "bash": {
-			const command = String(args.command || "")
+			const command = (isString(args.command) ? args.command : "")
 				.replace(/[\n\t]+/g, " ")
 				.trim();
 			return `${command.slice(0, 80)}${command.length > 80 ? "…" : ""}`;
 		}
 		case "grep":
-			return `/${String(args.pattern || "")}/ in ${path || "."}`;
+			return `/${isString(args.pattern) ? args.pattern : ""}/ in ${path || "."}`;
 		case "find":
-			return `${String(args.pattern || "")} in ${path || "."}`;
+			return `${isString(args.pattern) ? args.pattern : ""} in ${path || "."}`;
 		case "ls":
 			return path || ".";
 		default: {

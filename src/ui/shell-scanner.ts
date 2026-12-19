@@ -66,7 +66,7 @@ export function scanShell(source: string): ShellScan {
 	let offset = 0;
 	let redirect: string | undefined;
 	while (offset < source.length) {
-		const char = source[offset]!;
+		const char = source[offset];
 		if (char === "\n" || char === "\r") {
 			const end =
 				char === "\r" && source[offset + 1] === "\n" ? offset + 2 : offset + 1;
@@ -130,7 +130,7 @@ export function lineSegments(line: ShellLine): ShellSegment[] {
 	const finish = () => {
 		if (words.length === 0) return;
 		segments.push({
-			start: words[0]!.start,
+			start: words[0].start,
 			end: words.at(-1)!.end,
 			words,
 		});
@@ -139,12 +139,12 @@ export function lineSegments(line: ShellLine): ShellSegment[] {
 	for (const operator of line.operators) {
 		while (
 			wordIndex < line.words.length &&
-			line.words[wordIndex]!.start < operator.start
+			line.words[wordIndex].start < operator.start
 		)
-			words.push(line.words[wordIndex++]!);
+			words.push(line.words[wordIndex++]);
 		if (segmentOperators.has(operator.value)) finish();
 	}
-	while (wordIndex < line.words.length) words.push(line.words[wordIndex++]!);
+	while (wordIndex < line.words.length) words.push(line.words[wordIndex++]);
 	finish();
 	return segments;
 }
@@ -166,7 +166,7 @@ const operatorsByStart = new Map<string, readonly string[]>([
 ]);
 
 function operatorAt(source: string, offset: number): string | undefined {
-	const candidates = operatorsByStart.get(source[offset]!);
+	const candidates = operatorsByStart.get(source[offset]);
 	if (!candidates) return undefined;
 	for (const operator of candidates)
 		if (source.startsWith(operator, offset)) return operator;
@@ -184,7 +184,7 @@ function readHeredoc(
 	);
 	// Multiple queued heredocs are not supported.
 	if (operators.length !== 1) return undefined;
-	const operator = operators[0]!;
+	const operator = operators[0];
 	const marker = line.words.find((word) => word.start > operator.start);
 	if (!marker) return undefined;
 	const bodyStart = line.newlineEnd;
@@ -224,7 +224,7 @@ function readWord(source: string, start: number): ShellWord {
 	const quoted: ShellQuoted[] = [];
 	let runStart = start;
 	while (offset < source.length) {
-		const char = source[offset]!;
+		const char = source[offset];
 		if (char === "\n" || char === "\r" || isHorizontalSpace(char)) break;
 		if (operatorStart.has(char) && operatorAt(source, offset)) break;
 		if (char === "\\") {
@@ -235,7 +235,7 @@ function readWord(source: string, start: number): ShellWord {
 				source[offset] !== "\r" &&
 				source[offset] !== "\n"
 			) {
-				value += source[offset]!;
+				value += source[offset];
 				offset += 1;
 			}
 			runStart = offset;
@@ -274,7 +274,7 @@ function readQuoted(source: string, start: number, quote: "'" | '"' | "`"): Shel
 		while (offset < source.length && source[offset] !== "'") offset += 1;
 	} else {
 		while (offset < source.length) {
-			const char = source[offset]!;
+			const char = source[offset];
 			if (char === quote) break;
 			if (quote === '"' && char === "\\") {
 				simple = false;
@@ -301,7 +301,7 @@ function readAnsiQuote(source: string, start: number): ShellQuoted {
 	const contentStart = start + 2;
 	let offset = contentStart;
 	while (offset < source.length) {
-		const char = source[offset]!;
+		const char = source[offset];
 		if (char === "'") break;
 		offset += char === "\\" ? 2 : 1;
 	}

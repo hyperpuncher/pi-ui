@@ -23,11 +23,11 @@ const palettes: Readonly<Record<string, ThemePaletteValues>> = themePalettes;
 
 /** Returns CSS custom property entries combining the active light and dark syntax themes via light-dark(). */
 export function themePaletteEntries(themes: CodeThemes): [string, string][] {
-	const light = palettes[themes.light] ?? palettes[DEFAULT_CODE_THEMES.light]!;
-	const dark = palettes[themes.dark] ?? palettes[DEFAULT_CODE_THEMES.dark]!;
+	const light = palettes[themes.light] ?? palettes[DEFAULT_CODE_THEMES.light];
+	const dark = palettes[themes.dark] ?? palettes[DEFAULT_CODE_THEMES.dark];
 	return PALETTE_PROPERTIES.map((name, index) => [
 		name,
-		`light-dark(${light[index]!}, ${dark[index]!})`,
+		`light-dark(${light[index]}, ${dark[index]})`,
 	]);
 }
 

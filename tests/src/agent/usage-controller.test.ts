@@ -58,8 +58,8 @@ function usageHarness(
 				rendered = usage;
 			},
 		},
-		fetchers.codex ?? (async () => undefined),
-		fetchers.openCodeGo ?? (async () => undefined),
+		fetchers.codex ?? (() => Promise.resolve(undefined)),
+		fetchers.openCodeGo ?? (() => Promise.resolve(undefined)),
 	);
 	return { controller, rendered: () => rendered };
 }
@@ -81,11 +81,15 @@ test("keeps cached Codex usage through failed refreshes and model switches", asy
 	};
 	const warning = spyOn(console, "warn").mockImplementation(() => {});
 	const { controller, rendered } = usageHarness(session, {
-		codex: async () => {
+		codex: () => {
 			if (failure === "timeout")
-				throw new DOMException("The operation was aborted.", "AbortError");
-			if (failure === "empty") return undefined;
-			return { primary: { usedPercent, windowSeconds: 604_800, resetsAt } };
+				return Promise.reject(
+					new DOMException("The operation was aborted.", "AbortError"),
+				);
+			if (failure === "empty") return Promise.resolve(undefined);
+			return Promise.resolve({
+				primary: { usedPercent, windowSeconds: 604_800, resetsAt },
+			});
 		},
 	});
 	onTestFinished(() => {
@@ -119,7 +123,7 @@ test("keeps cached Codex usage through failed refreshes and model switches", asy
 		assertEquals(rendered()?.limits?.status, "stale (refresh unavailable)");
 	}
 	assertEquals(
-		warning.mock.calls.map(([message]) => message),
+		warning.mock.calls.map(([message]: unknown[]) => message),
 		["codex usage request timed out"],
 	);
 	failure = undefined;
@@ -156,14 +160,16 @@ test("shows OpenCode Go usage and retains it after an unavailable refresh", asyn
 	const { controller, rendered } = usageHarness(
 		{ model, ...sessionStats },
 		{
-			openCodeGo: async () =>
-				available
-					? {
-							rolling: { usedPercent: 12 },
-							weekly: { usedPercent: 8 },
-							monthly: { usedPercent: 35 },
-						}
-					: undefined,
+			openCodeGo: () =>
+				Promise.resolve(
+					available
+						? {
+								rolling: { usedPercent: 12 },
+								weekly: { usedPercent: 8 },
+								monthly: { usedPercent: 35 },
+							}
+						: undefined,
+				),
 		},
 	);
 

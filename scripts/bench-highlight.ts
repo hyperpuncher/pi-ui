@@ -8,6 +8,7 @@ import { activeCodeThemes } from "#src/pierre-theme.ts";
 import { highlightBash, highlightCodemode } from "#src/ui/bash-highlight.ts";
 import { loadHighlighter } from "#src/ui/diffs.ts";
 import { scanShell } from "#src/ui/shell-scanner.ts";
+import type { JsonValue } from "#src/utils/type-guards.ts";
 
 const sessionPath = process.argv[2];
 const mode = process.argv[3];
@@ -20,7 +21,7 @@ if (
 
 const manager = SessionManager.open(sessionPath);
 const projector = new TranscriptProjector();
-const pending = new Map();
+const pending = new Map<string, { name: string; args: JsonValue }>();
 const parts = manager
 	.getEntries()
 	.flatMap((entry) => projector.entry(entry, pending))
@@ -60,7 +61,7 @@ for (let index = 0; index < iterations; index++) {
 	samples.push(performance.now() - start);
 }
 samples.sort((a, b) => a - b);
-const median = samples[Math.floor(samples.length / 2)]!;
+const median = samples[Math.floor(samples.length / 2)];
 const bytes = parts.reduce((sum, part) => sum + part.text.length, 0);
 console.log(
 	JSON.stringify({

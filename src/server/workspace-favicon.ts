@@ -37,7 +37,7 @@ for (const dir of ICON_DIRECTORIES) {
 	const segments = dir.split("/");
 	for (let i = 0; i < segments.length; i += 1) {
 		const parent = segments.slice(0, i).join("/");
-		const child = segments[i]!;
+		const child = segments[i];
 		const children = ICON_DIR_CHILDREN.get(parent) ?? [];
 		if (!children.includes(child)) {
 			children.push(child);

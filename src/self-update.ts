@@ -119,7 +119,7 @@ export async function createInstalledVersionTracker(
 	const runningVersion = options.runningVersion ?? currentVersion;
 	const readVersion = options.readVersion ?? readInstalledVersion;
 	if (!targetPath) {
-		return { check: async () => undefined };
+		return { check: () => Promise.resolve(undefined) };
 	}
 
 	let lastFingerprint = await fileFingerprint(targetPath);
@@ -254,7 +254,7 @@ async function readStreamedResponse(
 		receivedBytes,
 		totalBytes: totalBytes ?? receivedBytes,
 	});
-	const bytes = chunks.length === 1 ? chunks[0]! : Buffer.concat(chunks, receivedBytes);
+	const bytes = chunks.length === 1 ? chunks[0] : Buffer.concat(chunks, receivedBytes);
 	return { bytes, sha256: hasher.digest("hex") };
 }
 
@@ -335,7 +335,7 @@ async function readInstalledVersion(
 ): Promise<string | undefined> {
 	if (channel === "npm") {
 		try {
-			const payload: JsonValue = await Bun.file(path).json();
+			const payload = (await Bun.file(path).json()) as JsonValue;
 			const version = asRecord(payload)?.version;
 			return isString(version) ? version : undefined;
 		} catch {

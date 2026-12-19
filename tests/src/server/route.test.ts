@@ -29,7 +29,12 @@ test("aborted route requests fail silently", async () => {
 			new Promise((_resolve, reject) => {
 				request.signal.addEventListener(
 					"abort",
-					() => reject(request.signal.reason),
+					() =>
+						reject(
+							request.signal.reason instanceof Error
+								? request.signal.reason
+								: new DOMException("Aborted", "AbortError"),
+						),
 					{
 						once: true,
 					},

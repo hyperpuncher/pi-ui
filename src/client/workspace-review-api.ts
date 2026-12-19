@@ -47,7 +47,7 @@ export function createWorkspaceReviewApi(endpoint: string) {
 					{ headers: { accept: "application/json" } },
 				);
 				if (!response.ok) return undefined;
-				const value = await response.json();
+				const value: unknown = await response.json();
 				return isWorkspaceCommitDetail(value) ? value : undefined;
 			} catch {
 				return undefined;
@@ -68,7 +68,7 @@ export function createWorkspaceReviewApi(endpoint: string) {
 					headers: { accept: "application/json" },
 				});
 				if (!response.ok) return undefined;
-				const value = await response.json();
+				const value: unknown = await response.json();
 				return isWorkspaceCommitHistory(value) ? value : undefined;
 			} catch {
 				return undefined;

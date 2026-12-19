@@ -525,9 +525,9 @@ function addNumStats(
 	const records = output.split("\0");
 	const stats = new Map<string, { additions: number; deletions: number }>();
 	for (let index = 0; index < records.length; index++) {
-		const match = /^(\d+|-)\t(\d+|-)\t([\s\S]*)$/.exec(records[index]!);
+		const match = /^(\d+|-)\t(\d+|-)\t([\s\S]*)$/.exec(records[index]);
 		if (!match) continue;
-		let path = match[3]!;
+		let path = match[3];
 		if (!path) {
 			index += 2; // A rename has separate old and new path records.
 			path = records[index]!;

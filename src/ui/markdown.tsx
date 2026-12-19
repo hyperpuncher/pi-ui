@@ -237,7 +237,7 @@ function createLiveCodeSession(
 			const head = previous.endsWith("\n") ? previous.slice(0, -1) : previous;
 			if (code.slice(0, head.length) === head) first = previousContentLine;
 			lineCount = ansiLines.length;
-			lineAt = (i) => ansiLines[i]!;
+			lineAt = (i) => ansiLines[i];
 		} else {
 			if (tokenizer === undefined) {
 				tokenizer = new LiveTokenizer({
@@ -364,7 +364,7 @@ function hasOpenCodeFence(markdown: string): boolean {
 	if (!markdown.includes("```") && !markdown.includes("~~~")) return false;
 	let open: string | undefined;
 	for (const match of markdown.matchAll(fenceLinePattern)) {
-		const fence = match[1]!;
+		const fence = match[1];
 		if (!open) open = fence;
 		else if (!match[2] && fence[0] === open[0] && fence.length >= open.length) {
 			open = undefined;
@@ -766,7 +766,7 @@ function dedupeMermaidIds(html: string): string {
 		(block) => {
 			const match = /aria-labelledby="(mermaid-[0-9a-f]+-\d+)-/.exec(block);
 			if (!match) return block;
-			const prefix = match[1]!;
+			const prefix = match[1];
 			const count = seen.get(prefix) ?? 0;
 			seen.set(prefix, count + 1);
 			if (count === 0) return block;

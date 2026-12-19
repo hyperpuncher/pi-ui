@@ -96,6 +96,12 @@ export function snapIfPinned() {
 	if (messages && state.pinnedToBottom) snapBottom(messages);
 }
 
+/**
+ * @param {number} position
+ * @param {number} velocity
+ * @param {number} target
+ * @param {number} elapsedMs
+ */
 export function stepFollowSpring(position, velocity, target, elapsedMs) {
 	if (elapsedMs <= 0) return { position, velocity, done: false };
 	if (target <= position) return { position: target, velocity: 0, done: true };

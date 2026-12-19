@@ -198,7 +198,7 @@ async function fetchReleaseManifest(
 			signal: AbortSignal.timeout(requestTimeoutMs),
 		});
 		if (!response.ok) return undefined;
-		const payload: JsonValue = await response.json();
+		const payload = (await response.json()) as JsonValue;
 		return parseReleaseManifest(payload);
 	} catch {
 		return undefined;
@@ -214,7 +214,7 @@ async function fetchNpmLatestVersion(
 			signal: AbortSignal.timeout(requestTimeoutMs),
 		});
 		if (!response.ok) return undefined;
-		const payload: JsonValue = await response.json();
+		const payload = (await response.json()) as JsonValue;
 		const latest = asRecord(payload)?.version;
 		return isString(latest) ? latest : undefined;
 	} catch {

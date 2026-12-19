@@ -175,7 +175,7 @@ for await (const chunk of process.stdin) {
 	while (nl >= 0) {
 		const line = buffer.slice(0, nl).trim();
 		buffer = buffer.slice(nl + 1);
-		if (line) void handle(JSON.parse(line));
+		if (line) void handle(JSON.parse(line) as Parameters<typeof handle>[0]);
 		nl = buffer.indexOf("\n");
 	}
 }

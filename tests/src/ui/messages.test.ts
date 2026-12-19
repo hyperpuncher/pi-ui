@@ -414,7 +414,7 @@ test("nested edits show tinted diff counts and compact codemode surfaces nested 
 			},
 		},
 	]);
-	const id = store.transcript.messages[0]!.id;
+	const id = store.transcript.messages[0].id;
 	const html = renderer.renderMessageElement(id)!;
 	assertStringIncludes(html, '<span class="tool-meta-add">+2</span>');
 	assertStringIncludes(html, '<span class="tool-meta-del">-1</span>');
@@ -509,25 +509,25 @@ test("compact tool output shows summary badges, collapses errors, and toggles on
 		},
 	]);
 	const [editMsg, errorMsg] = store.transcript.messages;
-	const compactEdit = renderer.renderMessageElement(editMsg!.id)!;
+	const compactEdit = renderer.renderMessageElement(editMsg.id)!;
 	assertStringIncludes(compactEdit, "tool-row-toggle");
 	assertStringIncludes(compactEdit, 'aria-expanded="false"');
 	assertStringIncludes(compactEdit, '<span class="tool-meta-add">+2</span>');
 	assertStringIncludes(compactEdit, '<span class="tool-meta-del">-1</span>');
 
-	const collapsedError = renderer.renderMessageElement(errorMsg!.id)!;
+	const collapsedError = renderer.renderMessageElement(errorMsg.id)!;
 	assertStringIncludes(collapsedError, "tool-row-toggle");
 	assertStringIncludes(collapsedError, 'aria-expanded="false"');
 	assertStringExcludes(collapsedError, "command failed");
 
-	renderer.toggleMessageExpand(editMsg!.id);
-	assertEquals(patched, [`#message-${editMsg!.id}`]);
-	const expandedEdit = renderer.renderMessageElement(editMsg!.id)!;
+	renderer.toggleMessageExpand(editMsg.id);
+	assertEquals(patched, [`#message-${editMsg.id}`]);
+	const expandedEdit = renderer.renderMessageElement(editMsg.id)!;
 	assertStringIncludes(expandedEdit, "tool-row-toggle");
 	assertStringIncludes(expandedEdit, 'aria-expanded="true"');
 
-	renderer.toggleMessageExpand(errorMsg!.id);
-	const expandedError = renderer.renderMessageElement(errorMsg!.id)!;
+	renderer.toggleMessageExpand(errorMsg.id);
+	const expandedError = renderer.renderMessageElement(errorMsg.id)!;
 	assertStringIncludes(expandedError, "tool-row-toggle");
 	assertStringIncludes(expandedError, 'aria-expanded="true"');
 	assertStringIncludes(expandedError, "command failed");
@@ -551,19 +551,19 @@ test("minimal mode summarizes thinking-only turns, skips hidden thought markdown
 		{ role: "assistant", text: "answer", timestamp: new Date(5_000) },
 	]);
 	const [, thought, assistant] = store.transcript.messages;
-	const hiddenThought = renderer.renderMessageElement(thought!.id)!;
+	const hiddenThought = renderer.renderMessageElement(thought.id)!;
 	assertStringExcludes(hiddenThought, "secret reasoning");
 	assertStringIncludes(hiddenThought, "minimal-activity");
 
-	const summaryHtml = renderer.renderMessageElement(assistant!.id)!;
+	const summaryHtml = renderer.renderMessageElement(assistant.id)!;
 	assertStringIncludes(summaryHtml, "thought for 4s");
 	assertStringIncludes(summaryHtml, 'aria-expanded="false"');
 
-	renderer.toggleMessageExpand(assistant!.id);
-	assertEquals(patched, [`#message-${assistant!.id}`, `#message-${thought!.id}`]);
-	const expandedSummary = renderer.renderMessageElement(assistant!.id)!;
+	renderer.toggleMessageExpand(assistant.id);
+	assertEquals(patched, [`#message-${assistant.id}`, `#message-${thought.id}`]);
+	const expandedSummary = renderer.renderMessageElement(assistant.id)!;
 	assertStringIncludes(expandedSummary, 'aria-expanded="true"');
-	const expandedThought = renderer.renderMessageElement(thought!.id)!;
+	const expandedThought = renderer.renderMessageElement(thought.id)!;
 	assertStringIncludes(expandedThought, "minimal-turn-expanded");
 	assertStringIncludes(
 		expandedThought,
@@ -587,7 +587,7 @@ test("minimal live tool rows keep errors collapsed, tick while active, and settl
 			timestamp: new Date(6_000),
 		},
 	]);
-	const toolId = store.transcript.messages[1]!.id;
+	const toolId = store.transcript.messages[1].id;
 	const active = renderer.renderMessageElement(toolId)!;
 	assertStringIncludes(active, 'data-state="running"');
 	assertStringIncludes(active, 'data-elapsed-start="1000"');
@@ -650,14 +650,14 @@ test.each([
 			},
 		]);
 		const [tool] = store.transcript.messages;
-		const collapsed = renderer.renderMessageElement(tool!.id)!;
+		const collapsed = renderer.renderMessageElement(tool.id)!;
 		assertStringIncludes(collapsed, first);
 		assertStringExcludes(collapsed, last);
 		assertStringIncludes(collapsed, 'aria-expanded="false"');
 
-		renderer.toggleMessageExpand(tool!.id);
-		assertEquals(patched, [`#message-${tool!.id}`]);
-		const expanded = renderer.renderMessageElement(tool!.id)!;
+		renderer.toggleMessageExpand(tool.id);
+		assertEquals(patched, [`#message-${tool.id}`]);
+		const expanded = renderer.renderMessageElement(tool.id)!;
 		const [expandedHeader = "", expandedBody = ""] = expanded.split("tool-body");
 		assertStringIncludes(expandedHeader, name);
 		assertStringExcludes(expandedHeader, first);
@@ -714,13 +714,13 @@ test("nested tool call command expands independently on toggle", () => {
 		},
 	]);
 	const [tool] = store.transcript.messages;
-	const defaultHtml = renderer.renderMessageElement(tool!.id)!;
+	const defaultHtml = renderer.renderMessageElement(tool.id)!;
 	assertStringIncludes(defaultHtml, "nested_line_1");
 	assertStringExcludes(defaultHtml, "nested_line_20");
 
-	renderer.toggleMessageExpand(`${tool!.id}-c1`);
-	assertEquals(patched, [`#message-${tool!.id}`]);
-	const expanded = renderer.renderMessageElement(tool!.id)!;
+	renderer.toggleMessageExpand(`${tool.id}-c1`);
+	assertEquals(patched, [`#message-${tool.id}`]);
+	const expanded = renderer.renderMessageElement(tool.id)!;
 	assertStringIncludes(expanded, "nested_line_20");
 	assertStringIncludes(expanded, "tool-input-surface");
 });
@@ -790,7 +790,7 @@ test("user messages render inline video previews for existing files and fall bac
 				timestamp: new Date(0),
 			},
 		]);
-		const user = store.transcript.allMessages[0]!;
+		const user = store.transcript.allMessages[0];
 		const html = renderer.renderMessageElement(user.id)!;
 		assertStringIncludes(html, '<div class="message-video-frame">');
 		assertStringIncludes(

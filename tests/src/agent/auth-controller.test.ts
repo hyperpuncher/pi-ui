@@ -37,7 +37,7 @@ test("OAuth login preserves account metadata and supplies a stable device ID", a
 		getProviders: () => providers,
 		getProvider: (id: string) => providers.find((provider) => provider.id === id),
 		getAvailableSnapshot: () => [],
-		refresh: async () => ({ aborted: false, errors: new Map() }),
+		refresh: () => Promise.resolve({ aborted: false, errors: new Map() }),
 		login: async (
 			_providerId: string,
 			_type: string,
@@ -150,7 +150,7 @@ test("provider-owned API key login can request multiple fields and accept empty 
 		getProviders: () => [provider],
 		getProvider: () => provider,
 		getAvailableSnapshot: () => [],
-		refresh: async () => ({ aborted: false, errors: new Map() }),
+		refresh: () => Promise.resolve({ aborted: false, errors: new Map() }),
 		login: async (
 			_providerId: string,
 			_type: string,

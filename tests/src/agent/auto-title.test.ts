@@ -106,7 +106,7 @@ test("titles use the persisted first message, record usage, and skip unavailable
 		{
 			// Unauthenticated models are absent from this snapshot.
 			getAvailableSnapshot: () => [model],
-			completeSimple: async (selected, context, options) => {
+			completeSimple: (selected, context, options) => {
 				calls++;
 				assertEquals(selected, model);
 				assertStringIncludes(context.systemPrompt, "use lowercase");
@@ -124,13 +124,13 @@ test("titles use the persisted first message, record usage, and skip unavailable
 				);
 				assertEquals(options.maxRetries, 0);
 				assertEquals(options.sessionId, "title-session");
-				return {
+				return Promise.resolve({
 					provider: "test",
 					model: "valid",
 					stopReason: "stop",
 					content: [{ type: "text", text: '"lowercase session titles"' }],
 					usage,
-				};
+				});
 			},
 		},
 		recorded,
@@ -155,12 +155,12 @@ test("first user message strips skill blocks, skill commands, and temp transfers
 	const runtime = titleRuntime(
 		{
 			getAvailableSnapshot: () => [model],
-			completeSimple: async (_model, context) => {
+			completeSimple: (_model, context) => {
 				sentContent = context.messages[0]?.content ?? "";
-				return {
+				return Promise.resolve({
 					stopReason: "stop",
 					content: [{ type: "text", text: "fix caret close" }],
-				};
+				});
 			},
 		},
 		undefined,
@@ -182,12 +182,12 @@ test("first user message falls back to raw text when stripping leaves nothing", 
 	const runtime = titleRuntime(
 		{
 			getAvailableSnapshot: () => [model],
-			completeSimple: async (_model, context) => {
+			completeSimple: (_model, context) => {
 				sentContent = context.messages[0]?.content ?? "";
-				return {
+				return Promise.resolve({
 					stopReason: "stop",
 					content: [{ type: "text", text: "native skill" }],
-				};
+				});
 			},
 		},
 		undefined,
@@ -246,16 +246,16 @@ test("regenerateAutoTitle uses last 10 substantive user messages and latest comp
 	const title = await regenerateAutoTitle(
 		{
 			getAvailableSnapshot: () => [model],
-			completeSimple: async (
+			completeSimple: (
 				_model: unknown,
 				context: { systemPrompt: string; messages: Array<{ content: string }> },
 			) => {
 				sentSystem = context.systemPrompt;
 				sentUser = context.messages[0]?.content ?? "";
-				return {
+				return Promise.resolve({
 					stopReason: "stop",
 					content: [{ type: "text", text: "fix sidebar work" }],
-				};
+				});
 			},
 		} as never,
 		{
@@ -302,11 +302,12 @@ for (const level of ["off", "low", "high"] as const) {
 		const runtime = titleRuntime({
 			getAvailableSnapshot: () =>
 				responses.map(([id]) => ({ provider: "test", id })),
-			completeSimple: async (model, _context, options) => {
+			completeSimple: (model, _context, options) => {
 				calls.push({ id: model.id, reasoning: options.reasoning });
-				if (model.id === "throws") throw new Error("unavailable");
+				if (model.id === "throws")
+					return Promise.reject(new Error("unavailable"));
 				const [, stopReason, text] = responses.find(([id]) => id === model.id)!;
-				return { stopReason, content: [{ type: "text", text }] };
+				return Promise.resolve({ stopReason, content: [{ type: "text", text }] });
 			},
 		});
 		assertEquals(

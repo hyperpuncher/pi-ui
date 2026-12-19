@@ -348,12 +348,12 @@ async function listSubdirectories(
 	if (signal.aborted || !info?.isDirectory()) return [];
 	const dirs = [rootDir];
 	for (let i = 0; i < dirs.length && !signal.aborted; i += 1) {
-		const dirents = await readdir(dirs[i]!, { withFileTypes: true }).catch(
+		const dirents = await readdir(dirs[i], { withFileTypes: true }).catch(
 			() => undefined,
 		);
 		if (!dirents) continue;
 		for (const dirent of dirents) {
-			if (dirent.isDirectory()) dirs.push(join(dirs[i]!, dirent.name));
+			if (dirent.isDirectory()) dirs.push(join(dirs[i], dirent.name));
 		}
 	}
 	return dirs;

@@ -1,30 +1,84 @@
 import { expect, spyOn, test } from "bun:test";
 import { join } from "node:path";
 
-import { isContextOverflow } from "@earendil-works/pi-ai";
-import { compact, DEFAULT_COMPACTION_SETTINGS } from "@earendil-works/pi-coding-agent";
+import {
+	type AssistantMessage,
+	type AssistantMessageEvent,
+	type AssistantMessageEventStream,
+	type Context,
+	isContextOverflow,
+	type Message,
+	type Model,
+	type SimpleStreamOptions,
+	type TextContent,
+	type ToolCall,
+} from "@earendil-works/pi-ai";
+import {
+	compact,
+	DEFAULT_COMPACTION_SETTINGS,
+	type ExtensionAPI,
+	type ToolDefinition,
+} from "@earendil-works/pi-coding-agent";
 
 const FAKE_AGY = join(import.meta.dir, "../../fixtures/fake-agy.ts");
+
+type AnyTool = ToolDefinition<ToolDefinition["parameters"], unknown, unknown>;
+
+type RegisteredProvider = {
+	streamSimple: (
+		model: Model<"antigravity-acp">,
+		context: Context,
+		options?: SimpleStreamOptions,
+	) => AssistantMessageEventStream;
+	refreshModels: (context?: {
+		force?: boolean;
+		allowNetwork?: boolean;
+		signal?: AbortSignal;
+	}) => Promise<unknown>;
+};
+
+type DoneEvent = Extract<AssistantMessageEvent, { type: "done" }>;
+type ErrorEvent = Extract<AssistantMessageEvent, { type: "error" }>;
+
+function expectDone(event: AssistantMessageEvent | undefined): DoneEvent {
+	expect(event?.type).toBe("done");
+	return event as DoneEvent;
+}
+
+function expectError(event: AssistantMessageEvent | undefined): ErrorEvent {
+	expect(event?.type).toBe("error");
+	return event as ErrorEvent;
+}
+
+function firstText(message: AssistantMessage): string {
+	const part = message.content.find((c): c is TextContent => c.type === "text");
+	return part?.text ?? "";
+}
 
 async function launchFakeAgy() {
 	const { antigravityAcpExtension, createAntigravityReplayBridge } =
 		await import("#src/agent/antigravity/extension.ts");
 
-	const tools = new Map<string, any>();
-	let provider: any;
-	const handlers = new Map<string, (...args: any[]) => unknown>();
+	const tools = new Map<string, AnyTool>();
+	let provider: RegisteredProvider | undefined;
+	const handlers = new Map<string, (...args: unknown[]) => unknown>();
 	const appendedEntries: Array<{
 		id: string;
 		type: "custom";
 		customType: string;
 		data: unknown;
 	}> = [];
-	const pi = new Proxy({} as any, {
+	const pi = new Proxy({} as ExtensionAPI, {
 		get: (_t, prop) => {
-			if (prop === "registerTool") return (tool: any) => tools.set(tool.name, tool);
+			if (prop === "registerTool")
+				return (tool: AnyTool) => tools.set(tool.name, tool);
 			if (prop === "registerProvider")
-				return (_id: string, p: any) => (provider = p);
-			if (prop === "on") return (name: string, fn: any) => handlers.set(name, fn);
+				return (_id: string, p: RegisteredProvider) => {
+					provider = p;
+				};
+			if (prop === "on")
+				return (name: string, fn: (...args: unknown[]) => unknown) =>
+					handlers.set(name, fn);
 			if (prop === "appendEntry")
 				return (customType: string, data: unknown) =>
 					appendedEntries.push({
@@ -41,26 +95,36 @@ async function launchFakeAgy() {
 	const replay = createAntigravityReplayBridge();
 	tools.set(
 		"codemode",
-		replay.wrapTool({
+		replay.wrapTool<ToolDefinition["parameters"], unknown, unknown>({
 			name: "codemode",
 			label: "codemode",
 			description: "codemode",
-			parameters: { type: "object", properties: {} } as never,
-			execute: async () => ({
-				content: [{ type: "text", text: "fallback" }],
-				details: {},
-			}),
+			parameters: { type: "object", properties: {} },
+			execute: () =>
+				Promise.resolve({
+					content: [{ type: "text", text: "fallback" }],
+					details: {},
+				}),
 		}),
 	);
 	antigravityAcpExtension(pi, replay, {
 		agyBin: process.execPath,
 		agyArgsPrefix: [FAKE_AGY],
 	});
+	if (!provider) throw new Error("provider was not registered");
+	const registeredProvider = provider;
 
-	const model = { id: "m", api: "antigravity-acp", provider: "antigravity" } as any;
-	const collect = async (messages: any[], reasoning?: string) => {
-		const events: any[] = [];
-		for await (const event of provider.streamSimple(
+	const model = {
+		id: "m",
+		api: "antigravity-acp",
+		provider: "antigravity",
+	} as Model<"antigravity-acp">;
+	const collect = async (
+		messages: Message[],
+		reasoning?: SimpleStreamOptions["reasoning"],
+	): Promise<AssistantMessageEvent | undefined> => {
+		const events: AssistantMessageEvent[] = [];
+		for await (const event of registeredProvider.streamSimple(
 			model,
 			{ messages },
 			{ reasoning },
@@ -76,51 +140,61 @@ async function launchFakeAgy() {
 		appendedEntries,
 		model,
 		collect,
-		streamSimple: provider.streamSimple,
+		streamSimple: registeredProvider.streamSimple,
 		refreshModels: (context?: {
 			force?: boolean;
 			allowNetwork?: boolean;
 			signal?: AbortSignal;
-		}) => provider.refreshModels(context ?? { force: true }),
+		}) => registeredProvider.refreshModels(context ?? { force: true }),
 	};
 }
 
 test("each parallel ACP tool finishes when agy reports it, not at turn end", async () => {
 	const { tools, handlers, model, collect } = await launchFakeAgy();
 	try {
-		const first = await collect([{ role: "user", content: "go", timestamp: 0 }]);
-		expect(first.type).toBe("done");
+		const first = expectDone(
+			await collect([{ role: "user", content: "go", timestamp: 0 }]),
+		);
 		expect(first.reason).toBe("toolUse");
-		const calls = first.message.content.filter((c: any) => c.type === "toolCall");
-		expect(calls.map((c: any) => c.id)).toEqual(["slow", "fast"]);
+		const calls = first.message.content.filter(
+			(c): c is ToolCall => c.type === "toolCall",
+		);
+		expect(calls.map((c) => c.id)).toEqual(["slow", "fast"]);
 
 		// pi runs the tool calls in parallel; record when each one finishes.
 		const finished: string[] = [];
+		const codemode = tools.get("codemode")!;
 		const results = await Promise.all(
-			calls.map(async (call: any) => {
-				const result = await tools
-					.get("codemode")
-					.execute(call.id, call.arguments, undefined, undefined, {
-						cwd: "/tmp",
-					});
+			calls.map(async (call) => {
+				const result = await codemode.execute(
+					call.id,
+					call.arguments,
+					undefined,
+					undefined,
+					{ cwd: "/tmp" } as Parameters<typeof codemode.execute>[4],
+				);
 				finished.push(call.id);
-				return result.content[0].text;
+				const firstContent = result.content[0];
+				return firstContent?.type === "text" ? firstContent.text : "";
 			}),
 		);
 		expect(finished).toEqual(["fast", "slow"]);
 		expect(results).toEqual(["slept", "now"]);
 
-		const last = await collect([
-			{ role: "user", content: "go", timestamp: 0 },
-			first.message,
-			{
-				role: "toolResult",
-				toolCallId: "fast",
-				toolName: "codemode",
-				content: [],
-				timestamp: 0,
-			},
-		]);
+		const last = expectDone(
+			await collect([
+				{ role: "user", content: "go", timestamp: 0 },
+				first.message,
+				{
+					role: "toolResult",
+					toolCallId: "fast",
+					toolName: "codemode",
+					content: [],
+					isError: false,
+					timestamp: 0,
+				},
+			]),
+		);
 		expect(last.reason).toBe("stop");
 		expect(last.message.content).toEqual([{ type: "text", text: "done" }]);
 		// Scale turn-wide prompt usage to latest measured occupancy so
@@ -140,13 +214,17 @@ test("each parallel ACP tool finishes when agy reports it, not at turn end", asy
 
 test("model discovery does not replace the live session's model or effort", async () => {
 	const { handlers, model, collect, refreshModels } = await launchFakeAgy();
-	const prompt = { role: "user", content: "report configuration", timestamp: 0 };
+	const prompt: Message = {
+		role: "user",
+		content: "report configuration",
+		timestamp: 0,
+	};
 	try {
-		const first = await collect([prompt], "medium");
+		const first = expectDone(await collect([prompt], "medium"));
 		await refreshModels();
 		// These match the discovery probe's defaults, but not the live session's.
 		model.id = "other";
-		const second = await collect([prompt, first.message, prompt], "low");
+		const second = expectDone(await collect([prompt, first.message, prompt], "low"));
 		expect(second.message.content).toEqual([{ type: "text", text: "other/low" }]);
 	} finally {
 		handlers.get("session_shutdown")?.();
@@ -158,20 +236,33 @@ test("pi native compact() runs in an isolated ACP session and session_compact re
 		await launchFakeAgy();
 	try {
 		// Mid-turn compaction must be deferred so activeRun is not killed.
-		const midTurn = await collect([{ role: "user", content: "go", timestamp: 0 }]);
+		const midTurn = expectDone(
+			await collect([{ role: "user", content: "go", timestamp: 0 }]),
+		);
 		expect(midTurn.reason).toBe("toolUse");
 		expect(
 			handlers.get("session_before_compact")?.({ reason: "threshold" }, { model }),
 		).toEqual({ cancel: true });
 		// Finish the turn, then compaction is allowed.
-		const calls = midTurn.message.content.filter((c: any) => c.type === "toolCall");
+		const calls = midTurn.message.content.filter(
+			(c): c is ToolCall => c.type === "toolCall",
+		);
+		const codemode = tools.get("codemode")!;
 		await Promise.all(
-			calls.map((c: any) => tools.get("codemode").execute(c.id, c.arguments)),
+			calls.map((c) =>
+				codemode.execute(
+					c.id,
+					c.arguments,
+					undefined,
+					undefined,
+					{} as Parameters<typeof codemode.execute>[4],
+				),
+			),
 		);
 		await collect([
 			{ role: "user", content: "go", timestamp: 0 },
 			midTurn.message,
-			...calls.map((c: any) => ({
+			...calls.map((c): Message => ({
 				role: "toolResult",
 				toolCallId: c.id,
 				toolName: "codemode",
@@ -205,7 +296,7 @@ test("pi native compact() runs in an isolated ACP session and session_compact re
 			undefined,
 			new AbortController().signal,
 			"low",
-			streamSimple,
+			streamSimple as Parameters<typeof compact>[7],
 		);
 		expect(result).toMatchObject({
 			summary:
@@ -231,7 +322,7 @@ test("aborting a running turn ends the stream immediately without waiting on agy
 	try {
 		const controller = new AbortController();
 		const startedAt = performance.now();
-		let lastEvent: any;
+		let lastEvent: AssistantMessageEvent | undefined;
 		for await (const event of streamSimple(
 			model,
 			{ messages: [{ role: "user", content: "stall on cancel", timestamp: 0 }] },
@@ -242,8 +333,8 @@ test("aborting a running turn ends the stream immediately without waiting on agy
 				controller.abort();
 			}
 		}
-		expect(lastEvent.type).toBe("error");
-		expect(lastEvent.reason).toBe("aborted");
+		const err = expectError(lastEvent);
+		expect(err.reason).toBe("aborted");
 		expect(performance.now() - startedAt).toBeLessThan(2_000);
 	} finally {
 		handlers.get("session_shutdown")?.();
@@ -253,10 +344,9 @@ test("aborting a running turn ends the stream immediately without waiting on agy
 test("stopReason refusal surfaces as a quota-exhausted error", async () => {
 	const { handlers, collect } = await launchFakeAgy();
 	try {
-		const res = await collect([
-			{ role: "user", content: "trigger refusal", timestamp: 0 },
-		]);
-		expect(res.type).toBe("error");
+		const res = expectError(
+			await collect([{ role: "user", content: "trigger refusal", timestamp: 0 }]),
+		);
 		expect(res.reason).toBe("error");
 		expect(res.error.errorMessage).toContain("quota");
 	} finally {
@@ -289,7 +379,7 @@ test("forked session seeds fresh ACP session with prior conversation once", asyn
 			},
 		);
 
-		const priorAssistant = {
+		const priorAssistant: AssistantMessage = {
 			role: "assistant",
 			content: [{ type: "text", text: "earlier answer" }],
 			api: "antigravity-acp",
@@ -307,12 +397,14 @@ test("forked session seeds fresh ACP session with prior conversation once", asyn
 			timestamp: 2,
 		};
 
-		const first = await collect([
-			{ role: "user", content: "earlier question", timestamp: 1 },
-			priorAssistant,
-			{ role: "user", content: "echo prompt blocks", timestamp: 3 },
-		]);
-		const firstBlocks = JSON.parse(first.message.content[0].text) as string[];
+		const first = expectDone(
+			await collect([
+				{ role: "user", content: "earlier question", timestamp: 1 },
+				priorAssistant,
+				{ role: "user", content: "echo prompt blocks", timestamp: 3 },
+			]),
+		);
+		const firstBlocks = JSON.parse(firstText(first.message)) as string[];
 		expect(firstBlocks.length).toBe(2);
 		expect(firstBlocks[0]).toContain("<prior_conversation>");
 		expect(firstBlocks[0]).toContain("[User]: earlier question");
@@ -320,14 +412,16 @@ test("forked session seeds fresh ACP session with prior conversation once", asyn
 		expect(firstBlocks[1]).toBe("echo prompt blocks");
 
 		// Subsequent turn on the same fresh session must NOT re-send prior conversation.
-		const second = await collect([
-			{ role: "user", content: "earlier question", timestamp: 1 },
-			priorAssistant,
-			{ role: "user", content: "echo prompt blocks", timestamp: 3 },
-			first.message,
-			{ role: "user", content: "echo prompt blocks", timestamp: 4 },
-		]);
-		const secondBlocks = JSON.parse(second.message.content[0].text) as string[];
+		const second = expectDone(
+			await collect([
+				{ role: "user", content: "earlier question", timestamp: 1 },
+				priorAssistant,
+				{ role: "user", content: "echo prompt blocks", timestamp: 3 },
+				first.message,
+				{ role: "user", content: "echo prompt blocks", timestamp: 4 },
+			]),
+		);
+		const secondBlocks = JSON.parse(firstText(second.message)) as string[];
 		expect(secondBlocks).toEqual(["echo prompt blocks"]);
 	} finally {
 		handlers.get("session_shutdown")?.();
@@ -351,16 +445,18 @@ test("native ACP session/fork branches at messageId on /tree and forks cross-ses
 		handlers.get("session_start")?.({}, ctx);
 
 		// Turn 1 and Turn 2 run linearly on s1 and record step-1 and step-2.
-		const turn1 = await collect([
-			{ role: "user", content: "report fork", timestamp: 1 },
-		]);
+		const turn1 = expectDone(
+			await collect([{ role: "user", content: "report fork", timestamp: 1 }]),
+		);
 		const entriesAfterTurn1 = [...appendedEntries];
-		const turn2 = await collect([
-			{ role: "user", content: "report fork", timestamp: 1 },
-			turn1.message,
-			{ role: "user", content: "report fork", timestamp: 2 },
-		]);
-		expect(JSON.parse(turn2.message.content[0].text)).toEqual({
+		const turn2 = expectDone(
+			await collect([
+				{ role: "user", content: "report fork", timestamp: 1 },
+				turn1.message,
+				{ role: "user", content: "report fork", timestamp: 2 },
+			]),
+		);
+		expect(JSON.parse(firstText(turn2.message))).toEqual({
 			sessionId: "s1",
 			forkMessageId: null,
 		});
@@ -368,12 +464,14 @@ test("native ACP session/fork branches at messageId on /tree and forks cross-ses
 		// /tree back to Turn 1 forks s1 at step-1.
 		branch = entriesAfterTurn1;
 		handlers.get("session_tree")?.({}, ctx);
-		const branched = await collect([
-			{ role: "user", content: "report fork", timestamp: 1 },
-			turn1.message,
-			{ role: "user", content: "report fork", timestamp: 3 },
-		]);
-		expect(JSON.parse(branched.message.content[0].text)).toEqual({
+		const branched = expectDone(
+			await collect([
+				{ role: "user", content: "report fork", timestamp: 1 },
+				turn1.message,
+				{ role: "user", content: "report fork", timestamp: 3 },
+			]),
+		);
+		expect(JSON.parse(firstText(branched.message))).toEqual({
 			sessionId: "forked-s1",
 			forkMessageId: "step-1",
 		});
@@ -390,14 +488,14 @@ test("native ACP session/fork branches at messageId on /tree and forks cross-ses
 				},
 			},
 		);
-		const forked = await collect([
-			{ role: "user", content: "earlier question", timestamp: 1 },
-			turn1.message,
-			{ role: "user", content: "echo prompt blocks", timestamp: 4 },
-		]);
-		expect(JSON.parse(forked.message.content[0].text)).toEqual([
-			"echo prompt blocks",
-		]);
+		const forked = expectDone(
+			await collect([
+				{ role: "user", content: "earlier question", timestamp: 1 },
+				turn1.message,
+				{ role: "user", content: "echo prompt blocks", timestamp: 4 },
+			]),
+		);
+		expect(JSON.parse(firstText(forked.message))).toEqual(["echo prompt blocks"]);
 	} finally {
 		delete process.env.FAKE_AGY_FORK;
 		handlers.get("session_shutdown")?.();

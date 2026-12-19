@@ -163,7 +163,7 @@ export function recordFileAccess(
 	const cutoff = now - FRECENCY_MAX_AGE_MS;
 	while (
 		timestamps.length > 0 &&
-		(timestamps[0]! < cutoff || timestamps.length >= MAX_FRECENCY_TIMESTAMPS)
+		(timestamps[0] < cutoff || timestamps.length >= MAX_FRECENCY_TIMESTAMPS)
 	) {
 		timestamps.shift();
 	}
@@ -296,7 +296,7 @@ export async function searchFiles(
 	const hasFrecency = Boolean(workspaceFrecency && workspaceFrecency.size > 0);
 
 	for (let i = 0; i < index.count; i += 1) {
-		if ((index.pathMasks[i]! & filterMask) !== filterMask) continue;
+		if ((index.pathMasks[i] & filterMask) !== filterMask) continue;
 
 		const base = scoreIndexEntry(
 			index,
@@ -312,8 +312,8 @@ export async function searchFiles(
 		let total = base;
 		if (hasGitBoosts || hasFrecency) {
 			const relKey = workspaceRelPrefix
-				? `${workspaceRelPrefix}/${index.paths[i]!}`
-				: index.paths[i]!;
+				? `${workspaceRelPrefix}/${index.paths[i]}`
+				: index.paths[i];
 			if (gitSignals.modifiedFiles.has(relKey)) {
 				total += Math.round((base * 15) / 100);
 			}
@@ -344,10 +344,10 @@ export async function searchFiles(
 
 		for (let i = 0; i < index.count; i += 1) {
 			if (seen.has(i)) continue;
-			if (popcount32(filterMask & ~masks[i]!) > 1) continue;
+			if (popcount32(filterMask & ~masks[i]) > 1) continue;
 
-			const lowerPath = index.lowerPaths[i]!;
-			const offset = index.nameOffsets[i]!;
+			const lowerPath = index.lowerPaths[i];
+			const offset = index.nameOffsets[i];
 			const target = hasSlash || offset === 0 ? lowerPath : lowerPath.slice(offset);
 			const typoScore = scoreOneTypo(lowerFilter, target);
 			if (typoScore > 0) typoCollector.push(i, typoScore);
@@ -359,13 +359,13 @@ export async function searchFiles(
 	}
 
 	return top.map(({ index: i }) => {
-		const path = index.paths[i]!;
-		const offset = index.nameOffsets[i]!;
+		const path = index.paths[i];
+		const offset = index.nameOffsets[i];
 		const name = offset === 0 ? path : path.slice(offset);
 		return toAutocompleteItem(
 			path,
 			name,
-			(index.flags[i]! & FLAG_DIRECTORY) !== 0,
+			(index.flags[i] & FLAG_DIRECTORY) !== 0,
 			scope,
 		);
 	});
@@ -403,15 +403,15 @@ function compareIndexHits(index: WalkIndex, a: ScoredHit, b: ScoredHit): number 
 	const scoreDiff = b.score - a.score;
 	if (scoreDiff !== 0) return scoreDiff;
 
-	const depthDiff = index.depths[a.index]! - index.depths[b.index]!;
+	const depthDiff = index.depths[a.index] - index.depths[b.index];
 	if (depthDiff !== 0) return depthDiff;
 
-	const aDir = (index.flags[a.index]! & FLAG_DIRECTORY) !== 0;
-	const bDir = (index.flags[b.index]! & FLAG_DIRECTORY) !== 0;
+	const aDir = (index.flags[a.index] & FLAG_DIRECTORY) !== 0;
+	const bDir = (index.flags[b.index] & FLAG_DIRECTORY) !== 0;
 	if (aDir !== bDir) return aDir ? -1 : 1;
 
-	const aPath = index.paths[a.index]!;
-	const bPath = index.paths[b.index]!;
+	const aPath = index.paths[a.index];
+	const bPath = index.paths[b.index];
 	const lengthDiff = aPath.length - bPath.length;
 	if (lengthDiff !== 0) return lengthDiff;
 
@@ -427,14 +427,14 @@ function scoreIndexEntry(
 	hasUppercase: boolean,
 	hasSlash: boolean,
 ): number {
-	const lowerPath = index.lowerPaths[i]!;
+	const lowerPath = index.lowerPaths[i];
 	if (!hasSubsequence(lowerFilter, lowerPath)) return 0;
-	const rawPath = index.paths[i]!;
+	const rawPath = index.paths[i];
 
-	const offset = index.nameOffsets[i]!;
+	const offset = index.nameOffsets[i];
 
 	if (!hasSlash) {
-		if ((index.nameMasks[i]! & filterMask) === filterMask) {
+		if ((index.nameMasks[i] & filterMask) === filterMask) {
 			const lowerName = offset === 0 ? lowerPath : lowerPath.slice(offset);
 			if (hasSubsequence(lowerFilter, lowerName)) {
 				const rawName = offset === 0 ? rawPath : rawPath.slice(offset);
@@ -460,7 +460,7 @@ function scoreIndexEntry(
 			hasUppercase,
 		);
 		if (pathScore <= 0) return 0;
-		if ((index.flags[i]! & FLAG_SPECIAL_ENTRY) !== 0) {
+		if ((index.flags[i] & FLAG_SPECIAL_ENTRY) !== 0) {
 			return pathScore + Math.round((pathScore * 5) / 100);
 		}
 		return pathScore;
@@ -562,7 +562,7 @@ function scoreSubsequence(
 	let consecutive = 0;
 
 	for (let i = 0; i < n; i += 1) {
-		const ch = lowerNeedle[i]!;
+		const ch = lowerNeedle[i];
 		const scan = lowerHaystack.indexOf(ch, lastPos + 1);
 		if (scan === -1) return 0;
 
@@ -626,8 +626,8 @@ function scoreOneTypo(lowerNeedle: string, lowerTarget: string): number {
 		if (lowerNeedle[i] === lowerNeedle[i + 1]) continue;
 		const swapped =
 			lowerNeedle.slice(0, i) +
-			lowerNeedle[i + 1]! +
-			lowerNeedle[i]! +
+			lowerNeedle[i + 1] +
+			lowerNeedle[i] +
 			lowerNeedle.slice(i + 2);
 		const idx = lowerTarget.indexOf(swapped);
 		if (idx !== -1) return scaled(swapped, idx, 0.65);
@@ -651,7 +651,7 @@ function scoreOneTypo(lowerNeedle: string, lowerTarget: string): number {
 			}
 			if (diffs === 1) {
 				bestIdx = start;
-				if (start === 0 || isBoundaryChar(lowerTarget[start - 1]!)) break;
+				if (start === 0 || isBoundaryChar(lowerTarget[start - 1])) break;
 			}
 		}
 		if (bestIdx !== -1) return scaled(lowerNeedle, bestIdx, 0.6);
@@ -755,11 +755,17 @@ function startCachedWalk(
 	return promise;
 }
 
+function abortError(signal: AbortSignal): Error {
+	return signal.reason instanceof Error
+		? signal.reason
+		: new DOMException("Aborted", "AbortError");
+}
+
 function raceWithAbort<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
 	signal.throwIfAborted();
 	return new Promise<T>((resolvePromise, rejectPromise) => {
 		const onAbort = () => {
-			rejectPromise(signal.reason ?? new DOMException("Aborted", "AbortError"));
+			rejectPromise(abortError(signal));
 		};
 		signal.addEventListener("abort", onAbort, { once: true });
 		promise.then(
@@ -767,9 +773,9 @@ function raceWithAbort<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> 
 				signal.removeEventListener("abort", onAbort);
 				resolvePromise(value);
 			},
-			(error) => {
+			(error: unknown) => {
 				signal.removeEventListener("abort", onAbort);
-				rejectPromise(error);
+				rejectPromise(error instanceof Error ? error : new Error(String(error)));
 			},
 		);
 	});
@@ -1043,7 +1049,7 @@ async function walkExistingDirs(
 	let consumed = 0;
 	for (let i = 0; i < maxConsume; i += 1) {
 		signal.throwIfAborted();
-		const segment = segments[i]!;
+		const segment = segments[i];
 		const candidate = join(dir, segment);
 		if (!(await isDirectoryPath(candidate))) break;
 		dir = candidate;
@@ -1181,7 +1187,7 @@ async function walkEntries(
 			if (settled) return;
 			settled = true;
 			signal.removeEventListener("abort", onAbort);
-			rejectWalk(signal.reason ?? new DOMException("Aborted", "AbortError"));
+			rejectWalk(abortError(signal));
 		};
 
 		if (signal.aborted) {
@@ -1213,7 +1219,7 @@ async function walkEntries(
 
 			for (let i = 0; i < dirents.length; i += 1) {
 				if (paths.length >= MAX_WALK_ENTRIES) break;
-				const dirent = dirents[i]!;
+				const dirent = dirents[i];
 				const name = dirent.name;
 				if (name === ".git") continue;
 
@@ -1295,7 +1301,7 @@ async function walkEntries(
 				walkedDirs < MAX_WALK_DIRS &&
 				paths.length < MAX_WALK_ENTRIES
 			) {
-				const node = queue[head++]!;
+				const node = queue[head++];
 				active += 1;
 				walkedDirs += 1;
 				void processNode(node).finally(() => {
@@ -1411,7 +1417,7 @@ async function readDirectoryIgnoreLayer(
 	let hasGitignore = false;
 	let hasIgnore = false;
 	for (let i = 0; i < dirents.length; i += 1) {
-		const name = dirents[i]!.name;
+		const name = dirents[i].name;
 		if (name === ".gitignore") hasGitignore = true;
 		else if (name === ".ignore") hasIgnore = true;
 	}
@@ -1579,7 +1585,7 @@ function isIgnored(
 	let ignored = false;
 
 	for (let i = 0; i < layers.length; i += 1) {
-		const layer = layers[i]!;
+		const layer = layers[i];
 		const relFromLayer = layer.ancestorPrefix
 			? `${layer.ancestorPrefix}/${relPath}`
 			: layer.prefix
@@ -1588,7 +1594,7 @@ function isIgnored(
 		let firstSegment: string | undefined;
 
 		for (let b = 0; b < layer.bands.length; b += 1) {
-			const band = layer.bands[b]!;
+			const band = layer.bands[b];
 			if (band.negated !== ignored) continue;
 
 			const getFirst = () => {
@@ -1642,9 +1648,9 @@ function compileUnionRegex(sources: readonly string[]): RegExp | undefined {
 function globToRegexSource(glob: string): string {
 	let out = "";
 	for (let i = 0; i < glob.length; i += 1) {
-		const ch = glob[i]!;
+		const ch = glob[i];
 		if (ch === "\\" && i + 1 < glob.length) {
-			out += escapeRegexChar(glob[++i]!);
+			out += escapeRegexChar(glob[++i]);
 		} else if (ch === "*") {
 			if (glob[i + 1] === "*") {
 				if (glob[i + 2] === "/") {
@@ -1718,7 +1724,7 @@ function popcount32(value: number): number {
 function hasSubsequence(needle: string, haystack: string): boolean {
 	let pos = -1;
 	for (let i = 0; i < needle.length; i += 1) {
-		pos = haystack.indexOf(needle[i]!, pos + 1);
+		pos = haystack.indexOf(needle[i], pos + 1);
 		if (pos === -1) return false;
 	}
 	return true;
@@ -1732,7 +1738,7 @@ function canFitSubsequence(
 ): boolean {
 	let pos = haystackStart - 1;
 	for (let i = needleStart; i < needle.length; i += 1) {
-		pos = haystack.indexOf(needle[i]!, pos + 1);
+		pos = haystack.indexOf(needle[i], pos + 1);
 		if (pos === -1) return false;
 	}
 	return true;
@@ -1740,7 +1746,7 @@ function canFitSubsequence(
 
 function isWordStart(raw: string, lower: string, index: number): boolean {
 	if (index <= 0) return true;
-	if (isBoundaryChar(lower[index - 1]!)) return true;
+	if (isBoundaryChar(lower[index - 1])) return true;
 	const rawChar = raw.charCodeAt(index);
 	const prevRaw = raw.charCodeAt(index - 1);
 	return rawChar >= 65 && rawChar <= 90 && prevRaw >= 97 && prevRaw <= 122;
@@ -1805,7 +1811,7 @@ async function collectHotWorkspaceFiles(
 function computeFrecencyScore(timestamps: readonly number[], now: number): number {
 	let total = 0;
 	for (let i = timestamps.length - 1; i >= 0; i -= 1) {
-		const ageMs = Math.max(0, now - timestamps[i]!);
+		const ageMs = Math.max(0, now - timestamps[i]);
 		let points = 0;
 		for (const [weight, windowMs] of AI_RECENCY_THRESHOLDS) {
 			if (ageMs <= windowMs) {

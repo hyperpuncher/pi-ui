@@ -219,6 +219,7 @@ export class AcpClient {
 		} catch (error) {
 			throw new Error(
 				`Failed to launch "${command} ${args.join(" ")}": ${errorMessage(error)}`,
+				{ cause: error },
 			);
 		}
 		this.proc = proc;

@@ -21,10 +21,11 @@ export type ActionSignals = Readonly<JsonObject>;
 /** Datastar sends signals as a JSON body, or as the `datastar` query parameter for GET. */
 export async function readActionSignals(request: Request): Promise<ActionSignals> {
 	try {
-		const signals: JsonValue =
+		const signals = (
 			request.method === "GET"
 				? JSON.parse(new URL(request.url).searchParams.get("datastar") ?? "")
-				: await request.json();
+				: await request.json()
+		) as JsonValue;
 		if (isJsonObject(signals)) return signals;
 	} catch {
 		// Fall through to the input error.

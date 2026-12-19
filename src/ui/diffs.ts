@@ -8,7 +8,6 @@ import {
 	hastToHtml,
 	parsePatchFiles,
 	preloadHighlighter,
-	type SupportedLanguages,
 	SVGSpriteSheet,
 	wrapThemeCSS,
 } from "@pierre/diffs";
@@ -80,7 +79,7 @@ export function renderPierreCode(
 		name: language === "text" ? "code" : `code.${language}`,
 		contents: code,
 		// SAFETY: callers normalize the language through Pierre before rendering.
-		lang: language as SupportedLanguages,
+		lang: language,
 	});
 	return result && pierreHost("pierre-code", result, renderer.renderFullAST(result));
 }

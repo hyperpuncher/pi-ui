@@ -146,7 +146,7 @@ function fakeRuntime(
 			getRegisteredCommands: () => [],
 			hasHandlers: (type: string) =>
 				type === "session_before_switch" && fake.beforeSwitch !== undefined,
-			emit: async () => fake.beforeSwitch?.(),
+			emit: () => Promise.resolve(fake.beforeSwitch?.()),
 		},
 		resourceLoader: { getSkills: () => ({ skills: [] }) },
 		thinkingLevel: "off",
@@ -221,7 +221,7 @@ function fakeRuntime(
 			beforeInvalidate.push(callback),
 		setRebindSession: (callback: Callback) => rebind.push(callback),
 		takeUnreportedDiagnostics: () => fake.diagnostics.splice(0),
-		newSession: async () => ({ cancelled: false }),
+		newSession: () => Promise.resolve({ cancelled: false }),
 		dispose: () => {
 			fake.disposeCount += 1;
 			calls.push("dispose");
@@ -525,7 +525,7 @@ test("RuntimeController abort preserves the live transcript and interrupted repl
 		});
 		state.syncStreamingText("assistant", "partial **reply**");
 		const messages = [...state.messages];
-		fake.runtime.session.abort = async () => {
+		fake.runtime.session.abort = () => {
 			fake.emit(
 				agentSessionEventStub({
 					type: "message_end",
@@ -533,6 +533,7 @@ test("RuntimeController abort preserves the live transcript and interrupted repl
 				}),
 			);
 			fake.emit(agentSessionEventStub({ type: "agent_settled" }));
+			return Promise.resolve();
 		};
 
 		await controller.abort();
@@ -705,9 +706,9 @@ test("RuntimeController replaces and trashes the current idle session", async ()
 	const fake = fakeRuntime("/sessions/current.jsonl");
 	let currentPath = "/sessions/current.jsonl";
 	fake.runtime.session.sessionManager.getSessionFile = () => currentPath;
-	fake.runtime.newSession = async () => {
+	fake.runtime.newSession = () => {
 		currentPath = "/sessions/replacement.jsonl";
-		return { cancelled: false };
+		return Promise.resolve({ cancelled: false });
 	};
 	const trashed: string[] = [];
 	const store = new AppStore();
@@ -854,7 +855,7 @@ test("RuntimeController shows one error when manual compaction fails", async () 
 	const state = new AppStore();
 	const fake = fakeRuntime();
 	const controller = await activate(state, [fake], "/workspace");
-	fake.setCompact(async () => {
+	fake.setCompact(() => {
 		fake.emit(
 			agentSessionEventStub({
 				type: "compaction_end",
@@ -865,7 +866,7 @@ test("RuntimeController shows one error when manual compaction fails", async () 
 				errorMessage: "Compaction failed: Nothing to compact (session too small)",
 			}),
 		);
-		throw new Error("Nothing to compact (session too small)");
+		return Promise.reject(new Error("Nothing to compact (session too small)"));
 	});
 
 	assertEquals(await controller.compact(), false);
@@ -1210,7 +1211,7 @@ test("RuntimeController forks the current or a specific session in place or to a
 			...baseDependencies,
 			forkSessionManager: (sourcePath, cwd) => {
 				forkCalls.push({ sourcePath, cwd });
-				return manager(forkFiles[forkCalls.length - 1]!, true, cwd);
+				return manager(forkFiles[forkCalls.length - 1], true, cwd);
 			},
 			openSessionManager: (path) =>
 				manager(

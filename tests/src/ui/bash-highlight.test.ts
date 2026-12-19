@@ -59,14 +59,14 @@ test.each([
 	["python - <<'PY'", "python", "print(42)\nPY extra\nprint(43)"],
 	// An odd number of quotes in the body must not hide the closing marker.
 	["cat > /tmp/edit.ts <<'EOF'", "typescript", "// don't stop here\nconst n = 42;"],
-])("highlights %s as %s", async (header, language, body) => {
-	const marker = header.match(/<<\s*'?(\w+)/)![1]!;
+])("highlights %s as %s", (header, language, body) => {
+	const marker = header.match(/<<\s*'?(\w+)/)![1];
 	const command = `${header}\n${body}\n${marker}\necho done`;
 	const { tokens: highlighted } = highlightBash(command)!;
 	expect(styles(highlighted.slice(1, -2))).toEqual(styles(native(body, language)));
 	const shell = native(command, "bash");
-	expect(styles([highlighted[0]!, ...highlighted.slice(-2)])).toEqual(
-		styles([shell[0]!, ...shell.slice(-2)]),
+	expect(styles([highlighted[0], ...highlighted.slice(-2)])).toEqual(
+		styles([shell[0], ...shell.slice(-2)]),
 	);
 });
 
@@ -88,7 +88,7 @@ test.each([
 		"'",
 	],
 	["perl -ne '", "perl", "print $_", "' input.txt"],
-])("highlights literal inline scripts: %s", async (prefix, language, body, suffix) => {
+])("highlights literal inline scripts: %s", (prefix, language, body, suffix) => {
 	const command = prefix + body + suffix;
 	const { tokens } = highlightBash(command)!;
 	const embedded = tokens
@@ -115,13 +115,13 @@ test.each([
 	"node -- -e 'not a script'",
 	"awk -v 'name=value' '{print name}'",
 	"awk -f 'script.awk' input.txt",
-])("leaves nonliteral or ambiguous inline arguments unchanged: %s", async (command) => {
+])("leaves nonliteral or ambiguous inline arguments unchanged: %s", (command) => {
 	expect(styles(highlightBash(command)!.tokens)).toEqual(
 		styles(native(command, "bash")),
 	);
 });
 
-test("leaves unsupported inline languages to the shell highlighter", async () => {
+test("leaves unsupported inline languages to the shell highlighter", () => {
 	const command = "awk -F: '{print $1}' input.txt";
 	expect(styles(highlightBash(command)!.tokens)).toEqual(
 		styles(native(command, "bash")),
@@ -141,7 +141,7 @@ test("highlights inline scripts with shell-escaped single quotes", () => {
 	);
 });
 
-test("highlights multiple inline scripts without changing surrounding commands", async () => {
+test("highlights multiple inline scripts without changing surrounding commands", () => {
 	const command = "node -e 'console.log(1)' && python -c 'print(2)'";
 	const tokens = highlightBash(command)!.tokens.flat();
 	for (const [body, language] of [
@@ -229,7 +229,7 @@ test.each([
 			complete: true,
 		});
 		expect(snippets.length).toBe(1);
-		const snippet = snippets[0]!;
+		const snippet = snippets[0];
 		const encoded = JSON.stringify(snippet.value).slice(1, -1);
 		const literal =
 			quote === '"'
@@ -275,7 +275,7 @@ test("highlights large saved file payloads without losing escapes or blank lines
 		],
 		complete: true,
 	};
-	const code = "tools.write(" + JSON.stringify(nested.calls[0]!.arguments) + ")";
+	const code = "tools.write(" + JSON.stringify(nested.calls[0].arguments) + ")";
 	const result = highlightCodemode(code, codeSnippets(nested))!;
 	expect(
 		result.tokens
@@ -353,7 +353,7 @@ test("formats shell operators without touching embedded scripts or existing newl
 	);
 });
 
-test("renders embedded scripts as escaped, themed text", async () => {
+test("renders embedded scripts as escaped, themed text", () => {
 	const html = renderMessage({
 		id: "heredoc",
 		role: "tool",
@@ -374,7 +374,7 @@ test("renders embedded scripts as escaped, themed text", async () => {
 	expect(html).toContain("color:light-dark(");
 });
 
-test("preserves source offsets and blank lines with unicode and CRLF scripts", async () => {
+test("preserves source offsets and blank lines with unicode and CRLF scripts", () => {
 	const body = '\r\nprint("😀")\r\n\r\n';
 	for (const command of [`python -c '${body}'`, `python - <<'PY'\r\n${body}\r\nPY`]) {
 		const { tokens } = highlightBash(command)!;
@@ -388,7 +388,7 @@ test("preserves source offsets and blank lines with unicode and CRLF scripts", a
 	}
 });
 
-test("preserves multiline language state, blank lines, tabs and multiple blocks", async () => {
+test("preserves multiline language state, blank lines, tabs and multiple blocks", () => {
 	const python = '\ttext = """hello\n\n\tworld"""\n\tprint(text)';
 	const sql = "SELECT 42;";
 	const command = `python - <<-'PY'\n${python}\n\tPY\npsql <<SQL\n${sql}\nSQL`;

@@ -14,16 +14,18 @@ test("background servers import their login shell environment", async () => {
 		environment,
 		isTerminal: false,
 		platform: "linux",
-		readOutput: async (shell) => {
+		readOutput: (shell) => {
 			receivedShell = shell;
-			return [
-				"shell startup noise\0",
-				"PATH=/home/test/.local/bin:/usr/bin\0",
-				"TEST_TOKEN=available\0",
-				"MULTILINE=first line\nsecond line\0",
-				"EQUALS=one=two\0",
-				"\0shell exit noise",
-			].join("");
+			return Promise.resolve(
+				[
+					"shell startup noise\0",
+					"PATH=/home/test/.local/bin:/usr/bin\0",
+					"TEST_TOKEN=available\0",
+					"MULTILINE=first line\nsecond line\0",
+					"EQUALS=one=two\0",
+					"\0shell exit noise",
+				].join(""),
+			);
 		},
 	});
 
@@ -45,9 +47,9 @@ test("terminal servers keep the environment they inherited", async () => {
 		environment,
 		isTerminal: true,
 		platform: "linux",
-		readOutput: async () => {
+		readOutput: () => {
 			reads++;
-			return "\0PATH=/login/bin:/usr/bin\0\0";
+			return Promise.resolve("\0PATH=/login/bin:/usr/bin\0\0");
 		},
 	});
 
@@ -65,9 +67,9 @@ test("windows keeps its inherited user environment", async () => {
 		environment,
 		isTerminal: false,
 		platform: "win32",
-		readOutput: async () => {
+		readOutput: () => {
 			reads++;
-			return "\0PATH=C:\\Users\\test\\bin\0\0";
+			return Promise.resolve("\0PATH=C:\\Users\\test\\bin\0\0");
 		},
 	});
 

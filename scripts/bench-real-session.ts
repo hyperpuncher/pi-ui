@@ -7,6 +7,7 @@ import { TranscriptProjector } from "#src/agent/transcript-projector.ts";
 import { highlightBash, highlightCodemode } from "#src/ui/bash-highlight.ts";
 import { loadHighlighter, renderPierreCode, renderPierreDiff } from "#src/ui/diffs.ts";
 import { renderMarkdownFinal, renderMarkdownStreaming } from "#src/ui/markdown.tsx";
+import type { JsonValue } from "#src/utils/type-guards.ts";
 
 const sessionPath = process.argv[2];
 const visibleCount = Number(process.argv[3] ?? 30);
@@ -24,7 +25,7 @@ const manager = SessionManager.open(sessionPath);
 const entries = manager.getBranch();
 const opened = performance.now();
 const projector = new TranscriptProjector();
-const pending = new Map();
+const pending = new Map<string, { name: string; args: JsonValue }>();
 const messages = entries.flatMap((entry) => projector.entry(entry, pending));
 const projected = performance.now();
 await loadHighlighter();
@@ -46,9 +47,9 @@ const streamed = performance.now();
 
 let finalBytes = 0;
 for (const [index, message] of markdown.entries())
-	finalBytes += (
-		await renderMarkdownFinal(message.text, { cacheKey: `bench-final-${index}` })
-	).length;
+	finalBytes += renderMarkdownFinal(message.text, {
+		cacheKey: `bench-final-${index}`,
+	}).length;
 const finalized = performance.now();
 
 let toolBytes = 0;

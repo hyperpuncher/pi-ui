@@ -188,9 +188,9 @@ test("previous session shortcut resumes the backend-tracked session", async () =
 	const resumed: string[] = [];
 	const context = fakeContext({
 		host: fakeHost({
-			resumeSession: async (path) => {
+			resumeSession: (path) => {
 				resumed.push(path);
-				return { status: "success" };
+				return Promise.resolve({ status: "success" });
 			},
 		}),
 	});
@@ -431,7 +431,9 @@ test("removing a worktree previews ignored paths and keeps its branch", async ()
 
 		let running = false;
 		const context = fakeContext({
-			host: fakeHost({ hasRunningSessionInWorktree: async () => running }),
+			host: fakeHost({
+				hasRunningSessionInWorktree: () => Promise.resolve(running),
+			}),
 		});
 		context.store.setWorkspacePath(repository);
 		const router = createRouter(context);
@@ -495,14 +497,14 @@ test("sessions can be forked in place or to another workspace", async () => {
 	try {
 		const context = fakeContext({
 			host: fakeHost({
-				forkSession: async (sessionPath) => {
+				forkSession: (sessionPath) => {
 					forkedPath = sessionPath;
-					return { status: "success" };
+					return Promise.resolve({ status: "success" });
 				},
-				forkSessionToWorkspace: async (workspacePath, sessionPath) => {
+				forkSessionToWorkspace: (workspacePath, sessionPath) => {
 					target = workspacePath;
 					sourceSession = sessionPath;
-					return { status: "success" };
+					return Promise.resolve({ status: "success" });
 				},
 			}),
 		});
@@ -606,12 +608,12 @@ test("streamed file imports detect MIME types, enforce size limits, and feed sta
 		  }
 		| undefined;
 	const host = fakeHost({
-		prompt: async (
+		prompt: (
 			text: string,
 			options: NonNullable<Parameters<RuntimeController["prompt"]>[1]>,
 		) => {
 			submitted = { text, options };
-			return true;
+			return Promise.resolve(true);
 		},
 	});
 	const router = createRouter(fakeContext({ host, transferredFiles }));
@@ -668,7 +670,7 @@ test("streamed file imports detect MIME types, enforce size limits, and feed sta
 		assertEquals(submitted?.options.images?.length, 1);
 		assertEquals(submitted?.options.images?.[0]?.mimeType, "image/webp");
 		const metadata = await new Bun.Image(
-			Buffer.from(submitted!.options.images![0]!.data, "base64"),
+			Buffer.from(submitted!.options.images![0].data, "base64"),
 		).metadata();
 		assertEquals(metadata.width, 1);
 		assertEquals(metadata.height, 1);
@@ -764,10 +766,11 @@ test("tree navigation state follows mutable host ownership", async () => {
 	assertEquals((await router.fetch(treeNavigateRequest("other"))).status, 409);
 
 	context.resources.host = fakeHost({
-		navigateTree: async () => ({
-			status: "success",
-			editorText: "replacement",
-		}),
+		navigateTree: () =>
+			Promise.resolve({
+				status: "success",
+				editorText: "replacement",
+			}),
 	});
 	const replacement = await router.fetch(treeNavigateRequest("new"));
 	assertEquals(replacement.status, 200);
@@ -900,20 +903,23 @@ test("unchanged workspace files answer conditional requests with 304", async () 
 		await Bun.write(`${workspace}/value.ts`, "export const value = 1;\n");
 		const first = await router.fetch(new Request(url));
 		assertEquals(first.status, 200);
-		const file = await first.json();
+		const file = await jsonBody<WorkspaceFileJson>(first);
 
 		const unchanged = await router.fetch(
-			new Request(url, { headers: { "if-none-match": file.revision } }),
+			new Request(url, { headers: { "if-none-match": file.revision! } }),
 		);
 		assertEquals(unchanged.status, 304);
 		assertEquals(await unchanged.text(), "");
 
 		await Bun.write(`${workspace}/value.ts`, "export const value = 22;\n");
 		const changed = await router.fetch(
-			new Request(url, { headers: { "if-none-match": file.revision } }),
+			new Request(url, { headers: { "if-none-match": file.revision! } }),
 		);
 		assertEquals(changed.status, 200);
-		assertEquals((await changed.json()).contents, "export const value = 22;\n");
+		assertEquals(
+			(await jsonBody<WorkspaceFileJson>(changed)).contents,
+			"export const value = 22;\n",
+		);
 	} finally {
 		await rm(workspace, { recursive: true });
 	}
@@ -930,7 +936,7 @@ test("outside files can be read, edited and downloaded without changing workspac
 		await Bun.write(outside, "export const value = 1;");
 		const response = await router.fetch(new Request(url));
 		assertEquals(response.status, 200);
-		const file = await response.json();
+		const file = await jsonBody<WorkspaceFileJson>(response);
 		assertEquals(file.path, outside.replaceAll("\\", "/"));
 		assertEquals(file.contents, "export const value = 1;");
 		const saved = await router.fetch(
@@ -1002,7 +1008,7 @@ test("native media previews expose metadata and byte ranges", async () => {
 			`${endpoints.workspaceFileContent}?path=clip.mp4`,
 			server.url,
 		);
-		const metadata = await (await fetch(url)).json();
+		const metadata = await jsonBody<WorkspaceFileJson>(await fetch(url));
 		assertEquals(metadata.preview, {
 			kind: "video",
 			mimeType: "video/mp4",
@@ -1073,7 +1079,9 @@ test("font previews expose browser-loadable resources", async () => {
 	try {
 		await Bun.write(`${workspace}/sample.woff2`, bytes);
 		const url = `http://localhost${endpoints.workspaceFileContent}?path=sample.woff2`;
-		const metadata = await (await router.fetch(new Request(url))).json();
+		const metadata = await jsonBody<WorkspaceFileJson>(
+			await router.fetch(new Request(url)),
+		);
 		assertEquals(metadata.preview, {
 			kind: "font",
 			mimeType: "font/woff2",
@@ -1102,50 +1110,52 @@ test("editable previews include source and sandboxed preview URLs", async () => 
 		await Bun.write(`${workspace}/page.mdx`, "# MDX preview\n\n<Component />");
 		await Bun.write(`${workspace}/docs/screenshot.png`, new Uint8Array([0x89, 0x50]));
 		const svgUrl = `http://localhost${endpoints.workspaceFileContent}?path=vector.svg`;
-		const svg = await (await router.fetch(new Request(svgUrl))).json();
+		const svg = await jsonBody<WorkspaceFileJson>(
+			await router.fetch(new Request(svgUrl)),
+		);
 		assertEquals(svg.contents, "<svg></svg>");
-		assertEquals(svg.preview.kind, "image");
+		assertEquals(svg.preview?.kind, "image");
 		const image = await router.fetch(new Request(`${svgUrl}&preview=1`));
 		assertStringIncludes(
 			image.headers.get("content-security-policy") ?? "",
 			"sandbox;",
 		);
-		const html = await (
+		const html = await jsonBody<WorkspaceFileJson>(
 			await router.fetch(
 				new Request(
 					`http://localhost${endpoints.workspaceFileContent}?path=page.html`,
 				),
-			)
-		).json();
+			),
+		);
 		assertEquals(html.contents, "<h1>Preview</h1>");
-		assertEquals(html.preview.kind, "html");
-		assertStringIncludes(html.preview.url, filesPreviewBase);
-		const markdown = await (
+		assertEquals(html.preview?.kind, "html");
+		assertStringIncludes(html.preview?.url ?? "", filesPreviewBase);
+		const markdown = await jsonBody<WorkspaceFileJson>(
 			await router.fetch(
 				new Request(
 					`http://localhost${endpoints.workspaceFileContent}?path=README.md`,
 				),
-			)
-		).json();
+			),
+		);
 		assertEquals(
 			markdown.contents,
 			"# Markdown preview\n\n![Screenshot](docs/screenshot.png)",
 		);
-		assertEquals(markdown.preview.kind, "markdown");
+		assertEquals(markdown.preview?.kind, "markdown");
 		assertEquals(
-			markdown.preview.html,
+			markdown.preview?.html,
 			`<h1 data-markdown="h1">Markdown preview</h1>\n<p data-markdown="p"><img data-markdown="img" src="${filePreviewUrl(`${workspace}/docs/screenshot.png`)}" alt="Screenshot" loading="lazy" decoding="async"></p>\n`,
 		);
-		const mdx = await (
+		const mdx = await jsonBody<WorkspaceFileJson>(
 			await router.fetch(
 				new Request(
 					`http://localhost${endpoints.workspaceFileContent}?path=page.mdx`,
 				),
-			)
-		).json();
+			),
+		);
 		assertEquals(mdx.contents, "# MDX preview\n\n<Component />");
-		assertEquals(mdx.preview.kind, "markdown");
-		assertEquals(mdx.preview.html, '<h1 data-markdown="h1">MDX preview</h1>\n');
+		assertEquals(mdx.preview?.kind, "markdown");
+		assertEquals(mdx.preview?.html, '<h1 data-markdown="h1">MDX preview</h1>\n');
 	} finally {
 		await rm(workspace, { recursive: true });
 	}
@@ -1300,8 +1310,19 @@ function createRouter(context: RouteContext) {
 	};
 }
 
+type WorkspaceFileJson = {
+	path?: string;
+	contents?: string;
+	revision?: string;
+	preview?: { kind?: string; mimeType?: string; url?: string; html?: string };
+};
+
+async function jsonBody<T>(response: Response): Promise<T> {
+	return (await response.json()) as T;
+}
+
 function uiRendererStub<Stub extends Partial<UiRenderer>>(stub: Stub): UiRenderer {
-	return Object.assign(Object.create(UiRenderer.prototype), stub);
+	return Object.assign(Object.create(UiRenderer.prototype) as UiRenderer, stub);
 }
 
 function fakeContext(
@@ -1329,42 +1350,45 @@ function fakeContext(
 		},
 		transferredFiles: overrides.transferredFiles ?? {
 			hasOwnedPath: () => false,
-			importStream: async () => "",
+			importStream: () => Promise.resolve(""),
 		},
 		updates: {
 			install: async () => {},
 			restart: async () => {},
 		},
-		openWorkspace: async () => true,
-		serveStatic: async () => new Response("static"),
+		openWorkspace: () => Promise.resolve(true),
+		serveStatic: () => Promise.resolve(new Response("static")),
 	};
 }
 
 function fakeHost(overrides: Partial<RuntimeController> = {}): RuntimeController {
 	const stub: Partial<RuntimeController> = {
 		abort: async () => {},
-		abortBackgroundSession: async () => true,
-		deleteSession: async () => true,
+		abortBackgroundSession: () => Promise.resolve(true),
+		deleteSession: () => Promise.resolve(true),
 		dispose: async () => {},
-		forkSession: async () => ({ status: "success" }),
-		forkSessionToWorkspace: async () => ({ status: "success" }),
+		forkSession: () => Promise.resolve({ status: "success" }),
+		forkSessionToWorkspace: () => Promise.resolve({ status: "success" }),
 		getWorkspacePath: () => process.cwd(),
-		hasRunningSessionInWorktree: async () => false,
+		hasRunningSessionInWorktree: () => Promise.resolve(false),
 		listSessions: async () => {},
-		navigateTree: async () => ({ status: "success", editorText: "" }),
-		newSession: async () => ({ status: "success" }),
-		newTemporarySession: async () => ({ status: "success" }),
+		navigateTree: () => Promise.resolve({ status: "success", editorText: "" }),
+		newSession: () => Promise.resolve({ status: "success" }),
+		newTemporarySession: () => Promise.resolve({ status: "success" }),
 		openTree: () => true,
-		openWorkspace: async () => true,
-		prompt: async () => true,
-		removeQueuedMessage: async () => true,
-		renameSession: async () => true,
+		openWorkspace: () => Promise.resolve(true),
+		prompt: () => Promise.resolve(true),
+		removeQueuedMessage: () => Promise.resolve(true),
+		renameSession: () => Promise.resolve(true),
 		restoreQueuedMessages: () => "",
-		resumeSession: async () => ({ status: "success" }),
+		resumeSession: () => Promise.resolve({ status: "success" }),
 		toggleThinkingBlockVisibility: () => true,
 		...overrides,
 	};
-	return Object.assign(Object.create(RuntimeController.prototype), stub);
+	return Object.assign(
+		Object.create(RuntimeController.prototype) as RuntimeController,
+		stub,
+	);
 }
 
 function fileOpenRequest(uri: string): Request {

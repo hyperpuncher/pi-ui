@@ -32,7 +32,7 @@ import {
 	splitLeadingAttachmentReferences,
 } from "#src/utils/attachment-references.ts";
 import { formatTokens } from "#src/utils/format.ts";
-import { isRecord, isString } from "#src/utils/type-guards.ts";
+import { asRecord, isRecord, isString, type JsonObject } from "#src/utils/type-guards.ts";
 
 export type ProjectedTranscript = Pick<TranscriptState, "replaceMessages">;
 type AgentMessage = Extract<AgentSessionEvent, { type: "message_start" }>["message"];
@@ -344,7 +344,13 @@ function extractToolCalls<Content>(
 		part.type === "toolCall" &&
 		isString(part.id) &&
 		isString(part.name)
-			? [{ id: part.id, name: part.name, arguments: part.arguments }]
+			? [
+					{
+						id: part.id,
+						name: part.name,
+						arguments: (asRecord(part.arguments) ?? {}) as JsonObject,
+					},
+				]
 			: [],
 	);
 }

@@ -10,11 +10,11 @@ const flow =
 	"flowchart LR\n  accTitle: Request flow\n  accDescr: The server sends the answer to the browser.\n  A[Server] --> B[Browser]";
 const fence = (source: string) => `\`\`\`mermaid\n${source}\n\`\`\``;
 
-test("completed Mermaid fences use SVG in both Markdown paths", async () => {
+test("completed Mermaid fences use SVG in both Markdown paths", () => {
 	const markdown = `before\n\n${fence(flow)}\n\nafter`;
 	for (const html of [
 		renderMarkdownStreaming(markdown),
-		await renderMarkdownFinal(markdown),
+		renderMarkdownFinal(markdown),
 	]) {
 		expect(html).toContain("<svg");
 		expect(html).toContain("Request flow");
@@ -53,14 +53,14 @@ test("streaming waits for the closing Mermaid fence before rendering SVG", () =>
 	releaseMarkdownStreamingState(options.cacheKey);
 });
 
-test("closing an invalid Mermaid fence uses the readable code fallback", async () => {
+test("closing an invalid Mermaid fence uses the readable code fallback", () => {
 	const options = { cacheKey: "live-invalid" };
 	const open = "```mermaid\nflowchart TD\n A[First]\n";
 	expect(renderMarkdownStreaming(open, options)).not.toContain("<svg");
 	const closed = open + " subgraph Work\n```\n";
 	for (const html of [
 		renderMarkdownStreaming(closed, options),
-		await renderMarkdownFinal(closed, options),
+		renderMarkdownFinal(closed, options),
 	]) {
 		expect(html).not.toContain('class="mermaid-diagram"');
 		expect(html).toContain('data-markdown="code-block"');
@@ -96,18 +96,18 @@ test("container and tilde fences follow the Markdown parser", () => {
 	expect(renderMarkdownStreaming(quoted)).not.toContain("<svg");
 });
 
-test("final answers can render a valid diagram without a closing fence", async () => {
-	expect(await renderMarkdownFinal(`\`\`\`mermaid\n${flow}`)).toContain("<svg");
+test("final answers can render a valid diagram without a closing fence", () => {
+	expect(renderMarkdownFinal(`\`\`\`mermaid\n${flow}`)).toContain("<svg");
 });
 
-test("invalid and oversized diagrams remain readable escaped code", async () => {
+test("invalid and oversized diagrams remain readable escaped code", () => {
 	for (const source of [
 		"not a diagram </script>",
 		`flowchart TD\n%% ${"x".repeat(50_000)}`,
 	]) {
 		for (const html of [
 			renderMarkdownStreaming(fence(source) + "\n"),
-			await renderMarkdownFinal(fence(source)),
+			renderMarkdownFinal(fence(source)),
 		]) {
 			expect(html).not.toContain('class="mermaid-diagram"');
 			expect(html).toContain('data-markdown="code-block"');
@@ -116,10 +116,10 @@ test("invalid and oversized diagrams remain readable escaped code", async () => 
 	}
 });
 
-test("diagrams support links and images while labels remain text", async () => {
+test("diagrams support links and images while labels remain text", () => {
 	const source =
 		'flowchart TD\n  A["<script>alert(1)</script>"] --> B[Safe]\n  click A "https://example.com/"\n  C@{ img: "https://example.com/image.png", label: "Remote" }';
-	const html = await renderMarkdownFinal(fence(source));
+	const html = renderMarkdownFinal(fence(source));
 	const links: (string | null)[] = [];
 	const images: (string | null)[] = [];
 	const forbidden: string[] = [];
@@ -145,19 +145,17 @@ test("diagrams support links and images while labels remain text", async () => {
 	expect(forbidden).toEqual([]);
 });
 
-test("SVG description IDs are stable across streaming and final rendering, and isolated between messages", async () => {
+test("SVG description IDs are stable across streaming and final rendering, and isolated between messages", () => {
 	const markdown = `\`\`\`text\nplain code\n\`\`\`\n\n${fence(flow)}\n`;
 	const ids = (html: string) =>
 		[...html.matchAll(/aria-labelledby="([^"]+)"/g)].map((match) => match[1]);
 	const first = renderMarkdownStreaming(markdown, { cacheKey: "first" });
-	const final = await renderMarkdownFinal(markdown, { cacheKey: "first" });
-	const second = await renderMarkdownFinal(markdown, { cacheKey: "second" });
+	const final = renderMarkdownFinal(markdown, { cacheKey: "first" });
+	const second = renderMarkdownFinal(markdown, { cacheKey: "second" });
 	expect(ids(first)).not.toEqual([]);
 	expect(ids(first)).toEqual(ids(final));
 	expect(ids(first)).not.toEqual(ids(second));
-	const two = ids(
-		await renderMarkdownFinal(`${markdown}\n${markdown}`, { cacheKey: "two" }),
-	);
+	const two = ids(renderMarkdownFinal(`${markdown}\n${markdown}`, { cacheKey: "two" }));
 	expect(two).toHaveLength(2);
 	expect(new Set(two).size).toBe(2);
 	releaseMarkdownStreamingState("first");

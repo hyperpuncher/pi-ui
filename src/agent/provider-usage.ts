@@ -49,5 +49,5 @@ async function fetchProviderUsagePayloadScoped(
 			`Usage request failed (HTTP ${response.status})${response.status === 401 ? `; sign in to ${providerId ?? model.provider} again` : ""}`,
 		);
 	}
-	return await response.json();
+	return (await response.json()) as JsonValue;
 }

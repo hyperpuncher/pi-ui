@@ -18,7 +18,7 @@ export function contentToText<Content>(
 			}
 			if (isRecord(part) && part.type === "image") {
 				return includeImagePlaceholders
-					? `[image: ${String(part.mimeType ?? "unknown")}]`
+					? `[image: ${isString(part.mimeType) ? part.mimeType : "unknown"}]`
 					: "";
 			}
 			if (isRecord(part) && part.type === "thinking") {

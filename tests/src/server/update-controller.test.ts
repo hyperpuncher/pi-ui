@@ -26,13 +26,14 @@ test("auto mode downloads standalone updates and restarts once idle", async () =
 		channel: "standalone",
 		runningVersion: "0.79.0",
 		onUpdate: (update) => states.push(update.status),
-		onRestart: async () => {
+		onRestart: () => {
 			restarts += 1;
+			return Promise.resolve();
 		},
 		hasActiveClients: () => activeClients,
 		hasRunningSessions: () => runningSessions,
-		checkRemote: async () => sampleStandaloneUpdate,
-		installUpdate: async () => {},
+		checkRemote: () => Promise.resolve(sampleStandaloneUpdate),
+		installUpdate: () => Promise.resolve(),
 		idleGraceMs: 10,
 		restartFlushMs: 0,
 		autoUpdateDisabled: false,
@@ -72,14 +73,16 @@ test("check mode notifies without auto-downloading until install is triggered", 
 		channel: "standalone",
 		runningVersion: "0.79.0",
 		onUpdate: (update) => states.push(update.status),
-		onRestart: async () => {
+		onRestart: () => {
 			restarts += 1;
+			return Promise.resolve();
 		},
 		hasActiveClients: () => false,
 		hasRunningSessions: () => false,
-		checkRemote: async () => sampleStandaloneUpdate,
-		installUpdate: async () => {
+		checkRemote: () => Promise.resolve(sampleStandaloneUpdate),
+		installUpdate: () => {
 			installs += 1;
+			return Promise.resolve();
 		},
 		idleGraceMs: 5,
 		restartFlushMs: 0,
@@ -105,26 +108,28 @@ test("check mode notifies without auto-downloading until install is triggered", 
 
 test("package manager installs detect on-disk upgrades and transition to ready", async () => {
 	const states: AvailableUpdate[] = [];
-	let onDiskVersion: string | undefined;
+	let onDiskVersion: string | undefined = undefined;
 
 	const controller = new UpdateController({
 		mode: "auto",
 		channel: "aur",
 		runningVersion: "0.79.0",
 		onUpdate: (update) => states.push(update),
-		onRestart: async () => {},
+		onRestart: () => Promise.resolve(),
 		hasActiveClients: () => true,
 		hasRunningSessions: () => false,
-		checkRemote: async () => ({
-			...sampleStandaloneUpdate,
-			channel: "aur",
-			canAutoUpdate: false,
-			upgradeCommand: "paru -S pi-ui-bin",
-			asset: undefined,
-		}),
-		createTracker: async () => ({
-			check: async () => onDiskVersion,
-		}),
+		checkRemote: () =>
+			Promise.resolve({
+				...sampleStandaloneUpdate,
+				channel: "aur",
+				canAutoUpdate: false,
+				upgradeCommand: "paru -S pi-ui-bin",
+				asset: undefined,
+			}),
+		createTracker: () =>
+			Promise.resolve({
+				check: () => Promise.resolve(onDiskVersion),
+			}),
 		diskIntervalMs: 15,
 		remoteIntervalMs: 60_000,
 		autoUpdateDisabled: false,
@@ -152,13 +157,14 @@ test("failed standalone install records error state and supports retry", async (
 		channel: "standalone",
 		runningVersion: "0.79.0",
 		onUpdate: (update) => states.push(update),
-		onRestart: async () => {},
+		onRestart: () => Promise.resolve(),
 		hasActiveClients: () => true,
 		hasRunningSessions: () => false,
-		checkRemote: async () => sampleStandaloneUpdate,
-		installUpdate: async () => {
+		checkRemote: () => Promise.resolve(sampleStandaloneUpdate),
+		installUpdate: () => {
 			attempts += 1;
-			if (attempts === 1) throw new Error("checksum mismatch");
+			if (attempts === 1) return Promise.reject(new Error("checksum mismatch"));
+			return Promise.resolve();
 		},
 		autoUpdateDisabled: false,
 		updateCheckDisabled: false,

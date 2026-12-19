@@ -107,6 +107,7 @@ import {
 import { errorMessage } from "#src/utils/errors.ts";
 import { configureAgentHttpProxy } from "#src/utils/http-proxy.ts";
 import { moveToTrash } from "#src/utils/trash.ts";
+import type { JsonValue } from "#src/utils/type-guards.ts";
 import {
 	defaultWorkspacePath,
 	formatHomePath,
@@ -389,9 +390,9 @@ export class RuntimeController {
 			);
 			// createAgentSessionServices already refreshed availability. Read that
 			// snapshot instead of letting getAvailable() check every provider again.
-			const snapshotRuntime: ModelRuntime = Object.create(services.modelRuntime);
-			snapshotRuntime.getAvailable = async () =>
-				services.modelRuntime.getAvailableSnapshot();
+			const snapshotRuntime = Object.create(services.modelRuntime) as ModelRuntime;
+			snapshotRuntime.getAvailable = () =>
+				Promise.resolve(services.modelRuntime.getAvailableSnapshot());
 			const { scopedModels, diagnostics: modelScopeDiagnostics } =
 				await resolveModelScopeWithDiagnostics(
 					services.settingsManager.getEnabledModels() ?? [],
@@ -1142,8 +1143,8 @@ export class RuntimeController {
 		const results = await Promise.allSettled(
 			runtimes.map((runtime) => Promise.try(() => runtime.dispose())),
 		);
-		const errors = results.flatMap((result) =>
-			result.status === "rejected" ? [result.reason] : [],
+		const errors: unknown[] = results.flatMap((result) =>
+			result.status === "rejected" ? [result.reason as unknown] : [],
 		);
 		if (errors.length > 0) {
 			throw new AggregateError(errors, "Failed to dispose owned runtimes");
@@ -1743,18 +1744,19 @@ export class RuntimeController {
 					includeAssistantError: false,
 				}),
 			formatToolStart: (toolEvent) =>
-				this.formatRunningTool(toolEvent.toolName, toolEvent.args),
+				this.formatRunningTool(toolEvent.toolName, toolEvent.args as JsonValue),
 			formatToolPreview: (toolName, args) =>
 				this.formatRunningTool(toolName, args, false),
 			formatToolUpdate: (toolEvent) => {
+				const args = toolEvent.args as JsonValue;
 				const view = formatToolResult(
 					toolEvent.toolName,
 					toolEvent.partialResult,
-					{ args: toolEvent.args },
+					{ args },
 				);
 				return {
 					text: view.text,
-					meta: toolMeta(toolEvent.toolName, toolEvent.args),
+					meta: toolMeta(toolEvent.toolName, args),
 					format: view.format,
 				};
 			},

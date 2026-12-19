@@ -107,7 +107,7 @@ export class ExtensionUiController {
 			setTitle: (title) => {
 				if (isActive()) this.store.setDocumentTitle(title);
 			},
-			custom: async () => unsupported("custom TUI components"),
+			custom: () => Promise.resolve(unsupported("custom TUI components")),
 			pasteToEditor: (text) => {
 				if (!isActive()) return;
 				this.setEditorText(`${this.store.promptEditorText}${text}`);

@@ -141,7 +141,7 @@ export class TranscriptState {
 		const history: string[] = [];
 		const messages = this.transcriptMessages;
 		for (let index = messages.length - 1; index >= 0; index -= 1) {
-			const message = messages[index]!;
+			const message = messages[index];
 			if (message.role !== "user") continue;
 			const text = message.text.trim();
 			if (!text || history.at(-1) === text) continue;

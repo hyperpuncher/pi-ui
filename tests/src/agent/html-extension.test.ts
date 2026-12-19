@@ -60,16 +60,15 @@ test("nested render_html calls persist a custom page entry", () => {
 	htmlExtension(pi as unknown as ExtensionAPI);
 	expect(onToolResult).toBeDefined();
 
-	const makeEvent = (overrides: Partial<ToolResultEvent>): ToolResultEvent =>
-		({
-			type: "tool_result",
-			toolCallId: "call-1",
-			toolName: htmlToolName,
-			input: { title: "Direct", html: "<p>direct</p>" },
-			content: [],
-			isError: false,
-			...overrides,
-		}) as ToolResultEvent;
+	const makeEvent = (overrides: Partial<ToolResultEvent>): ToolResultEvent => ({
+		type: "tool_result",
+		toolCallId: "call-1",
+		toolName: htmlToolName,
+		input: { title: "Direct", html: "<p>direct</p>" },
+		content: [],
+		isError: false,
+		...overrides,
+	});
 
 	// Top-level call: persisted in toolCall arguments, not duplicated as custom entry.
 	onToolResult!(makeEvent({}));

@@ -508,7 +508,8 @@ test("tree navigation reports successful empty editor text explicitly", async ()
 	let navigated = 0;
 	const runtime = agentSessionRuntimeStub({
 		session: {
-			navigateTree: async () => ({ cancelled: false, editorText: undefined }),
+			navigateTree: () =>
+				Promise.resolve({ cancelled: false, editorText: undefined }),
 			sessionManager: {
 				getTree: () => [],
 				getLeafId: () => null,

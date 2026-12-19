@@ -23,7 +23,7 @@ export function sessionManagerStub<Stub extends SessionManagerStubOwner>(
 ): SessionManager {
 	// SessionManager has private state, so the test double uses its prototype and
 	// supplies the public members exercised by the controller path.
-	return Object.assign(Object.create(SessionManager.prototype), stub);
+	return Object.assign(Object.create(SessionManager.prototype) as SessionManager, stub);
 }
 
 export function sessionStatsStub<Stub extends SessionStatsStubOwner>(

@@ -13,7 +13,12 @@ import type {
 	TranscriptMessageOptions,
 } from "#src/state/transcript-state.ts";
 import { formatTokens } from "#src/utils/format.ts";
-import { isString, type JsonValue } from "#src/utils/type-guards.ts";
+import {
+	asRecord,
+	isString,
+	type JsonObject,
+	type JsonValue,
+} from "#src/utils/type-guards.ts";
 
 type EventOf<Type extends AgentSessionEvent["type"]> = Extract<
 	AgentSessionEvent,
@@ -136,7 +141,7 @@ function earlyPreviewArgs(prefix: string): Record<string, string> | undefined {
 	const match = prefix.match(/"(path|file_path|command)"\s*:\s*"((?:\\.|[^"\\])*)"/);
 	if (!match) return undefined;
 	try {
-		const value = JSON.parse(`"${match[2]}"`);
+		const value: unknown = JSON.parse(`"${match[2]}"`);
 		return isString(value) ? { [match[1]]: value } : undefined;
 	} catch {
 		return undefined;
@@ -188,7 +193,7 @@ export function reduceSessionEvent(
 			nestedCalls.calls.push({
 				id: event.toolCallId,
 				name: event.toolName,
-				arguments: event.args,
+				arguments: asRecord(event.args) as JsonObject | undefined,
 				status: "unfinished",
 			});
 		} else if (event.type === "tool_execution_end") {
@@ -197,7 +202,10 @@ export function reduceSessionEvent(
 				call.status = event.isError ? "error" : "ok";
 				if (event.durationMs !== undefined) call.durationMs = event.durationMs;
 				if (event.isError)
-					call.error = contentToText(event.result.content).slice(0, 500);
+					call.error = contentToText(asRecord(event.result)?.content).slice(
+						0,
+						500,
+					);
 			}
 		}
 		state.updateMessage(id, { nestedCalls });
@@ -352,7 +360,7 @@ export function reduceSessionEvent(
 			break;
 		case "tool_execution_start": {
 			state.finishAssistant();
-			tools.callArgs.set(event.toolCallId, event.args);
+			tools.callArgs.set(event.toolCallId, event.args as JsonValue);
 			const view = context.formatToolStart(event);
 			const existingId = tools.messageIds.get(event.toolCallId);
 			const id = existingId ?? state.appendMessage("tool", view.text, view.options);

@@ -17,10 +17,12 @@ test("update checks resolve platform assets from release manifest and reject bad
 			"linux-x64": { name: "pi-ui-linux-x64.tar.zst", sha256: "not-hex" },
 		},
 	};
-	const fetcher = async (url: string) =>
-		url.endsWith("/manifest.json")
-			? Response.json(manifest)
-			: new Response("not found", { status: 404 });
+	const fetcher = (url: string) =>
+		Promise.resolve(
+			url.endsWith("/manifest.json")
+				? Response.json(manifest)
+				: new Response("not found", { status: 404 }),
+		);
 
 	const winArm = await checkForUpdate(fetcher, "0.79.0", {
 		channel: "standalone",
@@ -53,10 +55,12 @@ test("update checks resolve platform assets from release manifest and reject bad
 
 test("update checks fall back to npm when manifest is missing and query npm directly for npm channel", async () => {
 	const fallback = await checkForUpdate(
-		async (url) =>
-			url.endsWith("/manifest.json")
-				? new Response("missing", { status: 404 })
-				: Response.json({ version: "0.80.0" }),
+		(url) =>
+			Promise.resolve(
+				url.endsWith("/manifest.json")
+					? new Response("missing", { status: 404 })
+					: Response.json({ version: "0.80.0" }),
+			),
 		"0.79.0",
 		{ channel: "standalone", platform: "linux", arch: "x64" },
 	);
@@ -65,9 +69,9 @@ test("update checks fall back to npm when manifest is missing and query npm dire
 
 	const urls: string[] = [];
 	const npmUpdate = await checkForUpdate(
-		async (url) => {
+		(url) => {
 			urls.push(url);
-			return Response.json({ version: "0.80.0" });
+			return Promise.resolve(Response.json({ version: "0.80.0" }));
 		},
 		"0.79.0",
 		{ channel: "npm" },
@@ -80,28 +84,35 @@ test("update checks fall back to npm when manifest is missing and query npm dire
 test("update checks ignore current versions, failed responses, and malformed payloads", async () => {
 	assertEquals(
 		await checkForUpdate(
-			async () => Response.json({ version: "0.79.0", assets: {} }),
+			() => Promise.resolve(Response.json({ version: "0.79.0", assets: {} })),
 			"0.79.0",
 			{ channel: "standalone" },
 		),
 		undefined,
 	);
 	assertEquals(
-		await checkForUpdate(async () => new Response("nope", { status: 503 }), "0.79.0"),
+		await checkForUpdate(
+			() => Promise.resolve(new Response("nope", { status: 503 })),
+			"0.79.0",
+		),
 		undefined,
 	);
 	assertEquals(
-		await checkForUpdate(async () => Response.json({ version: 45 }), "0.79.0"),
+		await checkForUpdate(
+			() => Promise.resolve(Response.json({ version: 45 })),
+			"0.79.0",
+		),
 		undefined,
 	);
 	assertEquals(
-		await checkForUpdate(async () => Response.json({ version: "latest" }), "0.79.0"),
+		await checkForUpdate(
+			() => Promise.resolve(Response.json({ version: "latest" })),
+			"0.79.0",
+		),
 		undefined,
 	);
 	assertEquals(
-		await checkForUpdate(async () => {
-			throw new Error("offline");
-		}, "0.79.0"),
+		await checkForUpdate(() => Promise.reject(new Error("offline")), "0.79.0"),
 		undefined,
 	);
 });

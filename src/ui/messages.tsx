@@ -257,10 +257,10 @@ function renderToolTitle(title: string, parts: TranscriptMessageTitlePart[] | un
 	if (isShellCommandHeader(parts)) {
 		return (
 			<span class="tool-command-title">
-				<span class="tool-command-prompt">{parts[0]!.text.trimEnd()}</span>
+				<span class="tool-command-prompt">{parts[0].text.trimEnd()}</span>
 				<span class="tool-command-content">
 					{renderToolTitlePart(
-						parts[1]!,
+						parts[1],
 						1,
 						parts
 							.slice(2)
@@ -361,7 +361,7 @@ function lineIndentWidth(line: readonly ThemedToken[]): number {
 function renderUserFileAttachment(
 	attachment: NonNullable<AppMessage["attachments"]>[number],
 ) {
-	const extension = attachmentFileExtension(attachment.name);
+	const extension = String(attachmentFileExtension(attachment.name));
 	const kind = attachmentFileKind(attachment.name, attachment.mimeType);
 	const content = (
 		<>

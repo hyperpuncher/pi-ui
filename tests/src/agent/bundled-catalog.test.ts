@@ -18,8 +18,9 @@ test("bundled catalog requests identify the installed pi SDK version", async () 
 		outdir,
 		target: "bun",
 	});
-	const { withRemoteCatalog }: typeof import("#pi/core/remote-catalog-provider.js") =
-		await import(bundle.outputs[0].path);
+	const { withRemoteCatalog } = (await import(
+		bundle.outputs[0].path
+	)) as typeof import("#pi/core/remote-catalog-provider.js");
 
 	let userAgent: string | undefined;
 	const server = Bun.serve({
@@ -35,7 +36,7 @@ test("bundled catalog requests identify the installed pi SDK version", async () 
 	await provider.refreshModels?.({
 		allowNetwork: true,
 		signal: AbortSignal.timeout(3000),
-		publish: async () => true,
+		publish: () => Promise.resolve(true),
 	});
 
 	assertEquals(userAgent, `pi/${version}`);

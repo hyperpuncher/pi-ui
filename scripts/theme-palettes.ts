@@ -33,7 +33,7 @@ async function palette(name: string): Promise<string[]> {
 	const dark = type === "dark";
 	// --surface-pane: Open Props gray-14 / gray-0.
 	const pane = luminance(dark ? "#121212" : "#fcfcfc") + 0.05;
-	const ansi = ANSI_SERIES.map((key) => oklch(colors[`terminal.ansi.${key}`]!));
+	const ansi = ANSI_SERIES.map((key) => oklch(colors[`terminal.ansi.${key}`]));
 	const scale = Math.min(1, MAX_CHROMA / Math.max(...ansi.map((color) => color.c)));
 
 	const fit = ({ l, c, h }: Oklch, contrast = 3): string => {
@@ -65,7 +65,7 @@ async function palette(name: string): Promise<string[]> {
 
 	// Prefer a syntax color far from the other series when ANSI slots repeat.
 	if (new Set(charts).size < charts.length) {
-		const { style } = (await themes[name]!()).default;
+		const { style } = (await themes[name]()).default;
 		const syntaxColors = Object.values(style.syntax ?? {})
 			.map((token) => (typeof token === "string" ? token : token?.color))
 			.filter((raw): raw is string => Boolean(raw))
@@ -94,13 +94,13 @@ async function palette(name: string): Promise<string[]> {
 		}
 	}
 
-	const deleted = fitInk(colors["gitDecoration.deletedResourceForeground"]!);
+	const deleted = fitInk(colors["gitDecoration.deletedResourceForeground"]);
 	// Order must match PALETTE_PROPERTIES in src/ui/theme-palette.ts.
 	return [
 		deleted,
-		fitInk(colors["gitDecoration.modifiedResourceForeground"]!),
-		fitInk(colors["gitDecoration.addedResourceForeground"]!),
-		fitInk(colors["editorWarning.foreground"] ?? charts[1]!),
+		fitInk(colors["gitDecoration.modifiedResourceForeground"]),
+		fitInk(colors["gitDecoration.addedResourceForeground"]),
+		fitInk(colors["editorWarning.foreground"] ?? charts[1]),
 		fitInk(colors["editorError.foreground"] ?? deleted),
 		...charts,
 	];
@@ -109,7 +109,10 @@ async function palette(name: string): Promise<string[]> {
 export async function themePalettes(): Promise<Record<string, string[]>> {
 	return Object.fromEntries(
 		await Promise.all(
-			Object.keys(themes).map(async (name) => [name, await palette(name)]),
+			Object.keys(themes).map(async (name): Promise<[string, string[]]> => [
+				name,
+				await palette(name),
+			]),
 		),
 	);
 }

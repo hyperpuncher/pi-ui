@@ -64,13 +64,13 @@ export interface PiUiMcpServer {
 
 function sliceUtf8Prefix(buf: Buffer, maxBytes: number): string {
 	let end = Math.min(buf.length, maxBytes);
-	while (end > 0 && (buf[end]! & 0xc0) === 0x80) end--;
+	while (end > 0 && (buf[end] & 0xc0) === 0x80) end--;
 	return buf.subarray(0, end).toString("utf8");
 }
 
 function sliceUtf8Suffix(buf: Buffer, maxBytes: number): string {
 	let start = Math.max(0, buf.length - maxBytes);
-	while (start < buf.length && (buf[start]! & 0xc0) === 0x80) start++;
+	while (start < buf.length && (buf[start] & 0xc0) === 0x80) start++;
 	return buf.subarray(start).toString("utf8");
 }
 

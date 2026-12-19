@@ -276,7 +276,7 @@ export function buildPriorConversationContext(
 ): string | undefined {
 	const prior = messages.slice(0, trailingUserStartIndex(messages));
 	if (prior.length === 0) return undefined;
-	const serialized = serializeConversation(prior as Message[]).trim();
+	const serialized = serializeConversation(prior).trim();
 	if (!serialized) return undefined;
 	const body =
 		serialized.length > maxChars
@@ -343,9 +343,13 @@ type ReplayResolver = (
 	signal: AbortSignal | undefined,
 ) => Promise<ReplayToolResult | undefined>;
 
+type ToolSchema = ToolDefinition["parameters"];
+
 export interface AntigravityReplayBridge {
 	attach(resolver: ReplayResolver | undefined): void;
-	wrapTool<T extends ToolDefinition<any, any, any>>(tool: T): T;
+	wrapTool<TParams extends ToolSchema, TDetails, TState>(
+		tool: ToolDefinition<TParams, TDetails, TState>,
+	): ToolDefinition<TParams, TDetails, TState>;
 	wrapExtension(factory: ExtensionFactory): ExtensionFactory;
 }
 
@@ -366,11 +370,16 @@ function toReplayOutput(toolName: string, recorded: ReplayToolResult) {
 
 export function createAntigravityReplayBridge(): AntigravityReplayBridge {
 	let resolver: ReplayResolver | undefined;
-	const wrapTool = <T extends ToolDefinition<any, any, any>>(tool: T): T => ({
+	const wrapTool = <TParams extends ToolSchema, TDetails, TState>(
+		tool: ToolDefinition<TParams, TDetails, TState>,
+	): ToolDefinition<TParams, TDetails, TState> => ({
 		...tool,
 		async execute(toolCallId, params, signal, onUpdate, ctx) {
 			const recorded = await resolver?.(toolCallId, signal);
-			if (recorded) return toReplayOutput(tool.name, recorded);
+			if (recorded)
+				return toReplayOutput(tool.name, recorded) as Awaited<
+					ReturnType<typeof tool.execute>
+				>;
 			return await tool.execute(toolCallId, params, signal, onUpdate, ctx);
 		},
 	});
@@ -383,10 +392,14 @@ export function createAntigravityReplayBridge(): AntigravityReplayBridge {
 			return (pi: ExtensionAPI) =>
 				factory({
 					...pi,
-					registerTool(tool: ToolDefinition<any, any, any>) {
+					registerTool<
+						TParams extends ToolSchema = ToolSchema,
+						TDetails = unknown,
+						TState = unknown,
+					>(tool: ToolDefinition<TParams, TDetails, TState>) {
 						pi.registerTool(wrapTool(tool));
 					},
-				} as ExtensionAPI);
+				});
 		},
 	};
 }
@@ -708,7 +721,7 @@ export function antigravityAcpExtension(
 		let toolCompleted = false;
 		while (run.segment && run.queue.length > 0) {
 			const seg = run.segment;
-			const { update, tool } = run.queue[0] as QueuedUpdate;
+			const { update, tool } = run.queue[0];
 			if (!tool) {
 				if (seg.hasToolCalls) {
 					endSegmentForTools(run);
@@ -1241,7 +1254,7 @@ export function antigravityAcpExtension(
 		// Placeholder so pi/pi-ui treats the provider as configured without requiring /login.
 		// Actual authentication is handled exclusively by `agy acp`.
 		apiKey: "agy-managed",
-		api: ANTIGRAVITY_API as Api,
+		api: ANTIGRAVITY_API,
 		models: readCachedModels(true) ?? [],
 		refreshModels: async (context) => {
 			if (context?.signal?.aborted || context?.allowNetwork === false) {

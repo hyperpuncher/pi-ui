@@ -143,13 +143,20 @@ async function readPrompt(
 function readImagePaths(signals: ActionSignals): string[] {
 	const value = signals.imagePaths;
 	if (value === undefined) return [];
-	if (!Array.isArray(value) || value.some((entry) => !isString(entry) || !entry)) {
+	if (!Array.isArray(value)) {
 		throw new ActionInputError("Invalid image attachment path.");
 	}
-	if (value.length > MAX_TRANSFER_FILES) {
+	const paths: string[] = [];
+	for (const entry of value) {
+		if (!isString(entry) || !entry) {
+			throw new ActionInputError("Invalid image attachment path.");
+		}
+		paths.push(entry);
+	}
+	if (paths.length > MAX_TRANSFER_FILES) {
 		throw new TransferredFileError(tooManyFilesError());
 	}
-	return value;
+	return paths;
 }
 
 async function readStagedImageAttachment(

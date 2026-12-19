@@ -11,7 +11,7 @@ function stringListStore(defaultPath: () => string) {
 	return {
 		read: async (path = defaultPath()): Promise<string[]> => {
 			try {
-				const value: JsonValue = await Bun.file(path).json();
+				const value = (await Bun.file(path).json()) as JsonValue;
 				return Array.isArray(value)
 					? uniqueStrings(value.filter(isString).map((entry) => entry.trim()))
 					: [];

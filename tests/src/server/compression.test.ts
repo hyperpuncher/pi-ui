@@ -9,13 +9,13 @@ import {
 } from "#src/server/compression.ts";
 import { assertEquals, assertStrictEquals } from "#testing/assertions";
 
-test("response compression negotiates zstd, brotli, and gzip quality", () => {
-	assertEquals(preferredResponseEncoding("gzip, deflate, br, zstd"), "zstd");
-	assertEquals(preferredResponseEncoding("gzip, deflate, br"), "br");
-	assertEquals(preferredResponseEncoding("zstd;q=0.5, br;q=0.8"), "br");
+test("response compression negotiates brotli, zstd, and gzip quality", () => {
+	assertEquals(preferredResponseEncoding("gzip, deflate, br, zstd"), "br");
+	assertEquals(preferredResponseEncoding("gzip, deflate, zstd"), "zstd");
+	assertEquals(preferredResponseEncoding("br;q=0.5, zstd;q=0.8"), "zstd");
 	assertEquals(preferredResponseEncoding("br;q=0.5, gzip;q=0.9"), "gzip");
 	assertEquals(preferredResponseEncoding("br;q=invalid, gzip"), "gzip");
-	assertEquals(preferredResponseEncoding("gzip;q=0, *;q=0.4"), "zstd");
+	assertEquals(preferredResponseEncoding("gzip;q=0, *;q=0.4"), "br");
 	assertEquals(preferredResponseEncoding("zstd;q=0, br;q=0, gzip;q=0"), undefined);
 	assertEquals(preferredResponseEncoding(null), undefined);
 });

@@ -293,7 +293,7 @@ describe("pi-ui MCP codemode", () => {
 		expect(out.endsWith("END_MARKER")).toBe(true);
 		const match = /full output saved to (\S+)/.exec(out);
 		expect(match?.[1]).toBeDefined();
-		const fullPath = match![1]!;
+		const fullPath = match![1];
 		try {
 			expect(existsSync(fullPath)).toBe(true);
 			expect(readFileSync(fullPath, "utf8")).toBe(payload);

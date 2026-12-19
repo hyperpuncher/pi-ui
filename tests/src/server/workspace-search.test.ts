@@ -81,7 +81,7 @@ test("windows drive root lists drives and builds This PC breadcrumbs", async () 
 		{
 			platform: "win32",
 			homePath: "C:\\Users\\igor",
-			listDrives: async () => ["C:\\", "D:\\", "E:\\"],
+			listDrives: () => Promise.resolve(["C:\\", "D:\\", "E:\\"]),
 		},
 	);
 	assertEquals(listing, {

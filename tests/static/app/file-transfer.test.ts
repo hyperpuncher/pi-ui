@@ -364,7 +364,8 @@ test("in-flight uploads and submits stay scoped to the session that started them
 				resolveImport = deferred.resolve;
 				return deferred.promise;
 			}
-			if (isString(init?.body)) submittedBody = JSON.parse(init.body);
+			if (isString(init?.body))
+				submittedBody = JSON.parse(init.body) as { prompt?: string };
 			const deferred = Promise.withResolvers<Response>();
 			resolveSubmit = deferred.resolve;
 			return deferred.promise;
@@ -441,7 +442,11 @@ test("uploads stream raw files, submit staged image paths as JSON, and surface s
 					}),
 				);
 			}
-			if (isString(init?.body)) submittedBody = JSON.parse(init.body);
+			if (isString(init?.body))
+				submittedBody = JSON.parse(init.body) as {
+					prompt?: string;
+					imagePaths?: string[];
+				};
 			return Promise.resolve(
 				failPrompt
 					? Response.json(
@@ -498,7 +503,11 @@ test("video attachments preview in the prompt tray and fall back to file cards o
 					}),
 				);
 			}
-			if (isString(init?.body)) submittedBody = JSON.parse(init.body);
+			if (isString(init?.body))
+				submittedBody = JSON.parse(init.body) as {
+					prompt?: string;
+					imagePaths?: string[];
+				};
 			return Promise.resolve(new Response(null, { status: 204 }));
 		},
 	});

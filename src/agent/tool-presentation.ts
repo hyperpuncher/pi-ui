@@ -10,6 +10,7 @@ import {
 	isNumber,
 	isRecord,
 	isString,
+	type JsonObject,
 	type JsonValue,
 } from "#src/utils/type-guards.ts";
 import { formatHomePath } from "#src/utils/workspace.ts";
@@ -143,7 +144,7 @@ export function toolNestedCalls<Result>(
 		const call: NonNullable<TranscriptMessage["nestedCalls"]>["calls"][number] = {
 			id: record.id,
 			name: record.name,
-			arguments: asRecord(record.arguments) ?? {},
+			arguments: (asRecord(record.arguments) ?? {}) as JsonObject,
 			status: record.status,
 		};
 		if (isNumber(record.durationMs)) call.durationMs = record.durationMs;
@@ -267,8 +268,8 @@ function extractToolText<Result>(result: Result): string {
 		const text = contentToText(record.content, false);
 		if (text.trim() || Array.isArray(record.content)) return text;
 	}
-	if (record?.text !== undefined) {
-		return Bun.stripANSI(String(record.text));
+	if (isString(record?.text)) {
+		return Bun.stripANSI(record.text);
 	}
 	if (Error.isError(result)) {
 		return result.message;

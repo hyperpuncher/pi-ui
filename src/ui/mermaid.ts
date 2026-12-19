@@ -16,7 +16,7 @@ export function renderMermaid(
 	const cached = cache ? diagrams.get(key) : undefined;
 	if (cached !== undefined) return cached ?? undefined;
 	// Load Pele only when a diagram is needed, without making streaming asynchronous.
-	const { PeleError, render }: typeof import("pele") = require("pele");
+	const { PeleError, render } = require("pele") as typeof import("pele");
 	try {
 		const { svg } = render(source, {
 			idPrefix,

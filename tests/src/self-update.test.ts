@@ -13,7 +13,7 @@ import { makeTempDir } from "#testing/temp";
 
 import { generateReleaseManifest } from "../../scripts/generate-release-manifest.ts";
 
-async function sha256(bytes: Uint8Array): Promise<string> {
+function sha256(bytes: Uint8Array): string {
 	return new Bun.CryptoHasher("sha256").update(bytes).digest("hex");
 }
 
@@ -32,7 +32,7 @@ test("installStandaloneUpdate streams progress, extracts .tar.zst, verifies vers
 
 		const tarBytes = await new Bun.Archive({ "pi-ui": "new-binary-v0.80.0" }).bytes();
 		const archiveBytes = new Uint8Array(await Bun.zstdCompress(tarBytes));
-		const digest = await sha256(archiveBytes);
+		const digest = sha256(archiveBytes);
 		const progressEvents: Array<{ phase: string; received: number; total?: number }> =
 			[];
 
@@ -45,17 +45,19 @@ test("installStandaloneUpdate streams progress, extracts .tar.zst, verifies vers
 			},
 			executablePath,
 			platform: "linux",
-			fetcher: async () =>
-				new Response(archiveBytes, {
-					headers: { "content-length": String(archiveBytes.byteLength) },
-				}),
+			fetcher: () =>
+				Promise.resolve(
+					new Response(archiveBytes, {
+						headers: { "content-length": String(archiveBytes.byteLength) },
+					}),
+				),
 			onProgress: (progress) =>
 				progressEvents.push({
 					phase: progress.phase,
 					received: progress.receivedBytes,
 					total: progress.totalBytes,
 				}),
-			verifyExecutable: async () => "0.80.0",
+			verifyExecutable: () => Promise.resolve("0.80.0"),
 		});
 
 		assertEquals(await Bun.file(executablePath).text(), "new-binary-v0.80.0");
@@ -86,7 +88,7 @@ test("installStandaloneUpdate extracts .tar.zst, renames running exe to .old on 
 		const archiveBytes = await createTarZstBytes({
 			"pi-ui.exe": "new-exe-v0.80.0",
 		});
-		const digest = await sha256(archiveBytes);
+		const digest = sha256(archiveBytes);
 		let verifiedPath = "";
 
 		await installStandaloneUpdate({
@@ -94,10 +96,10 @@ test("installStandaloneUpdate extracts .tar.zst, renames running exe to .old on 
 			asset: { name: "pi-ui-windows-x64.tar.zst", sha256: digest },
 			executablePath,
 			platform: "win32",
-			fetcher: async () => new Response(archiveBytes),
-			verifyExecutable: async (path) => {
+			fetcher: () => Promise.resolve(new Response(archiveBytes)),
+			verifyExecutable: (path) => {
 				verifiedPath = path;
-				return "0.80.0";
+				return Promise.resolve("0.80.0");
 			},
 		});
 
@@ -129,14 +131,14 @@ test("installStandaloneUpdate leaves original binary intact on bad checksum, bad
 					asset: { name: "pi-ui-darwin-arm64.tar.zst", sha256: "0".repeat(64) },
 					executablePath,
 					platform: "darwin",
-					fetcher: async () => new Response(archiveBytes),
-					verifyExecutable: async () => "0.80.0",
+					fetcher: () => Promise.resolve(new Response(archiveBytes)),
+					verifyExecutable: () => Promise.resolve("0.80.0"),
 				}),
 			Error,
 			"checksum mismatch",
 		);
 
-		const validDigest = await sha256(archiveBytes);
+		const validDigest = sha256(archiveBytes);
 		await assertRejects(
 			() =>
 				installStandaloneUpdate({
@@ -144,8 +146,8 @@ test("installStandaloneUpdate leaves original binary intact on bad checksum, bad
 					asset: { name: "pi-ui-darwin-arm64.tar.zst", sha256: validDigest },
 					executablePath,
 					platform: "darwin",
-					fetcher: async () => new Response(archiveBytes),
-					verifyExecutable: async () => "0.79.0",
+					fetcher: () => Promise.resolve(new Response(archiveBytes)),
+					verifyExecutable: () => Promise.resolve("0.79.0"),
 				}),
 			Error,
 			"expected 0.80.0",
@@ -164,8 +166,8 @@ test("installStandaloneUpdate leaves original binary intact on bad checksum, bad
 					executablePath,
 					platform: "linux",
 					stallTimeoutMs: 40,
-					fetcher: async () => new Response(stalledStream),
-					verifyExecutable: async () => "0.80.0",
+					fetcher: () => Promise.resolve(new Response(stalledStream)),
+					verifyExecutable: () => Promise.resolve("0.80.0"),
 				}),
 			Error,
 			"download stalled",
@@ -188,9 +190,9 @@ test("installed version tracker detects both in-place replacements and homebrew 
 			channel: "aur",
 			runningVersion: "0.79.0",
 			executablePath: binaryPath,
-			readVersion: async () => {
+			readVersion: () => {
 				aurReads += 1;
-				return "0.80.0";
+				return Promise.resolve("0.80.0");
 			},
 		});
 		assertEquals(await aurTracker.check(), undefined);
@@ -217,7 +219,7 @@ test("installed version tracker detects both in-place replacements and homebrew 
 			channel: "homebrew",
 			runningVersion: "0.79.0",
 			executablePath: join(v1Dir, "pi-ui"),
-			readVersion: async () => "0.80.0",
+			readVersion: () => Promise.resolve("0.80.0"),
 		});
 		assertEquals(await brewTracker.check(), undefined);
 
@@ -239,10 +241,12 @@ test("generateReleaseManifest produces a manifest consumed end-to-end by checkFo
 		const manifest = await generateReleaseManifest(dir, "v0.80.0");
 		const manifestText = await Bun.file(join(dir, "manifest.json")).text();
 		const update = await checkForUpdate(
-			async () =>
-				new Response(manifestText, {
-					headers: { "content-type": "application/json" },
-				}),
+			() =>
+				Promise.resolve(
+					new Response(manifestText, {
+						headers: { "content-type": "application/json" },
+					}),
+				),
 			"0.79.0",
 			{ channel: "standalone", platform: "win32", arch: "arm64" },
 		);

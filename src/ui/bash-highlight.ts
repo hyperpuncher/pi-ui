@@ -14,12 +14,7 @@ import {
 	type ShellSegment,
 	type ShellWord,
 } from "#src/ui/shell-scanner.ts";
-import {
-	isRecord,
-	isString,
-	type JsonObject,
-	type JsonValue,
-} from "#src/utils/type-guards.ts";
+import { isRecord, isString, type JsonValue } from "#src/utils/type-guards.ts";
 
 // Share script tokens across commands with different wrappers, arguments or redirects.
 const scriptCaches = new BoundedCache<string, BoundedCache<string, ThemedToken[]>>(32);
@@ -107,12 +102,11 @@ export function codeSnippets(
 	const snippets: CodeSnippet[] = [];
 	function visit(value: JsonValue | undefined, inherited?: string) {
 		if (Array.isArray(value)) {
-			for (const item of value) visit(item, inherited);
+			for (const item of value as readonly JsonValue[]) visit(item, inherited);
 			return;
 		}
 		if (!isRecord(value)) return;
-		// SAFETY: pi provides JSON values; the record guard excludes primitives and arrays.
-		const args = value as JsonObject;
+		const args = value;
 		const explicit = isString(args.language)
 			? args.language
 			: isString(args.lang)
@@ -259,11 +253,10 @@ function stubbedBashTokens(
 		for (const token of line) {
 			while (
 				heredocIndex < heredocScripts.length &&
-				token.offset + delta >= heredocScripts[heredocIndex]!.start
+				token.offset + delta >= heredocScripts[heredocIndex].start
 			) {
 				delta +=
-					heredocScripts[heredocIndex]!.end -
-					heredocScripts[heredocIndex]!.start;
+					heredocScripts[heredocIndex].end - heredocScripts[heredocIndex].start;
 				heredocIndex++;
 			}
 			if (delta > 0) token.offset += delta;
@@ -366,8 +359,8 @@ export function highlightArguments(yaml: string) {
 	for (const match of yaml.matchAll(
 		/^(code|script|function|command): \|\n((?: {2}.*(?:\n|$))+)/gm,
 	)) {
-		const body = match[2]!.replace(/\n$/, "");
-		const start = match.index + match[0].length - match[2]!.length;
+		const body = match[2].replace(/\n$/, "");
+		const start = match.index + match[0].length - match[2].length;
 		scripts.push({
 			start,
 			end: start + body.length,
@@ -386,7 +379,7 @@ export function highlightArguments(yaml: string) {
 
 function skipBackwardSpaces(code: string, offset: number): number {
 	while (offset >= 0) {
-		const char = code[offset]!;
+		const char = code[offset];
 		if (char !== " " && char !== "\t" && char !== "\n" && char !== "\r") break;
 		offset--;
 	}
@@ -478,7 +471,7 @@ function mergeScripts(
 					quote,
 					code[token.offset],
 				);
-				if (gap) highlighted.push(withOffset(head!, encodedOffset, gap));
+				if (gap) highlighted.push(withOffset(head, encodedOffset, gap));
 				encodedOffset += gap.length;
 				const content = encodeLiteral(
 					token.content,
@@ -491,7 +484,7 @@ function mergeScripts(
 			}
 			if (encodedOffset < end)
 				highlighted.push(
-					withOffset(head!, encodedOffset, command.slice(encodedOffset, end)),
+					withOffset(head, encodedOffset, command.slice(encodedOffset, end)),
 				);
 		} else {
 			for (const token of body)
@@ -516,7 +509,7 @@ function mergeScripts(
 function heredocs(scan: ReturnType<typeof scanShell>): Script[] {
 	const blocks: Script[] = [];
 	for (const heredoc of scan.heredocs) {
-		const language = heredocLanguage(scan.lines[heredoc.lineIndex]!, heredoc);
+		const language = heredocLanguage(scan.lines[heredoc.lineIndex], heredoc);
 		if (language) blocks.push({ start: heredoc.start, end: heredoc.end, language });
 	}
 	return blocks;
@@ -524,11 +517,11 @@ function heredocs(scan: ReturnType<typeof scanShell>): Script[] {
 
 function heredocLanguage(line: ShellLine, heredoc: ShellHeredoc): string | undefined {
 	const segments = lineSegments(line);
-	let start = segments.findIndex(
+	const start = segments.findIndex(
 		(segment, index) =>
 			heredoc.operatorStart >= segment.start &&
 			(index === segments.length - 1 ||
-				heredoc.operatorStart < segments[index + 1]!.start),
+				heredoc.operatorStart < segments[index + 1].start),
 	);
 	if (start < 0) return markerLanguages.get(heredoc.marker);
 	let end = start + 1;
@@ -536,8 +529,8 @@ function heredocLanguage(line: ShellLine, heredoc: ShellHeredoc): string | undef
 		end < segments.length &&
 		line.operators.some(
 			(operator) =>
-				operator.start >= segments[end - 1]!.end &&
-				operator.end <= segments[end]!.start &&
+				operator.start >= segments[end - 1].end &&
+				operator.end <= segments[end].start &&
 				(operator.value === "|" || operator.value === "|&"),
 		)
 	)
@@ -579,7 +572,7 @@ function effectiveCommand(segment: ShellSegment): EffectiveCommand | undefined {
 		(word) => !word.redirectedBy && !isAssignment(word.value),
 	);
 	if (index < 0) return undefined;
-	const word = segment.words[index]!;
+	const word = segment.words[index];
 	return wrappers.has(basename(word.value))
 		? wrapperTarget(segment, index)
 		: { word, index };
@@ -590,7 +583,7 @@ function wrapperTarget(
 	start: number,
 ): EffectiveCommand | undefined {
 	for (let index = start + 1; index < segment.words.length; index++) {
-		const word = segment.words[index]!;
+		const word = segment.words[index];
 		if (word.redirectedBy) continue;
 		const name = basename(word.value);
 		if (
@@ -616,7 +609,7 @@ function writtenPath(segment: ShellSegment, commandIndex: number): string | unde
 		if (word.redirectedBy === "<<" || word.redirectedBy === "<<-") continue;
 		if (word.redirectedBy === ">" || word.redirectedBy === ">>") return word.value;
 		if (word.value.startsWith("-")) continue;
-		if (basename(segment.words[commandIndex]!.value) === "tee") return word.value;
+		if (basename(segment.words[commandIndex].value) === "tee") return word.value;
 	}
 	return undefined;
 }
@@ -738,12 +731,12 @@ function shellScriptBounds(
 ): { start: number; end: number } | undefined {
 	const quoted = word.quoted;
 	if (quoted.length < 2) return undefined;
-	const first = quoted[0]!;
+	const first = quoted[0];
 	const last = quoted.at(-1)!;
 	if (word.start !== first.start || word.end !== last.end) return undefined;
 	for (const [index, segment] of quoted.entries()) {
 		if (segment.quote !== "'" || !segment.closed) return undefined;
-		if (index > 0 && command.slice(quoted[index - 1]!.end, segment.start) !== "\\'")
+		if (index > 0 && command.slice(quoted[index - 1].end, segment.start) !== "\\'")
 			return undefined;
 	}
 	return { start: first.contentStart, end: last.contentEnd };
@@ -792,7 +785,7 @@ function displayBreaks(
 	const breaks: number[] = [];
 	if (command.length <= 90) return breaks;
 	for (const line of tokens) {
-		if (line.length === 0 || isInRanges(line[0]!.offset, bodyRanges)) continue;
+		if (line.length === 0 || isInRanges(line[0].offset, bodyRanges)) continue;
 		if (
 			line.some(
 				(token) =>
@@ -846,7 +839,7 @@ function tokenLines(
 		} else {
 			const nlEnd =
 				newline >= 0 && command[newline - 1] === "\r" ? newline - 1 : newline;
-			const nextBreak = breakIndex < breakCount ? breaks[breakIndex]! : Infinity;
+			const nextBreak = breakIndex < breakCount ? breaks[breakIndex] : Infinity;
 			if (newline >= 0 && nlEnd <= nextBreak) {
 				end = nlEnd;
 				nextStart = newline + 1;
@@ -863,7 +856,7 @@ function tokenLines(
 
 		const line: ThemedToken[] = [];
 		while (tokenIndex < tokenCount) {
-			const token = tokens[tokenIndex]!;
+			const token = tokens[tokenIndex];
 			if (token.offset >= end) break;
 			const tokenEnd = token.offset + token.content.length;
 			const from = start > token.offset ? start : token.offset;

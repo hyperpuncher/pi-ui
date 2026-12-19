@@ -495,7 +495,7 @@ async function workspaceFileViewResponse(
 	if (file.preview.kind === "markdown") {
 		if (!("contents" in file))
 			throw new RouteError(415, "This file cannot be previewed.");
-		const html = await renderMarkdownFinal(file.contents, {
+		const html = renderMarkdownFinal(file.contents, {
 			cacheKey: `file:${file.resolvedPath}`,
 			localImageBase: dirname(file.resolvedPath),
 		});

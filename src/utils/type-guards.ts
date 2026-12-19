@@ -4,19 +4,19 @@ export type JsonValue =
 	boolean | number | string | null | readonly JsonValue[] | JsonObject;
 export type JsonObject = { [key: string]: JsonValue };
 
-export function isString<Value>(value: Value): value is Value & string {
+export function isString(value: unknown): value is string {
 	return typeof value === "string";
 }
 
-export function isNumber<Value>(value: Value): value is Value & number {
+export function isNumber(value: unknown): value is number {
 	return typeof value === "number" && Number.isFinite(value);
 }
 
-export function isBoolean<Value>(value: Value): value is Value & boolean {
+export function isBoolean(value: unknown): value is boolean {
 	return typeof value === "boolean";
 }
 
-export function isRecord<Value>(value: Value): value is Value & JsonRecord {
+export function isRecord(value: unknown): value is JsonRecord {
 	return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
@@ -24,6 +24,6 @@ export function isJsonObject(value: JsonValue | undefined): value is JsonObject 
 	return isRecord(value);
 }
 
-export function asRecord<Value>(value: Value): (Value & JsonRecord) | undefined {
+export function asRecord(value: unknown): JsonRecord | undefined {
 	return isRecord(value) ? value : undefined;
 }

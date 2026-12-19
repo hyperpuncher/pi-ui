@@ -75,14 +75,22 @@ test("a picker shortcut is not also handled by the sidebar after closing the dia
 			},
 		};
 		for (const action of actions) {
-			new Function(
+			// eslint-disable-next-line @typescript-eslint/no-implied-eval -- executes compiled Datastar expression in test
+			const run = new Function(
 				"evt",
 				"document",
 				"window",
 				"$_sessionTransitionStatus",
 				"post",
 				action.replaceAll("@post(", "post("),
-			)(event, { getElementById: () => dialog }, {}, "idle", (url: string) =>
+			) as (
+				evt: typeof event,
+				doc: { getElementById: () => typeof dialog },
+				win: Record<string, never>,
+				status: string,
+				post: (url: string) => number,
+			) => void;
+			run(event, { getElementById: () => dialog }, {}, "idle", (url: string) =>
 				requests.push(url),
 			);
 		}

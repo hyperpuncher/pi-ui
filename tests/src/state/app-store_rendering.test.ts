@@ -176,7 +176,7 @@ test("tool display changes rerender only the active presentation", async () => {
 	assertIncludes(initial, '<span class="tool-meta-add">+1</span>');
 	assertIncludes(initial, '<span class="tool-meta-del">-1</span>');
 
-	const id = state.messages[0]!.id;
+	const id = state.messages[0].id;
 	state.updateMessage(id, {
 		text: "--- a/app.ts\n+++ b/app.ts\n-old_line\n+updated_line",
 		meta: "9ms",
@@ -396,7 +396,7 @@ test("messages added while offline appear on reconnect", async () => {
 test("reconnecting during a turn resumes incremental streaming", async () => {
 	const state = createState();
 	state.syncStreamingText("assistant", "Before reconnect.\n\nPending");
-	const id = state.messages[0]!.id;
+	const id = state.messages[0].id;
 	const reader = responseReader(state.createStream(connection().signal));
 	const initial = await readElementAndSignalPatches(reader);
 	assertIncludes(initial, "Before reconnect.");
@@ -604,8 +604,10 @@ test("setSlashSearch resolves async argument completions and drops stale results
 				resolveStale = resolve;
 			}),
 	);
-	await state.renderer.setSlashSearch("docs cl", async (cmd, prefix) =>
-		cmd === "docs" && prefix === "cl" ? [{ value: "clay ", label: "clay" }] : [],
+	await state.renderer.setSlashSearch("docs cl", (cmd, prefix) =>
+		Promise.resolve(
+			cmd === "docs" && prefix === "cl" ? [{ value: "clay ", label: "clay" }] : [],
+		),
 	);
 	const fresh = await readUntil(reader, (text) =>
 		text.includes("event: datastar-patch-signals"),
@@ -695,7 +697,7 @@ test("streaming assistant inserts completed blocks before pending, keeps increme
 	const reader = await openInitializedStateStream(state, connection().signal);
 
 	state.syncStreamingText("assistant", "First paragraph.\n\nSecond");
-	const id = state.messages[0]!.id;
+	const id = state.messages[0].id;
 	const firstPatch = await readUntil(reader, (text) =>
 		text.includes(`id="message-${id}-pending"`),
 	);
