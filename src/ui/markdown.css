@@ -78,10 +78,6 @@
 			line-height: round(1.7em, 2px);
 		}
 
-		&[data-streaming] > :not(:last-child) {
-			contain: layout style;
-		}
-
 		& [data-markdown="code-block"] {
 			margin-block: 1rem;
 			overflow: hidden;
