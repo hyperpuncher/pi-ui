@@ -31,7 +31,10 @@ export function findViewportHeightUnit(html: string): string | undefined {
 }
 
 export const htmlToolDescription =
-	"Show a self-contained HTML page inline (~760px desktop, fluid 100% width). Sit flat on the chat background (no outer card/border/filled boxes; use spacing and hairlines). Sandbox allows inline JS, clipboard, and HTTPS assets; blocks fetch. Use theme vars (--text, --text-muted, --surface, --border, --accent, --radius, --font-sans, --font-mono). Use --chart-1..8 for series, --status-success, --status-warning and --status-error for outcomes. Use fixed px heights for charts (no vh units).";
+	"Show a self-contained HTML page inline (~760px desktop, fluid 100% width). Sit flat on the chat background (no outer card/border/filled boxes; use spacing and hairlines). Sandbox allows inline JS, clipboard, and HTTPS assets; blocks fetch. Use theme vars (--text, --text-muted, --surface, --border, --accent, --radius, --font-sans, --font-mono), --chart-1..8 for series, and --status-success, --status-warning, --status-error for outcomes (avoid hardcoded colors in charts). Use fixed px heights for charts (no vh units). On follow-ups, edit the existing HTML file instead of rewriting it.";
+export function htmlToolGuideline(toolRef = htmlToolName): string {
+	return `Use ${toolRef} with charts (not Markdown or HTML tables) for benchmarks, before/after results, and numeric comparisons, as well as mockups and inline visuals`;
+}
 export const htmlToolResultText =
 	"The page appears above your reply. Do not repeat it. If useful, give one thing to try, an expected result, or a limitation.";
 export const htmlToolParameters = obj({
@@ -87,9 +90,7 @@ export function htmlExtension(pi: ExtensionAPI) {
 		name: htmlToolName,
 		label: "Render HTML",
 		promptSnippet: "Show a self-contained HTML page inline",
-		promptGuidelines: [
-			"Use render_html for data with a trend or comparison (charts), mockups, and any visual the user asks to see inline",
-		],
+		promptGuidelines: [htmlToolGuideline()],
 		description: htmlToolDescription,
 		parameters: htmlToolParameters,
 		async execute(_toolCallId, params, _signal, _onUpdate, ctx) {

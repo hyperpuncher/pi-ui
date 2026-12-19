@@ -32,6 +32,7 @@ import { obj, opt, str } from "@earendil-works/pi-schema";
 
 import { getAgentDir } from "#pi/config.js";
 import { loadMcpConfig } from "#pi/extensions/mcp/config.js";
+import { htmlToolGuideline } from "#src/agent/html-extension.ts";
 import { piUiSection } from "#src/agent/prompt-extension.ts";
 import { errorMessage } from "#src/utils/errors.ts";
 
@@ -178,7 +179,7 @@ export function loadConfiguredMcpServers(options?: {
 }
 
 const PI_UI_SYSTEM_PROMPT_APPEND = `${piUiSection}
-Prefer \`mcp_pi-ui_codemode\` for shell, file, and search work (batches with \`Promise.all\`). Use \`mcp_pi-ui_render_html\` for data with a trend or comparison (charts), mockups, and inline visuals. Use \`read_file\` only for viewing image files on disk.`;
+Prefer \`mcp_pi-ui_codemode\` for shell, file, and search work (batches with \`Promise.all\`). ${htmlToolGuideline("`mcp_pi-ui_render_html`")}. Use \`read_file\` only for viewing image files on disk.`;
 
 interface PersistedAcpSession {
 	sessionId: string;
