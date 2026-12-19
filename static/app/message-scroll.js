@@ -2,7 +2,7 @@ import { restorePageHeights } from "#static/app/html-pages.js";
 
 const liveEdgeThresholdPx = 8;
 const scrollControlThresholdPx = 48;
-// Space left above a user message after a jump to it (matches --message-gap).
+// Minimum top margin when a jumped-to user message is taller than the viewport.
 const userRowOffsetPx = 32;
 const userTurnSelector =
 	"#message-list > .message-user:not(.message-user + .message-user)";
@@ -596,7 +596,7 @@ function updateScrollControl(messages = messagesEl()) {
 		!state.pinnedToBottom &&
 		messages.scrollHeight - messages.scrollTop - messages.clientHeight >=
 			scrollControlThresholdPx;
-	const previous = hasOlderPage() || previousUserRow(messages) !== undefined;
+	const previous = hasOlderPage() || previousUserDelta(messages) !== undefined;
 	const latestButton = document.getElementById("messages-latest");
 	const previousButton = document.getElementById("messages-previous-user");
 	if (latestButton instanceof HTMLElement && latestButton.inert === latest)
@@ -605,22 +605,34 @@ function updateScrollControl(messages = messagesEl()) {
 		previousButton.inert = !previous;
 }
 
-function previousUserRow(messages) {
-	if (messages.scrollTop <= 0) return undefined;
-	const top = messages.getBoundingClientRect().top;
-	const rows = messages.querySelectorAll(userTurnSelector);
-	for (let index = rows.length - 1; index >= 0; index -= 1) {
-		if (rows[index].getBoundingClientRect().top < top) return rows[index];
-	}
-	return undefined;
+function visibleMessagesBounds(messages) {
+	const rect = messages.getBoundingClientRect();
+	const prompt = document.getElementById("prompt-box");
+	const bottom =
+		prompt instanceof HTMLElement
+			? Math.min(rect.bottom, prompt.getBoundingClientRect().top)
+			: rect.bottom;
+	return { top: rect.top, height: Math.max(0, bottom - rect.top) };
 }
 
-function scrollToUserRow(messages, row) {
-	markUnpinned();
-	messages.scrollTop +=
-		row.getBoundingClientRect().top -
-		messages.getBoundingClientRect().top -
-		userRowOffsetPx;
+function userRowScrollDelta(bounds, row) {
+	const rect = row.getBoundingClientRect();
+	const targetY = Math.max(
+		bounds.top + userRowOffsetPx,
+		bounds.top + (bounds.height - rect.height) / 2,
+	);
+	return rect.top - targetY;
+}
+
+function previousUserDelta(messages) {
+	if (messages.scrollTop <= 0) return undefined;
+	const bounds = visibleMessagesBounds(messages);
+	const rows = messages.querySelectorAll(userTurnSelector);
+	for (let index = rows.length - 1; index >= 0; index -= 1) {
+		const delta = userRowScrollDelta(bounds, rows[index]);
+		if (delta < -1) return delta;
+	}
+	return undefined;
 }
 
 function hasOlderPage() {
@@ -633,9 +645,10 @@ function hasOlderPage() {
 export function scrollPreviousUser() {
 	const messages = messagesEl();
 	if (!messages) return;
-	const row = previousUserRow(messages);
-	if (row) {
-		scrollToUserRow(messages, row);
+	const delta = previousUserDelta(messages);
+	if (delta !== undefined) {
+		markUnpinned();
+		messages.scrollTop += delta;
 	} else if (hasOlderPage()) {
 		previousUserPending = true;
 		document
@@ -759,10 +772,16 @@ export const frameAutoscroll = {
 export function scrollNextUser() {
 	const messages = messagesEl();
 	if (!messages) return;
-	const top = messages.getBoundingClientRect().top + userRowOffsetPx + 1;
+	if (messages.scrollTop >= bottomOffset(messages) - 1) {
+		scrollBottom();
+		return;
+	}
+	const bounds = visibleMessagesBounds(messages);
 	for (const row of messages.querySelectorAll(userTurnSelector)) {
-		if (row.getBoundingClientRect().top > top) {
-			scrollToUserRow(messages, row);
+		const delta = userRowScrollDelta(bounds, row);
+		if (delta > 1) {
+			markUnpinned();
+			messages.scrollTop += delta;
 			return;
 		}
 	}
