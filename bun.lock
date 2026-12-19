@@ -9,13 +9,13 @@
         "@earendil-works/pi-coding-agent": "^1.10.0",
         "@earendil-works/pi-schema": "^1.10.0",
         "@earendil-works/pi-tui": "^1.10.0",
-        "@iconify-json/lucide": "^1.2.167",
+        "@iconify-json/lucide": "^1.2.168",
         "@pierre/diffs": "^1.7.3",
         "@pierre/highlights": "^0.7.0",
         "@pierre/trees": "^1.4.0",
         "@pierre/words": "^0.3.0",
         "@types/bun": "^1.5.0",
-        "frag": "npm:@hyperpuncher/frag@^0.3.5",
+        "frag": "npm:@hyperpuncher/frag@^0.3.6",
         "open-props": "^1.7.23",
         "pele": "^1.13.0",
         "stylelint": "^18.2.0",
@@ -101,7 +101,7 @@
 
     "@google/genai": ["@google/genai@3.6.1", "", { "dependencies": { "google-auth-library": "^10.3.0", "p-retry": "^4.6.2", "protobufjs": "^7.6.5", "ws": "^8.21.0" }, "peerDependencies": { "@modelcontextprotocol/sdk": "^1.25.2" }, "optionalPeers": ["@modelcontextprotocol/sdk"] }, "sha512-DQIkZkl+VoZc+RUSaJ41vRuywjQDpP0t/oUf5/ddQhNW6JsPjVULW2EgHmuJ1mrr6ACtrmUdPlqtNXF1yfKySg=="],
 
-    "@iconify-json/lucide": ["@iconify-json/lucide@1.2.167", "", { "dependencies": { "@iconify/types": "*" } }, "sha512-fuH9gYJXaLN8TcoyhrOg4jhkHaXE0IpneKZ5mNeuXgNPkmGNY1x9qopmC1h04cNS9WfXYdWFVZsnypVg3cM/2A=="],
+    "@iconify-json/lucide": ["@iconify-json/lucide@1.2.168", "", { "dependencies": { "@iconify/types": "*" } }, "sha512-wxyPaFU/mjTz+3AKZN+bgXshr1bV/t+sHOz4F84NeKDB8w6zkVQPTTefnHuT08DaJL/xWbZGbXPjZ6jc8etIfA=="],
 
     "@iconify/types": ["@iconify/types@2.0.0", "", {}, "sha512-+wluvCrRhXrhyOmRDJ3q8mux9JkKy5SJ/v8ol2tu4FVjyYvtEzkc/3pK15ET6RKg4b4w4BmTk1+gsCUhf21Ykg=="],
 
@@ -245,7 +245,7 @@
 
     "formdata-polyfill": ["formdata-polyfill@4.0.10", "", { "dependencies": { "fetch-blob": "^3.1.2" } }, "sha512-buewHzMvYL29jdeQTVILecSaZKnt/RJWjoZCF5OW60Z67/GmSLBkOFM7qh1PI3zFNtJbaZL5eQu1vLfazOwj4g=="],
 
-    "frag": ["@hyperpuncher/frag@0.3.5", "", {}, "sha512-CWXSXNVxhEYz0wIWvPoU2T9akt3CnFFPiBX+cZa1IUmsapNdi9NNr3iuqy7fx8KCQSsAQP1ig1CxLYWjY27t9Q=="],
+    "frag": ["@hyperpuncher/frag@0.3.6", "", {}, "sha512-VGYhMt3r5R3/1Tmvb+OoXXO1CLHfHL9INFRSHKjfPosIONsH064UmJohzeglQRIqc8BRtRx3yIoG2b1oHqNMUA=="],
 
     "gaxios": ["gaxios@7.3.1", "", { "dependencies": { "extend": "^3.0.2", "https-proxy-agent": "^7.0.1", "node-fetch": "^3.3.2" } }, "sha512-kB3rzJV7d9juLZh8/56QTXCwQfxyhdOMdyYk1HdQKFtF8TJTDTZQJtixWIwXdE9Jji91mC41DUNpjleo4L4eAQ=="],
 
