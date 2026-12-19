@@ -19,16 +19,19 @@
 		opacity: 1;
 		text-overflow: ellipsis;
 		transition:
-			opacity 60ms var(--ease-out),
-			display 60ms allow-discrete;
+			display 100ms,
+			opacity 100ms var(--ease-out);
+		transition-behavior: allow-discrete;
 		white-space: nowrap;
 
 		@starting-style {
 			opacity: 0;
 		}
-	}
-	.prompt-status-message[style*="display: none"] {
-		opacity: 0;
+
+		&[hidden] {
+			display: none;
+			opacity: 0;
+		}
 	}
 	.prompt-status-message > span:not(.status-icon) {
 		min-width: 0;

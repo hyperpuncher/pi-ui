@@ -1,4 +1,4 @@
-import { $, render } from "frag";
+import { render } from "frag";
 
 import type {
 	AppStateSnapshot,
@@ -22,15 +22,11 @@ export function renderPromptStatus(state: AppStateSnapshot): string {
 					{status.text}
 				</span>
 			))}
-			<span
-				class="prompt-status-message"
-				data-show={workingText ? undefined : () => $._promptSubmitting}
-				style={workingText ? undefined : "display: none"}
-			>
+			<span class="prompt-status-message" hidden={!workingText}>
 				{statusIndicator === undefined
 					? loaderIcon()
 					: statusIndicator && <span>{statusIndicator}</span>}
-				<span>{workingText ?? "Sending…"}</span>
+				<span>{workingText ?? "Working…"}</span>
 			</span>
 			{renderUsageIndicators(state.usage)}
 		</span>,

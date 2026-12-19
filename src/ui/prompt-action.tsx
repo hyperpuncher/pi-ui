@@ -4,6 +4,7 @@ import { endpoints } from "#src/server/routes/endpoints.ts";
 import type { AppStateSnapshot } from "#src/state/app-store.ts";
 import { Icon } from "#src/ui/icon.tsx";
 import { ShortcutTooltip } from "#src/ui/keyboard.tsx";
+import { StatusIcon } from "#src/ui/status-icon.tsx";
 
 export function renderPromptAction(state: AppStateSnapshot): string {
 	if (state.activityText) {
@@ -60,6 +61,7 @@ export function renderPromptAction(state: AppStateSnapshot): string {
 			data-attr:disabled={() =>
 				$._promptSubmitting || !window.piUi.fileTransfer.canSubmit($.prompt)
 			}
+			data-attr:data-submitting={() => $._promptSubmitting}
 			data-attr:aria-label={() => ($._promptSubmitting ? "Sending" : "Send")}
 			data-on:click={() => {
 				window.piUi.notifications.requestPermission();
@@ -76,6 +78,7 @@ export function renderPromptAction(state: AppStateSnapshot): string {
 		>
 			<span class="prompt-action-icons">
 				<Icon name="arrow-up" class="prompt-action-icon-enter" />
+				<StatusIcon state="running" class="prompt-action-spinner" />
 				<Icon name="square" class="prompt-action-icon-exit" />
 			</span>
 			<ShortcutTooltip label="Send" shortcut="Enter" />

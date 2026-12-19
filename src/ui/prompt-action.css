@@ -9,15 +9,17 @@
 		overflow: clip;
 		place-items: center;
 	}
-	.prompt-action-icons > svg {
+	.prompt-action-icons > * {
 		width: 0.875rem;
 		height: 0.875rem;
 		grid-area: 1 / 1;
 	}
 	.prompt-surface:not([data-prompt-initial]) .prompt-action-icons > svg {
 		transition:
-			display 150ms allow-discrete,
+			display 150ms,
+			opacity 140ms var(--ease-out),
 			translate 150ms var(--ease-out);
+		transition-behavior: allow-discrete;
 	}
 	.prompt-action-icon-exit {
 		display: none;
@@ -29,10 +31,37 @@
 			translate: 0 2rem;
 		}
 	}
-	.prompt-action-icons > svg:last-child {
+	.prompt-action-icons > svg:last-of-type {
 		fill: currentColor;
 	}
-	.prompt-action-icons > svg:first-child {
+	.prompt-action-icons > svg:first-of-type {
 		stroke-width: 3;
+	}
+	.prompt-action-spinner {
+		--status-tone: currentColor;
+
+		display: none;
+		opacity: 0;
+		transition:
+			display 140ms,
+			opacity 140ms var(--ease-out);
+		transition-behavior: allow-discrete;
+
+		& .status-icon-track {
+			stroke: oklch(from currentColor l c h / 25%);
+		}
+	}
+	.prompt-action[data-submitting] .prompt-action-icons > svg:first-of-type {
+		opacity: 0;
+		transition-delay: 150ms;
+	}
+	.prompt-action[data-submitting] .prompt-action-spinner {
+		display: inline-block;
+		opacity: 1;
+		transition-delay: 150ms;
+
+		@starting-style {
+			opacity: 0;
+		}
 	}
 }
