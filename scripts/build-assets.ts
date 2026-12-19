@@ -25,7 +25,7 @@ const results = await Promise.all([
 		minify: true,
 		// All client highlighting uses Highlights. Keep the optional Shiki
 		// backend out of the browser bundles and the compiled executable.
-		external: ["shiki/*"],
+		external: ["shiki/*", "@shikijs/*"],
 		// Pierre registers the diffs-container custom element (and its adopted
 		// base stylesheet) through an import side effect. Bun's tree shaking
 		// drops that module on Windows by missing the package sideEffects entry,

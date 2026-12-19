@@ -4,4 +4,7 @@ export const serverExternals = [
 	"@silvia-odwyer/photon-node",
 	// Pi falls back to eager languages when its terminal-only catalog is absent.
 	"highlight.js/lib/index.js",
+	// All syntax highlighting uses @pierre/highlights; keep the optional Shiki backend out.
+	"shiki/*",
+	"@shikijs/*",
 ];
