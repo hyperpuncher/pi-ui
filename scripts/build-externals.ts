@@ -1,3 +1,15 @@
+/** Unused dynamic Shiki backend subpaths (keeps static `shiki/textmate` bundled). */
+export const shikiExternals = [
+	"shiki/core",
+	"shiki/langs",
+	"shiki/themes",
+	"shiki/wasm",
+	"shiki/engine/*",
+	"@shikijs/themes/*",
+	"@shikijs/langs/*",
+	"@shikijs/engine-*",
+];
+
 /** Server packages that both the executable and the npm build leave out. */
 export const serverExternals = [
 	// pi-ui replaces pi's Photon image processing with Bun.Image.
@@ -5,6 +17,5 @@ export const serverExternals = [
 	// Pi falls back to eager languages when its terminal-only catalog is absent.
 	"highlight.js/lib/index.js",
 	// All syntax highlighting uses @pierre/highlights; keep the optional Shiki backend out.
-	"shiki/*",
-	"@shikijs/*",
+	...shikiExternals,
 ];
