@@ -180,6 +180,7 @@
 		height: 100%;
 		cursor: col-resize;
 		touch-action: none;
+		user-select: none;
 		outline: none;
 	}
 
@@ -201,6 +202,12 @@
 
 	.resize-handle:focus-visible {
 		background: var(--focus-ring);
+		outline: 2px solid var(--focus-ring);
+		outline-offset: -2px;
+	}
+
+	.is-resizing {
+		user-select: none;
 	}
 
 	.is-resizing :is(#workspace-shell, #chat-pane, #workspace-review) {

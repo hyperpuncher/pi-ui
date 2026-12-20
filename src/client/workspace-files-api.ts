@@ -65,6 +65,7 @@ const workspaceFileViewSchema = union([
 ]);
 const workspaceFilesSchema = obj(
 	{
+		openFile: opt(str()),
 		paths: arr(str()),
 		workspacePath: str(),
 	},

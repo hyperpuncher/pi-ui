@@ -27,6 +27,7 @@ export type BackendSignals = {
 	_workspaceReviewGitAvailable: boolean;
 	_workspaceReviewChangeCount: number;
 	_workspaceReviewStatsKnown: boolean;
+	_workspaceReviewTab: "files" | "git";
 };
 
 function modelPlaceholderSubject(currentModel?: string): string {
@@ -81,5 +82,9 @@ export function projectBackendSignals(state: AppStateSnapshot): BackendSignals {
 		_workspaceReviewGitAvailable: state.workspaceReview.isGitRepository,
 		_workspaceReviewChangeCount: state.workspaceReview.changeCount,
 		_workspaceReviewStatsKnown: stats.tracked,
+		_workspaceReviewTab:
+			state.workspaceReview.isGitRepository && state.workspaceTab !== "files"
+				? "git"
+				: "files",
 	};
 }

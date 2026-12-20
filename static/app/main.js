@@ -95,7 +95,6 @@ window.piUi = {
 	promptHistory,
 	promptDrafts,
 	windowFocus,
-	workspaceReview: { applyOpen: () => {} },
 	shouldAbortOnEscape(event) {
 		return !event.defaultPrevented && !hasOpenDismissible();
 	},

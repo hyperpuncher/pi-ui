@@ -1,13 +1,16 @@
-import { basename, dirname, extname, join } from "node:path";
+import { basename, dirname, extname, isAbsolute, join } from "node:path";
+
+import { bool, lit, obj, str, union } from "@earendil-works/pi-schema";
 
 import {
-	booleanField,
-	optionalString,
-	readActionSignals,
-	requiredString,
-	stringField,
-} from "#src/server/action-input.ts";
-import { datastarResponse, signalsResponse } from "#src/server/datastar.ts";
+	compileSignalValidator,
+	datastarResponse,
+	nonEmptyString,
+	optionalSignalString,
+	readSignals,
+	signalSchema,
+	signalsResponse,
+} from "#src/server/datastar.ts";
 import { canRevealFiles, revealFile } from "#src/server/file-manager.ts";
 import {
 	createGitBranch,
@@ -50,20 +53,50 @@ import {
 } from "#src/ui/worktree-dialog.tsx";
 import { isRecord, isString } from "#src/utils/type-guards.ts";
 
+const workspaceSearchSignals = signalSchema({ workspaceDraft: str() });
+const workspaceBrowseSignals = compileSignalValidator(
+	union([
+		obj({ mode: lit("recent") }, { open: true }),
+		obj(
+			{
+				mode: optionalSignalString,
+				query: optionalSignalString,
+				showHidden: bool(),
+				workspacePath: str(),
+			},
+			{ open: true },
+		),
+	]),
+);
+const workspaceCreateFolderSignals = signalSchema({
+	folderName: str(),
+	showHidden: bool(),
+	workspacePath: nonEmptyString,
+});
+const workspaceOpenSignals = signalSchema({ workspacePath: nonEmptyString });
+const branchSignals = signalSchema({ branch: nonEmptyString });
+const worktreeRemovePreviewSignals = signalSchema({ path: nonEmptyString });
+const worktreeRemoveSignals = signalSchema({
+	path: nonEmptyString,
+	revision: nonEmptyString,
+});
+const worktreeCreateSignals = signalSchema({
+	base: nonEmptyString,
+	branch: nonEmptyString,
+});
+
 export const workspaceRoutes = {
 	[endpoints.workspaceSearch]: {
 		POST: async (request, context) => {
-			const signals = await readActionSignals(request);
-			await context.renderer.setWorkspaceSearch(
-				stringField(signals, "workspaceDraft"),
-			);
+			const { workspaceDraft } = await readSignals(request, workspaceSearchSignals);
+			await context.renderer.setWorkspaceSearch(workspaceDraft);
 			return datastarResponse();
 		},
 	},
 	[endpoints.workspaceBrowse]: {
 		GET: async (request, context) => {
-			const signals = await readActionSignals(request);
-			if (optionalString(signals, "mode") === "recent") {
+			const signals = await readSignals(request, workspaceBrowseSignals);
+			if (!("workspacePath" in signals)) {
 				return datastarResponse([
 					{
 						type: "elements",
@@ -80,9 +113,9 @@ export const workspaceRoutes = {
 					},
 				]);
 			}
-			const value = stringField(signals, "workspacePath");
-			const showHidden = booleanField(signals, "showHidden");
-			const query = optionalString(signals, "query");
+			const value = signals.workspacePath;
+			const showHidden = signals.showHidden;
+			const query = signals.query || undefined;
 			const listing = await browseWorkspaceDirectories(
 				context.store.workspacePath,
 				value,
@@ -98,10 +131,10 @@ export const workspaceRoutes = {
 	},
 	[endpoints.workspaceCreateFolder]: {
 		POST: async (request, context) => {
-			const signals = await readActionSignals(request);
-			const parent = requiredString(signals, "workspacePath");
-			const name = stringField(signals, "folderName").trim();
-			const showHidden = booleanField(signals, "showHidden");
+			const signals = await readSignals(request, workspaceCreateFolderSignals);
+			const parent = signals.workspacePath;
+			const name = signals.folderName.trim();
+			const showHidden = signals.showHidden;
 			if (!name || name === "." || name === ".." || /[/\\\0]/.test(name)) {
 				return signalsResponse({
 					_workspaceFolderError: "Enter a folder name without slashes.",
@@ -133,8 +166,10 @@ export const workspaceRoutes = {
 		GET: async (_request, context) => {
 			const workspacePath = context.store.workspacePath;
 			const includeHiddenDirectories = Boolean(await findGitRoot(workspacePath));
+			const openFile = context.store.workspaceState.file(workspacePath);
 			return Response.json(
 				{
+					...(openFile ? { openFile } : {}),
 					paths: await listWorkspaceFiles(workspacePath, {
 						includeHiddenDirectories,
 					}),
@@ -200,11 +235,15 @@ export const workspaceRoutes = {
 			if (!isRecord(value) || !isString(value.path) || !isString(value.destination))
 				throw new RouteError(400, "Invalid workspace entry move.");
 			const { destination, path } = value;
-			const moved = await moveWorkspaceEntry(
-				context.store.workspacePath,
-				path,
-				destination,
-			);
+			const workspacePath = context.store.workspacePath;
+			const moved = await moveWorkspaceEntry(workspacePath, path, destination);
+			const openFile = context.store.workspaceState.file(workspacePath);
+			if (isWithinPath(openFile, path)) {
+				context.store.workspaceState.setFile(
+					workspacePath,
+					`${moved.path}${openFile.slice(path.length)}`,
+				);
+			}
 			void context.store.refreshWorkspace?.({ treeChanged: true });
 			return workspaceFileResponse(moved);
 		},
@@ -214,7 +253,11 @@ export const workspaceRoutes = {
 				throw new RouteError(400, "Invalid workspace entry deletion.");
 			}
 			const { path } = value;
-			await removeWorkspaceEntry(context.store.workspacePath, path);
+			const workspacePath = context.store.workspacePath;
+			await removeWorkspaceEntry(workspacePath, path);
+			if (isWithinPath(context.store.workspaceState.file(workspacePath), path)) {
+				context.store.workspaceState.setFile(workspacePath);
+			}
 			void context.store.refreshWorkspace?.({ treeChanged: true });
 			return workspaceFileResponse({ path });
 		},
@@ -276,9 +319,9 @@ export const workspaceRoutes = {
 	},
 	[endpoints.workspaceOpen]: {
 		POST: async (request, context) => {
-			const path = requiredString(
-				await readActionSignals(request),
-				"workspacePath",
+			const { workspacePath: path } = await readSignals(
+				request,
+				workspaceOpenSignals,
 			);
 			if (!(await context.openWorkspace(path))) {
 				throw new RouteError(422, "Workspace transition failed.");
@@ -292,7 +335,7 @@ export const workspaceRoutes = {
 	[endpoints.branchSwitch]: {
 		POST: (request, context) =>
 			worktreeAction(async () => {
-				const branch = requiredString(await readActionSignals(request), "branch");
+				const { branch } = await readSignals(request, branchSignals);
 				await switchGitBranch(context.store.workspacePath, branch);
 				return closeWorktreeDialog();
 			}),
@@ -300,7 +343,7 @@ export const workspaceRoutes = {
 	[endpoints.branchCreate]: {
 		POST: (request, context) =>
 			worktreeAction(async () => {
-				const branch = requiredString(await readActionSignals(request), "branch");
+				const { branch } = await readSignals(request, branchSignals);
 				await createGitBranch(context.store.workspacePath, branch);
 				return closeWorktreeDialog();
 			}),
@@ -308,7 +351,7 @@ export const workspaceRoutes = {
 	[endpoints.branchDelete]: {
 		POST: (request, context) =>
 			worktreeAction(async () => {
-				const branch = requiredString(await readActionSignals(request), "branch");
+				const { branch } = await readSignals(request, branchSignals);
 				await deleteGitBranch(context.store.workspacePath, branch);
 				return await worktreeDialogResponse(context);
 			}),
@@ -316,15 +359,16 @@ export const workspaceRoutes = {
 	[endpoints.worktreeRemove]: {
 		GET: (request, context) =>
 			worktreeAction(async () => {
-				const path = requiredString(await readActionSignals(request), "path");
+				const { path } = await readSignals(request, worktreeRemovePreviewSignals);
 				const { target } = await removableWorktree(context, path);
 				return await worktreeRemovalPreview(target.path);
 			}, "_worktreeRemoveError"),
 		POST: (request, context) =>
 			worktreeAction(async () => {
-				const signals = await readActionSignals(request);
-				const path = requiredString(signals, "path");
-				const revision = requiredString(signals, "revision");
+				const { path, revision } = await readSignals(
+					request,
+					worktreeRemoveSignals,
+				);
 				const { projectRoot, target } = await removableWorktree(context, path);
 				try {
 					await removeGitWorktree(projectRoot, target.path, revision);
@@ -348,9 +392,10 @@ export const workspaceRoutes = {
 	[endpoints.worktreeCreate]: {
 		POST: (request, context) =>
 			worktreeAction(async () => {
-				const signals = await readActionSignals(request);
-				const branch = requiredString(signals, "branch");
-				const base = requiredString(signals, "base");
+				const { base, branch } = await readSignals(
+					request,
+					worktreeCreateSignals,
+				);
 				const workspacePath = context.store.workspacePath;
 				const created = await createGitWorktree(workspacePath, branch, base);
 				if (!(await context.openWorkspace(created.sessionPath))) {
@@ -465,6 +510,10 @@ async function worktreeAction(
 	}
 }
 
+function isWithinPath(target: string | undefined, entryPath: string): target is string {
+	return target === entryPath || target?.startsWith(`${entryPath}/`) === true;
+}
+
 function workspaceFileResponse<Value>(value: Value): Response {
 	return Response.json(value, {
 		headers: { "cache-control": "no-store" },
@@ -491,6 +540,9 @@ async function workspaceFileViewResponse(
 	}
 	file ??= await readWorkspaceFile(context.store.workspacePath, filePath);
 	if ("resolvedPath" in file) context.watchOpenFile?.(file.resolvedPath);
+	if (!isAbsolute(file.path)) {
+		context.store.workspaceState.setFile(context.store.workspacePath, file.path);
+	}
 	if (!("preview" in file) || !file.preview) return workspaceFileResponse(file);
 	if (file.preview.kind === "markdown") {
 		if (!("contents" in file))

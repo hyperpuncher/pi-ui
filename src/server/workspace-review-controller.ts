@@ -69,9 +69,14 @@ export class WorkspaceReviewController {
 		}
 		const snapshot = await readWorkspaceReview(path);
 		const preferences = this.store.workspaceReviewPreferences;
-		if (!snapshot.isGitRepository || preferences.tab === "files") return snapshot;
+		if (!snapshot.isGitRepository || this.store.workspaceState.tab(path) === "files")
+			return snapshot;
+		const rememberedGitFile = this.store.workspaceState.gitFile(path);
 		const selectedPath =
-			preferences.mode === "all" ? undefined : snapshot.changes[0]?.path;
+			preferences.mode === "all"
+				? undefined
+				: (snapshot.changes.find((change) => change.path === rememberedGitFile)
+						?.path ?? snapshot.changes[0]?.path);
 		try {
 			if (snapshot.changes.length > 0) {
 				const patch = await readWorkspaceDiff(path, selectedPath);

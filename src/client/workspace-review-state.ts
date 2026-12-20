@@ -68,8 +68,12 @@ export function reconcileSelection(
 	wasUnloaded: boolean,
 	changes: readonly WorkspaceFileChange[],
 	commits: readonly WorkspaceCommit[],
+	rememberedPath?: string,
 ): Selection {
 	if (wasUnloaded) {
+		if (rememberedPath && changes.some(({ path }) => path === rememberedPath)) {
+			return { kind: "working", path: rememberedPath };
+		}
 		if (changes[0]) return { kind: "working", path: changes[0].path };
 		if (commits[0]) return { hash: commits[0].hash, kind: "commit" };
 		return { kind: "working" };

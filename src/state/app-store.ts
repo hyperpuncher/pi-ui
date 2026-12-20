@@ -15,6 +15,10 @@ import {
 	type TranscriptSnapshot,
 	TranscriptState,
 } from "#src/state/transcript-state.ts";
+import {
+	WorkspaceStateStore,
+	type WorkspaceTab,
+} from "#src/state/workspace-panel-state.ts";
 import { clientScripts } from "#src/ui/client-scripts.ts";
 import type { AvailableUpdate } from "#src/update-check.ts";
 import { formatMessageCount, uniqueStrings } from "#src/utils/format.ts";
@@ -221,6 +225,8 @@ export type AppStateSnapshot = Readonly<{
 	workspaceTreeRevision: number;
 	workspaceReview: WorkspaceReviewSnapshot;
 	workspaceReviewPreferences: WorkspaceReviewPreferences;
+	workspaceGitFile: string | undefined;
+	workspaceTab: WorkspaceTab;
 	recentWorkspaces: readonly string[];
 	sessionTransition: SessionTransitionState;
 	debugUi: boolean;
@@ -312,6 +318,7 @@ export class AppStore {
 	workspaceTreeRevision = 0;
 	workspaceReview = unloadedWorkspaceReviewSnapshot;
 	workspaceReviewPreferences: WorkspaceReviewPreferences = {};
+	workspaceState = new WorkspaceStateStore();
 	recentWorkspaces: string[] = [];
 	prepareWorkspace?: (path: string) => Promise<WorkspaceReviewSnapshot>;
 	refreshWorkspace?: (options?: WorkspaceRefreshOptions) => Promise<void>;
@@ -712,6 +719,15 @@ export class AppStore {
 	setUpdateAvailable(value: AvailableUpdate): void {
 		this.updateAvailable = value;
 		this.commit();
+	}
+	get workspaceGitFile(): string | undefined {
+		return this.workspaceState.gitFile(this.workspacePath);
+	}
+	get workspaceTab(): WorkspaceTab {
+		return this.workspaceState.tab(this.workspacePath);
+	}
+	setWorkspaceTab(tab: WorkspaceTab): void {
+		if (this.workspaceState.setTab(this.workspacePath, tab)) this.commit();
 	}
 	setWorkspacePath(value: string, prepared?: WorkspaceReviewSnapshot): void {
 		if (this.workspacePath === value) {

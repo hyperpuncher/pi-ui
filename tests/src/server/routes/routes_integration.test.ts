@@ -556,8 +556,7 @@ test("workspace review comments are sent to the current agent session", async ()
 			},
 		}),
 	);
-	assertEquals(response.status, 200);
-	assertStringIncludes(await response.text(), "pi-ui-workspace-review-submitted");
+	assertEquals(response.status, 204);
 	assertEquals(
 		prompt,
 		"address the following review comments:\n\n" +
@@ -890,6 +889,66 @@ test("file links resolve inside and outside paths to the editor without download
 	} finally {
 		await rm(workspace, { recursive: true });
 		await rm(outside);
+	}
+});
+
+test("workspace file listing remembers opened file per workspace across reads, renames, and deletes", async () => {
+	const alpha = await makeTempDir();
+	const beta = await makeTempDir();
+	const context = fakeContext();
+	const router = createRouter(context);
+	const openFile = async () =>
+		(
+			await jsonBody<{ openFile?: string }>(
+				await router.fetch(
+					new Request(`http://localhost${endpoints.workspaceFiles}`),
+				),
+			)
+		).openFile;
+	const mutateEntry = (method: "PATCH" | "DELETE", body: JsonObject) =>
+		router.fetch(
+			new Request(`http://localhost${endpoints.workspaceFileEntry}`, {
+				method,
+				headers: { "content-type": "application/json" },
+				body: JSON.stringify(body),
+			}),
+		);
+	try {
+		await Bun.write(`${alpha}/notes.md`, "alpha\n");
+		await Bun.write(`${beta}/index.ts`, "export const beta = 1;\n");
+
+		context.store.setWorkspacePath(alpha);
+		await router.fetch(
+			new Request(
+				`http://localhost${endpoints.workspaceFileContent}?path=notes.md`,
+			),
+		);
+		assertEquals(await openFile(), "notes.md");
+
+		context.store.setWorkspacePath(beta);
+		assertEquals(await openFile(), undefined);
+		await router.fetch(
+			new Request(
+				`http://localhost${endpoints.workspaceFileContent}?path=index.ts`,
+			),
+		);
+
+		context.store.setWorkspacePath(alpha);
+		assertEquals(
+			(await mutateEntry("PATCH", { path: "notes.md", destination: "renamed.md" }))
+				.status,
+			200,
+		);
+		assertEquals(await openFile(), "renamed.md");
+
+		assertEquals((await mutateEntry("DELETE", { path: "renamed.md" })).status, 200);
+		assertEquals(await openFile(), undefined);
+
+		context.store.setWorkspacePath(beta);
+		assertEquals(await openFile(), "index.ts");
+	} finally {
+		await rm(alpha, { recursive: true });
+		await rm(beta, { recursive: true });
 	}
 });
 

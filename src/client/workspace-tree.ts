@@ -2,15 +2,33 @@ import type { FileTree, FileTreeBatchOperation } from "@pierre/trees";
 
 import { isString } from "#src/utils/type-guards.ts";
 
+function ancestorDirectories(path: string): string[] {
+	const ancestors: string[] = [];
+	for (
+		let index = path.indexOf("/");
+		index !== -1;
+		index = path.indexOf("/", index + 1)
+	) {
+		ancestors.push(path.slice(0, index + 1));
+	}
+	return ancestors;
+}
+
+export function revealWorkspaceTreePath(tree: FileTree, path: string): void {
+	const ancestors = ancestorDirectories(path);
+	const expanded = new Set(tree.getExpandedPaths());
+	if (ancestors.some((dir) => !expanded.has(dir))) {
+		tree.setExpandedPaths([...new Set([...expanded, ...ancestors])]);
+	}
+	tree.getItem(path)?.select();
+	tree.scrollToPath(path, { focus: false, offset: "nearest" });
+}
+
 function pathsWithAncestors(paths: readonly string[]): Set<string> {
 	const result = new Set(paths);
 	for (const path of paths) {
-		for (
-			let index = path.indexOf("/");
-			index !== -1;
-			index = path.indexOf("/", index + 1)
-		) {
-			result.add(path.slice(0, index + 1));
+		for (const ancestor of ancestorDirectories(path)) {
+			result.add(ancestor);
 		}
 	}
 	return result;

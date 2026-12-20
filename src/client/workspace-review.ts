@@ -33,15 +33,27 @@ import {
 	workspaceReviewStateChanged,
 } from "#src/client/workspace-review-state.ts";
 import { workspaceMenuButton } from "#src/client/workspace-tree-menu.ts";
-import { createWorkspaceTreeExpansion } from "#src/client/workspace-tree.ts";
+import {
+	createWorkspaceTreeExpansion,
+	revealWorkspaceTreePath,
+} from "#src/client/workspace-tree.ts";
 import { activeCodeThemes, isCodeThemes, setCodeThemes } from "#src/pierre-theme.ts";
 import { BoundedCache, deleteStringKeysWithPrefix } from "#src/ui/render-cache.ts";
+import { clamp } from "#src/utils/clamp.ts";
 import { isNumber, isRecord, isString } from "#src/utils/type-guards.ts";
-import type { WorkspaceReviewComment } from "#src/workspace-review-comments.ts";
 import { workspaceReviewTreeOptions } from "#src/workspace-review-tree.ts";
 import {
+	changesRatioDefault,
+	changesRatioMax,
+	changesRatioMin,
+	gitPaneRatioDefault,
+	gitPaneRatioMax,
+	gitPaneRatioMin,
 	isWorkspaceReviewSnapshot,
 	normalizeWorkspaceReviewPreferences,
+	reviewSidebarWidthDefault,
+	reviewSidebarWidthMax,
+	reviewSidebarWidthMin,
 	type WorkspaceCommitDetail,
 	type WorkspaceFileChange,
 	workspaceReviewHistoryPageSize,
@@ -68,12 +80,17 @@ const api = createWorkspaceReviewApi(endpoint);
 
 window.addEventListener("pi-ui-code-theme-changed", (event) => {
 	if (!(event instanceof CustomEvent) || !isCodeThemes(event.detail)) return;
+	if (
+		event.detail.light === activeCodeThemes.light &&
+		event.detail.dark === activeCodeThemes.dark
+	) {
+		return;
+	}
 	setCodeThemes(event.detail);
 	updateViewerOptions();
 });
 
 const app = requiredElement("app");
-const modeButtons = document.querySelectorAll<HTMLButtonElement>("[data-workspace-mode]");
 const treeHost = requiredElement("review-tree");
 const history = requiredElement("review-history");
 const detailHeader = requiredElement("review-detail-header");
@@ -106,6 +123,7 @@ if (
 }
 const preferences = normalizeWorkspaceReviewPreferences(initialData.preferences);
 let workspacePath = initialData.workspacePath;
+let rememberedGitFile = isString(initialData.gitFile) ? initialData.gitFile : undefined;
 let filesRevision = initialData.filesRevision;
 let treeRevision = initialData.treeRevision;
 let snapshot: WorkspaceReviewSnapshot = initialData.snapshot;
@@ -135,7 +153,7 @@ const comments = createWorkspaceReviewComments({
 		window.piUi.messageScroll.scrollBottom();
 	},
 	status: commentStatus,
-	submit: submitWorkspaceReviewComments,
+	submit: (list) => api.submitComments(list),
 	submitButton: submitCommentsButton,
 });
 let workingItems: ReviewItem[] = [];
@@ -157,8 +175,8 @@ const workspaceFiles = createWorkspaceFiles({
 	initialWorkspacePath: workspacePath,
 	onSelectFile: showMobileDetail,
 });
-let preferredPanelMode: "files" | "git" | undefined = preferences.tab;
-let panelMode = initialPanelMode(preferredPanelMode, snapshot.isGitRepository);
+let panelMode: "files" | "git" =
+	workspaceReviewRoot.dataset.tab === "files" ? "files" : "git";
 
 let lastFocusRefreshAt = 0;
 function requestWorkspaceRefresh(
@@ -182,15 +200,7 @@ const visibility = createWorkspaceVisibility(app, workspacePath, (open) => {
 		cancelWorkingDiff();
 	}
 });
-for (const button of modeButtons) {
-	button.addEventListener("click", () => {
-		const mode = button.dataset.workspaceMode;
-		if (mode === "files" || (mode === "git" && snapshot.isGitRepository)) {
-			setPanelMode(mode);
-		}
-	});
-}
-
+let selectingTree = false;
 const tree = new FileTree({
 	...workspaceReviewTreeOptions,
 	composition: {
@@ -203,6 +213,7 @@ const tree = new FileTree({
 	gitStatus: snapshot.changes,
 	paths: snapshot.changes.map(({ path }) => path),
 	onSelectionChange(paths) {
+		if (selectingTree) return;
 		const path = paths.length === 1 ? paths[0] : undefined;
 		if (path && !tree.getItem(path)?.isDirectory()) selectWorking(path, true);
 	},
@@ -210,8 +221,8 @@ const tree = new FileTree({
 const treeExpansion = createWorkspaceTreeExpansion(tree, "git", () => workspacePath);
 tree.render({ containerWrapper: treeHost });
 bindWorkspaceKeyboardNavigation();
+bindWorkspaceResizeHandles();
 window.piUi.workspaceReview = {
-	...visibility,
 	clearSelection() {
 		clearTreeSelection();
 		workspaceFiles.clearTreeSelection();
@@ -234,7 +245,7 @@ stackedButton.addEventListener("click", () => setLayout("unified"));
 wrapButton.addEventListener("click", () => {
 	wrap = !wrap;
 	wrapButton.setAttribute("aria-pressed", String(wrap));
-	writeWorkspaceReviewPreferences({ wrap });
+	void api.savePreferences({ wrap });
 	updateViewerOptions();
 });
 let observedDiffLayout = effectiveLayout();
@@ -275,6 +286,7 @@ function applyWorkspaceReviewData(): void {
 			const treeChanged = value.treeRevision !== treeRevision;
 			filesRevision = value.filesRevision;
 			treeRevision = value.treeRevision;
+			rememberedGitFile = isString(value.gitFile) ? value.gitFile : undefined;
 			if (filesChanged) invalidateWorkingDiff();
 			applyWorkspaceReview(value.workspacePath, value.snapshot);
 			if (filesChanged) {
@@ -293,6 +305,16 @@ reviewData.observe(dataRegion, {
 	childList: true,
 	subtree: true,
 });
+const reviewAttributes = new MutationObserver(() => {
+	visibility.applyOpen(!workspaceReviewRoot.inert);
+	const next = workspaceReviewRoot.dataset.tab;
+	if (next === "files" || next === "git") applyTab(next);
+});
+reviewAttributes.observe(workspaceReviewRoot, {
+	attributeFilter: ["data-tab", "inert"],
+	attributes: true,
+});
+visibility.applyOpen(!workspaceReviewRoot.inert);
 
 syncModeButtons();
 syncLayoutButtons();
@@ -311,6 +333,7 @@ window.addEventListener(
 	"pagehide",
 	() => {
 		reviewData.disconnect();
+		reviewAttributes.disconnect();
 		resize.disconnect();
 		window.removeEventListener("focus", handleWindowFocus);
 		document.removeEventListener("visibilitychange", handleVisibilityChange);
@@ -362,7 +385,6 @@ function applySnapshot(next: WorkspaceReviewSnapshot, workspaceChanged = false):
 	const previousPaths = wasUnloaded
 		? undefined
 		: snapshot.changes.map(({ path }) => path);
-	const gitWasAvailable = snapshot.isGitRepository;
 	const historyState = reconcileFirstHistoryPage(
 		historyCommits,
 		historyHasMore,
@@ -376,8 +398,6 @@ function applySnapshot(next: WorkspaceReviewSnapshot, workspaceChanged = false):
 		historyGeneration++;
 		historyLoading = false;
 	}
-	if (!snapshot.isGitRepository) panelMode = "files";
-	else if (!gitWasAvailable && preferredPanelMode !== "files") panelMode = "git";
 	if (workspaceChanged) visibility.setWorkspace(workspacePath);
 	workspaceFiles.setVisible(visibility.isOpen() && panelMode === "files");
 	invalidateWorkingDiff();
@@ -400,8 +420,20 @@ function applySnapshot(next: WorkspaceReviewSnapshot, workspaceChanged = false):
 		wasUnloaded,
 		preferredWorkingChanges(),
 		snapshot.commits,
+		rememberedGitFile,
 	);
-	if (wasUnloaded) initializedSelection = true;
+	if (wasUnloaded) {
+		initializedSelection = true;
+		if (selection.kind === "working" && selection.path) {
+			selectingTree = true;
+			try {
+				clearTreeSelection();
+				revealWorkspaceTreePath(tree, selection.path);
+			} finally {
+				selectingTree = false;
+			}
+		}
+	}
 
 	renderHistory();
 	if (visibility.isOpen() && panelMode === "git") {
@@ -415,7 +447,7 @@ function applySnapshot(next: WorkspaceReviewSnapshot, workspaceChanged = false):
 function setMode(next: ReviewMode): void {
 	mode = next;
 	syncModeButtons();
-	writeWorkspaceReviewPreferences({ mode });
+	void api.savePreferences({ mode });
 	if (mode === "selected" && !selection.path) {
 		selection.path = items[0]?.fileDiff.name;
 	}
@@ -427,7 +459,7 @@ function setLayout(next: DiffLayout): void {
 	layout = next;
 	observedDiffLayout = effectiveLayout();
 	syncLayoutButtons(observedDiffLayout);
-	writeWorkspaceReviewPreferences({ layout });
+	void api.savePreferences({ layout });
 	updateViewerOptions();
 }
 
@@ -442,7 +474,7 @@ function selectWorking(path?: string, fromTree = false): void {
 	if (fromTree && workingError && mode === "all") {
 		mode = "selected";
 		syncModeButtons();
-		writeWorkspaceReviewPreferences({ mode });
+		void api.savePreferences({ mode });
 	}
 	activateWorking(path);
 	renderHistory();
@@ -876,22 +908,19 @@ function viewerOptions(): CodeViewOptions<ReviewCommentMetadata, undefined> {
 	};
 }
 
-function initialPanelMode(
-	preferred: WorkspaceReviewPreferences["tab"],
-	gitAvailable: boolean,
-): "files" | "git" {
-	return gitAvailable && preferred !== "files" ? "git" : "files";
-}
-
-function setPanelMode(next: "files" | "git"): void {
-	if (next === panelMode || (next === "git" && !snapshot.isGitRepository)) return;
+function applyTab(next: "files" | "git"): void {
+	if (next === panelMode) return;
 	panelMode = next;
-	preferredPanelMode = next;
-	writeWorkspaceReviewPreferences({ tab: next });
 	if (!visibility.isOpen()) return;
 	workspaceFiles.setVisible(next === "files", next === "files");
 	if (next === "git") openGitView();
 	else cancelWorkingDiff();
+}
+
+function setPanelMode(next: "files" | "git"): void {
+	if (next === panelMode || (next === "git" && !snapshot.isGitRepository)) return;
+	applyTab(next);
+	void api.savePreferences({ tab: next });
 }
 
 export async function openLinkedWorkspaceFile(
@@ -984,59 +1013,194 @@ function focusAfterOpen(focus: () => void): void {
 }
 
 function bindWorkspaceKeyboardNavigation(): void {
-	workspaceReviewRoot.addEventListener("keydown", (event) => {
-		if (
-			event.defaultPrevented ||
-			event.isComposing ||
-			event.altKey ||
-			event.ctrlKey ||
-			event.metaKey ||
-			event.shiftKey ||
-			(event.code !== "KeyJ" && event.code !== "KeyK")
-		) {
-			return;
-		}
-		const path = event.composedPath();
-		if (path.some(isTextInput)) return;
-		const arrow = event.code === "KeyJ" ? "ArrowDown" : "ArrowUp";
+	workspaceReviewRoot.addEventListener(
+		"keydown",
+		(event) => {
+			if (
+				event.defaultPrevented ||
+				event.isComposing ||
+				event.altKey ||
+				event.ctrlKey ||
+				event.metaKey ||
+				event.shiftKey
+			) {
+				return;
+			}
+			if (event.code === "Escape") {
+				const path = event.composedPath();
+				if (!(path[0] instanceof HTMLInputElement)) return;
+				const input = path[0];
+				const host = path.includes(treeHost)
+					? treeHost
+					: path.includes(fileTreeHost)
+						? fileTreeHost
+						: undefined;
+				if (!host) return;
+				event.preventDefault();
+				requestAnimationFrame(() => {
+					input.blur();
+					focusTreeHost(host);
+				});
+				return;
+			}
+			if (event.code !== "KeyJ" && event.code !== "KeyK") return;
+			const path = event.composedPath();
+			if (path.some(isTextInput)) return;
+			const arrow = event.code === "KeyJ" ? "ArrowDown" : "ArrowUp";
 
-		if (path.includes(history)) {
+			if (path.includes(history)) {
+				event.preventDefault();
+				event.stopPropagation();
+				path[0]?.dispatchEvent(
+					new KeyboardEvent("keydown", {
+						bubbles: true,
+						cancelable: true,
+						code: arrow,
+						key: arrow,
+					}),
+				);
+				return;
+			}
+
+			if (path.some((target) => target === treeHost || target === fileTreeHost)) {
+				event.preventDefault();
+				event.stopPropagation();
+				path[0]?.dispatchEvent(
+					new KeyboardEvent("keydown", {
+						bubbles: true,
+						cancelable: true,
+						code: arrow,
+						composed: true,
+						key: arrow,
+					}),
+				);
+				return;
+			}
+
+			const scrollPane = path.includes(fileViewRoot)
+				? fileViewRoot
+				: path.includes(diffRoot)
+					? diffRoot
+					: undefined;
+			if (!scrollPane) return;
 			event.preventDefault();
-			path[0]?.dispatchEvent(
-				new KeyboardEvent("keydown", {
-					bubbles: true,
-					code: arrow,
-					key: arrow,
-				}),
-			);
-			return;
-		}
+			scrollPane.scrollBy({
+				behavior: "smooth",
+				top: event.code === "KeyJ" ? 100 : -100,
+			});
+		},
+		{ capture: true },
+	);
+}
 
-		if (path.some((target) => target === treeHost || target === fileTreeHost)) {
-			event.preventDefault();
-			path[0]?.dispatchEvent(
-				new KeyboardEvent("keydown", {
-					bubbles: true,
-					code: arrow,
-					composed: true,
-					key: arrow,
-				}),
-			);
-			return;
-		}
-
-		const scrollPane = path.includes(fileViewRoot)
-			? fileViewRoot
-			: path.includes(diffRoot)
-				? diffRoot
-				: undefined;
-		if (!scrollPane) return;
-		event.preventDefault();
-		scrollPane.scrollBy({
-			behavior: "smooth",
-			top: event.code === "KeyJ" ? 100 : -100,
+function bindWorkspaceResizeHandles(): void {
+	const reviewBody = requiredElement("review-body");
+	const gitSidebar = requiredElement("review-git-sidebar");
+	const handles = [
+		{
+			axis: "vertical" as const,
+			defaultValue: changesRatioDefault,
+			element: requiredElement("review-changes-separator"),
+			formatAria: (value: number) => String(Math.round(value * 100)),
+			formatCss: (value: number) => String(value),
+			max: changesRatioMax,
+			min: changesRatioMin,
+			preference: "changesRatio" as const,
+			property: "--review-changes-ratio",
+			scale: (el: HTMLElement) =>
+				Math.max(
+					1,
+					gitSidebar.clientHeight -
+						(gitSidebar.firstElementChild?.getBoundingClientRect().height ??
+							0) -
+						el.offsetHeight,
+				),
+			target: gitSidebar,
+		},
+		{
+			axis: "horizontal" as const,
+			defaultValue: reviewSidebarWidthDefault,
+			element: requiredElement("review-sidebar-separator"),
+			formatAria: (value: number) => String(Math.round(value)),
+			formatCss: (value: number) => `${value}px`,
+			max: reviewSidebarWidthMax,
+			min: reviewSidebarWidthMin,
+			preference: "reviewSidebarWidth" as const,
+			property: "--review-sidebar-width",
+			scale: () => 1,
+			target: reviewBody,
+		},
+		{
+			axis: "horizontal" as const,
+			defaultValue: gitPaneRatioDefault,
+			element: requiredElement("review-git-separator"),
+			formatAria: (value: number) => String(Math.round(value * 100)),
+			formatCss: (value: number) => String(value),
+			max: gitPaneRatioMax,
+			min: gitPaneRatioMin,
+			preference: "gitPaneRatio" as const,
+			property: "--review-pane-ratio",
+			scale: () => Math.max(1, workspaceShell.clientWidth - 12),
+			target: workspaceShell,
+		},
+	];
+	for (const handle of handles) {
+		const { element } = handle;
+		let value = preferences[handle.preference] ?? handle.defaultValue;
+		let dragging = false;
+		let pointerStart = 0;
+		let startValue = value;
+		let scale = 1;
+		const apply = (next: number) => {
+			value = clamp(next, handle.min, handle.max);
+			handle.target.style.setProperty(handle.property, handle.formatCss(value));
+			element.setAttribute("aria-valuenow", handle.formatAria(value));
+			return value;
+		};
+		const commit = (next: number) => {
+			void api.savePreferences({ [handle.preference]: apply(next) });
+		};
+		const decrease = handle.axis === "horizontal" ? "ArrowLeft" : "ArrowUp";
+		const increase = handle.axis === "horizontal" ? "ArrowRight" : "ArrowDown";
+		element.addEventListener("pointerdown", (event) => {
+			if (event.button !== 0) return;
+			dragging = true;
+			pointerStart = handle.axis === "horizontal" ? event.clientX : event.clientY;
+			startValue = value;
+			scale = handle.scale(element);
+			element.setPointerCapture(event.pointerId);
+			document.documentElement.classList.add("is-resizing");
 		});
-	});
+		element.addEventListener("pointermove", (event) => {
+			if (!element.hasPointerCapture(event.pointerId)) return;
+			const pointer = handle.axis === "horizontal" ? event.clientX : event.clientY;
+			apply(startValue + (pointer - pointerStart) / scale);
+		});
+		element.addEventListener("lostpointercapture", () => {
+			if (!dragging) return;
+			dragging = false;
+			document.documentElement.classList.remove("is-resizing");
+			commit(value);
+		});
+		element.addEventListener("dblclick", () => commit(handle.defaultValue));
+		element.addEventListener("keydown", (event) => {
+			if (event.code === "Home") {
+				event.preventDefault();
+				commit(handle.min);
+				return;
+			}
+			if (event.code === "End") {
+				event.preventDefault();
+				commit(handle.max);
+				return;
+			}
+			if (event.code !== decrease && event.code !== increase) return;
+			event.preventDefault();
+			const direction = event.code === decrease ? -1 : 1;
+			const step = (event.shiftKey ? 48 : 16) / handle.scale(element);
+			commit(value + direction * step);
+		});
+	}
 }
 
 function isTextInput(target: EventTarget | undefined): boolean {
@@ -1172,33 +1336,6 @@ function emptyMessage(): string {
 function showEmpty(message?: string): void {
 	empty.hidden = !message;
 	if (message) empty.textContent = message;
-}
-
-function submitWorkspaceReviewComments(
-	comments: readonly WorkspaceReviewComment[],
-): Promise<boolean> {
-	const { promise, resolve } = Promise.withResolvers<boolean>();
-	const timeout = setTimeout(() => resolve(false), 10_000);
-	window.addEventListener(
-		"pi-ui-workspace-review-submitted",
-		() => {
-			clearTimeout(timeout);
-			resolve(true);
-		},
-		{ once: true },
-	);
-	document.body.dispatchEvent(
-		new CustomEvent("pi-ui-workspace-review-submit", {
-			detail: { comments },
-		}),
-	);
-	return promise;
-}
-
-function writeWorkspaceReviewPreferences(value: WorkspaceReviewPreferences): void {
-	document.body.dispatchEvent(
-		new CustomEvent("pi-ui-workspace-review-preferences", { detail: value }),
-	);
 }
 
 function updateWorkingAnnotations(path: string): void {

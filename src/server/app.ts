@@ -26,10 +26,12 @@ import { createStaticAssetServer } from "#src/server/static-assets.ts";
 import { staticRoot } from "#src/server/static-path.ts";
 import { TransferredFileStore } from "#src/server/transferred-files.ts";
 import { UpdateController } from "#src/server/update-controller.ts";
+import { openWorkspaceStateStore } from "#src/server/workspace-panel-state.ts";
 import { WorkspaceReviewController } from "#src/server/workspace-review-controller.ts";
 import { AppStore } from "#src/state/app-store.ts";
 import { loadHighlighter } from "#src/ui/diffs.ts";
 import { UiRenderer } from "#src/ui/ui-renderer.ts";
+import { appStatePath } from "#src/utils/app-dirs.ts";
 import { expandHomePath } from "#src/utils/workspace.ts";
 import { normalizeWorkspaceReviewPreferences } from "#src/workspace-review-types.ts";
 
@@ -39,13 +41,21 @@ export type CreateAppOptions = Readonly<{
 
 export async function createApp(options: CreateAppOptions = {}) {
 	const transferredFilesReady = TransferredFileStore.create();
-	const { staticAssets, appConfig, pinnedSessionPaths, collapsedSessionWorkspaces } =
-		await Promise.allKeyed({
-			staticAssets: createStaticAssetServer(staticRoot),
-			appConfig: ensureAppConfig(),
-			pinnedSessionPaths: readPinnedSessions(),
-			collapsedSessionWorkspaces: readCollapsedWorkspaces(),
-		});
+	const {
+		staticAssets,
+		appConfig,
+		pinnedSessionPaths,
+		collapsedSessionWorkspaces,
+		workspaceState,
+	} = await Promise.allKeyed({
+		staticAssets: createStaticAssetServer(staticRoot),
+		appConfig: ensureAppConfig(),
+		pinnedSessionPaths: readPinnedSessions(),
+		collapsedSessionWorkspaces: readCollapsedWorkspaces(),
+		workspaceState: openWorkspaceStateStore(
+			appStatePath("workspace-panel-state.json"),
+		),
+	});
 	setActiveKeybinds(parseKeybindOverrides(appConfig.keybinds));
 	const codeTheme = validCodeThemes(appConfig.codeTheme) ?? defaultCodeThemes();
 	const fonts = validFonts(appConfig.fonts) ?? defaultFonts();
@@ -69,6 +79,7 @@ export async function createApp(options: CreateAppOptions = {}) {
 	store.onCollapsedWorkspacesChange = (collapsed) => {
 		void writeCollapsedWorkspaces(collapsed);
 	};
+	store.workspaceState = workspaceState.store;
 	store.setWorkspaceReviewPreferences(workspaceReviewPreferences);
 	const sessionImages = new SessionImageStore();
 	const htmlPages = new HtmlPageStore();

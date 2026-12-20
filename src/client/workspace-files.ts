@@ -24,7 +24,10 @@ import {
 	type WorkspaceFilePreviewData,
 } from "#src/client/workspace-files-api.ts";
 import { workspaceMenuButton } from "#src/client/workspace-tree-menu.ts";
-import { createWorkspaceTreeExpansion } from "#src/client/workspace-tree.ts";
+import {
+	createWorkspaceTreeExpansion,
+	revealWorkspaceTreePath,
+} from "#src/client/workspace-tree.ts";
 import { activeCodeThemes } from "#src/pierre-theme.ts";
 import { errorMessage } from "#src/utils/errors.ts";
 import { formatBytes } from "#src/utils/format.ts";
@@ -280,7 +283,7 @@ export function createWorkspaceFiles(options: WorkspaceFilesOptions) {
 		try {
 			await api.move(item.path, destination);
 			if (currentDestination) clearCurrentFile();
-			await loadFiles(true);
+			await loadFiles(true, !currentDestination);
 			if (currentDestination) await openFile(currentDestination);
 		} catch (error) {
 			setStatus(errorMessage(error));
@@ -375,12 +378,11 @@ export function createWorkspaceFiles(options: WorkspaceFilesOptions) {
 
 	async function openFile(path: string): Promise<void> {
 		visible = true;
-		await loadFiles();
+		await loadFiles(false, false);
 		for (const selectedPath of tree.getSelectedPaths()) {
 			tree.getItem(selectedPath)?.deselect();
 		}
-		const item = tree.getItem(path);
-		if (item) item.select();
+		if (tree.getItem(path)) revealWorkspaceTreePath(tree, path);
 		else await selectFile(path);
 	}
 
@@ -473,7 +475,7 @@ export function createWorkspaceFiles(options: WorkspaceFilesOptions) {
 		if (visible) void loadFiles();
 	}
 
-	async function loadFiles(force = false): Promise<void> {
+	async function loadFiles(force = false, autoSelect = true): Promise<void> {
 		if (force) treeDirty = true;
 		const generation = ++loadGeneration;
 		if (!visible || (!treeDirty && loadedWorkspacePath === workspacePath)) return;
@@ -495,11 +497,16 @@ export function createWorkspaceFiles(options: WorkspaceFilesOptions) {
 				if (current) setStatus(formatBytes(current.size));
 				return;
 			}
-			const initial = data.paths.includes("README.md")
-				? "README.md"
-				: data.paths.find((path) => !path.endsWith("/"));
+			if (!autoSelect) return;
+			const remembered = data.openFile;
+			const initial =
+				remembered && !remembered.endsWith("/") && data.paths.includes(remembered)
+					? remembered
+					: data.paths.includes("README.md")
+						? "README.md"
+						: data.paths.find((path) => !path.endsWith("/"));
 			if (initial && !isCompactReview()) {
-				withoutSelectionCallback(() => tree.getItem(initial)?.select());
+				withoutSelectionCallback(() => revealWorkspaceTreePath(tree, initial));
 			} else if (!initial) {
 				setStatus("");
 				showEmpty("No files in this workspace");

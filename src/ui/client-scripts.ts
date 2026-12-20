@@ -7,8 +7,7 @@ export const clientScripts = {
 		"if (document.getElementById('session-dialog')?.matches(':popover-open')) document.getElementById('session-input')?.dispatchEvent(new Event('input'))",
 	closeWorktreePicker:
 		"document.getElementById('worktree-dialog')?.togglePopover(false)",
-	workspaceReviewSubmitted:
-		"window.dispatchEvent(new CustomEvent('pi-ui-workspace-review-submitted'))",
+
 	scrollTranscriptBottom: "window.piUi.messageScroll.scrollBottom()",
 	/** Asks the tree dialog to load its rows, which then opens it. */
 	openTreeDialog:

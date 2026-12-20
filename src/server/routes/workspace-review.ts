@@ -1,6 +1,5 @@
-import { readActionSignals } from "#src/server/action-input.ts";
 import { updateAppConfig } from "#src/server/app-config.ts";
-import { datastarResponse } from "#src/server/datastar.ts";
+import { datastarResponse, readSignals } from "#src/server/datastar.ts";
 import { RouteError, type RouteMap } from "#src/server/route.ts";
 import { requireHost, type RouteContext } from "#src/server/routes/context.ts";
 import { endpoints } from "#src/server/routes/endpoints.ts";
@@ -11,7 +10,6 @@ import {
 	readWorkspaceHistory,
 	WorkspaceReviewError,
 } from "#src/server/workspace-review.ts";
-import { clientScripts } from "#src/ui/client-scripts.ts";
 import { isRecord, isString } from "#src/utils/type-guards.ts";
 import {
 	formatWorkspaceReviewPrompt,
@@ -22,25 +20,34 @@ import { normalizeWorkspaceReviewPreferences } from "#src/workspace-review-types
 export const workspaceReviewRoutes = {
 	[endpoints.workspaceReviewPreferences]: {
 		POST: async (request, context) => {
-			const signals = await readActionSignals(request);
-			const patch = normalizeWorkspaceReviewPreferences(
+			const signals = await readSignals(request);
+			const { tab, ...globalPatch } = normalizeWorkspaceReviewPreferences(
 				signals.workspaceReviewPreferences,
 			);
 			let preferences = context.store.workspaceReviewPreferences;
-			await updateAppConfig((config) => {
-				preferences = {
-					...normalizeWorkspaceReviewPreferences(config.gitView),
-					...patch,
-				};
-				config.gitView = preferences;
+			const hasGlobalPatch = Object.keys(globalPatch).length > 0;
+			if (!tab && !hasGlobalPatch) return datastarResponse();
+			if (hasGlobalPatch) {
+				await updateAppConfig((config) => {
+					preferences = {
+						...normalizeWorkspaceReviewPreferences(config.gitView),
+						...globalPatch,
+					};
+					config.gitView = preferences;
+				});
+			}
+			context.store.update(() => {
+				if (tab) context.store.setWorkspaceTab(tab);
+				if (hasGlobalPatch) {
+					context.store.setWorkspaceReviewPreferences(preferences);
+				}
 			});
-			context.store.setWorkspaceReviewPreferences(preferences);
 			return datastarResponse();
 		},
 	},
 	[endpoints.workspaceReviewSubmit]: {
 		POST: async (request, context) => {
-			const signals = await readActionSignals(request);
+			const signals = await readSignals(request);
 			let comments;
 			try {
 				comments = parseWorkspaceReviewComments(signals.workspaceReviewComments);
@@ -57,9 +64,7 @@ export const workspaceReviewRoutes = {
 			) {
 				throw new RouteError(409, "Review comments were not accepted.");
 			}
-			return datastarResponse([
-				{ type: "script", script: clientScripts.workspaceReviewSubmitted },
-			]);
+			return datastarResponse();
 		},
 	},
 	[endpoints.workspaceReviewRefresh]: {
@@ -77,13 +82,17 @@ export const workspaceReviewRoutes = {
 			if (!isRecord(value) || !isString(value.path)) {
 				throw new RouteError(400, "Invalid changed file.");
 			}
+			const workspacePath = context.store.workspacePath;
 			try {
-				await discardWorkspaceChange(context.store.workspacePath, value.path);
+				await discardWorkspaceChange(workspacePath, value.path);
 			} catch (error) {
 				if (error instanceof WorkspaceReviewError) {
 					throw new RouteError(error.status, error.message);
 				}
 				throw error;
+			}
+			if (context.store.workspaceState.gitFile(workspacePath) === value.path) {
+				context.store.workspaceState.setGitFile(workspacePath);
 			}
 			await context.store.refreshWorkspace?.({
 				treeChanged: true,
@@ -98,10 +107,12 @@ export const workspaceReviewRoutes = {
 			const workspacePath = context.store.workspacePath;
 			if (query.get("workspacePath") !== workspacePath)
 				throw new RouteError(409, "Workspace changed. Reopen the diff.");
+			const path = query.get("path") ?? undefined;
+			if (path) context.store.workspaceState.setGitFile(workspacePath, path);
 			try {
 				const patch = await readWorkspaceDiff(
 					workspacePath,
-					query.get("path") ?? undefined,
+					path,
 					request.signal,
 				);
 				return new Response(patch, {

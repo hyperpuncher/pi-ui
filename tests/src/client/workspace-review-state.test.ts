@@ -100,6 +100,16 @@ test("snapshot reconciliation chooses an available selection", () => {
 		),
 		{ kind: "working", path: "first.ts" },
 	);
+	assertEquals(
+		reconcileSelection(
+			{ kind: "working" },
+			true,
+			[change("first.ts"), change("second.ts")],
+			[],
+			"second.ts",
+		),
+		{ kind: "working", path: "second.ts" },
+	);
 	assertEquals(reconcileSelection({ kind: "working" }, true, [], [commit("head")]), {
 		hash: "head",
 		kind: "commit",

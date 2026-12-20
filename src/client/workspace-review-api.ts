@@ -1,9 +1,11 @@
 import { responseErrorMessage } from "#src/utils/errors.ts";
+import type { WorkspaceReviewComment } from "#src/workspace-review-comments.ts";
 import {
 	isWorkspaceCommitDetail,
 	isWorkspaceCommitHistory,
 	type WorkspaceCommit,
 	type WorkspaceCommitDetail,
+	type WorkspaceReviewPreferences,
 } from "#src/workspace-review-types.ts";
 
 export function createWorkspaceReviewApi(endpoint: string) {
@@ -51,6 +53,33 @@ export function createWorkspaceReviewApi(endpoint: string) {
 				return isWorkspaceCommitDetail(value) ? value : undefined;
 			} catch {
 				return undefined;
+			}
+		},
+
+		async savePreferences(value: WorkspaceReviewPreferences): Promise<void> {
+			try {
+				await fetch(`${endpoint}/preferences`, {
+					method: "POST",
+					headers: { "content-type": "application/json" },
+					body: JSON.stringify({ workspaceReviewPreferences: value }),
+				});
+			} catch {
+				// Ignore transient network errors when saving review preferences.
+			}
+		},
+
+		async submitComments(
+			comments: readonly WorkspaceReviewComment[],
+		): Promise<boolean> {
+			try {
+				const response = await fetch(`${endpoint}/submit`, {
+					method: "POST",
+					headers: { "content-type": "application/json" },
+					body: JSON.stringify({ workspaceReviewComments: { comments } }),
+				});
+				return response.ok;
+			} catch {
+				return false;
 			}
 		},
 

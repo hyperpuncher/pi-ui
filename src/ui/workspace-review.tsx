@@ -1,6 +1,8 @@
-import { $, type Html, raw, render } from "frag";
+import { $, ds, type Html, raw, render } from "frag";
 
 import { activeKeybind, keybindAria } from "#src/keybinds.ts";
+import { endpoints } from "#src/server/routes/endpoints.ts";
+import type { WorkspaceTab } from "#src/state/workspace-panel-state.ts";
 import { Icon } from "#src/ui/icon.tsx";
 import { ShortcutKbd } from "#src/ui/keyboard.tsx";
 import { workspaceTreeStyle } from "#src/workspace-review-tree.ts";
@@ -19,68 +21,17 @@ import {
 	type WorkspaceReviewSnapshot,
 } from "#src/workspace-review-types.ts";
 
-type ResizePreference = "changesRatio" | "gitPaneRatio" | "reviewSidebarWidth";
-
-function resizeHandleAttributes(options: {
-	axis: "horizontal" | "vertical";
-	defaultValue: number;
-	maximum: number;
-	minimum: number;
-	preference: ResizePreference;
-	scale: string;
-}) {
-	const coordinate = options.axis === "horizontal" ? "clientX" : "clientY";
-	const decrease = options.axis === "horizontal" ? "ArrowLeft" : "ArrowUp";
-	const increase = options.axis === "horizontal" ? "ArrowRight" : "ArrowDown";
-	const value = `$workspaceReviewPreferences.${options.preference}`;
-	const normalize = `${value} = Math.min(
-		${options.maximum},
-		Math.max(${options.minimum}, ${value} || ${options.defaultValue}),
-	);`;
-	const commit = `document.body.dispatchEvent(new CustomEvent(
-		'pi-ui-workspace-review-preferences',
-		{ detail: { ${options.preference}: ${value} } },
-	));`;
-	const finish = `if (el.hasPointerCapture(evt.pointerId)) {
-		${normalize}
-		document.documentElement.classList.remove('is-resizing');
-		${commit}
-	}`;
-	return {
-		"data-on:pointerdown": `if (evt.button === 0) {
-			el.dataset.resizePointer = evt.${coordinate};
-			el.dataset.resizeScale = ${options.scale};
-			el.dataset.resizeStart = ${value} || ${options.defaultValue};
-			el.setPointerCapture(evt.pointerId);
-			document.documentElement.classList.add('is-resizing');
-		}`,
-		"data-on:pointermove__throttle.8ms": `if (el.hasPointerCapture(evt.pointerId)) {
-			${value} = Number(el.dataset.resizeStart) +
-				(evt.${coordinate} - Number(el.dataset.resizePointer)) /
-				Number(el.dataset.resizeScale);
-		}`,
-		"data-on:pointerup": finish,
-		"data-on:pointercancel": finish,
-		"data-on:dblclick": `${value} = ${options.defaultValue}; ${commit}`,
-		"data-on:keydown": `if (evt.code === '${decrease}' || evt.code === '${increase}') {
-			evt.preventDefault();
-			const direction = evt.code === '${decrease}' ? -1 : 1;
-			${value} = (${value} || ${options.defaultValue}) +
-				direction * (evt.shiftKey ? 48 : 16) / (${options.scale});
-			${normalize}
-			${commit}
-		}`,
-	};
-}
-
 export function renderWorkspaceReview(
 	workspacePath: string,
 	filesRevision: number,
 	treeRevision: number,
 	snapshot: WorkspaceReviewSnapshot,
 	preferences: WorkspaceReviewPreferences,
+	tab: WorkspaceTab = "git",
+	gitFile?: string,
 ): string {
 	const stats = workspaceChangeStats(snapshot.changes);
+	const effectiveTab: WorkspaceTab = snapshot.isGitRepository ? tab : "files";
 	return render(
 		<section
 			id="workspace-review"
@@ -91,15 +42,20 @@ export function renderWorkspaceReview(
 				"focus-workspace-files",
 				"focus-workspace-changes",
 			)}
-			aria-hidden="true"
 			inert
 			data-keybind="focus-workspace-files focus-workspace-changes focus-workspace-editor"
 			data-on:pi-ui-keybind={(evt) => {
 				if (evt.detail === "focus-workspace-files") {
+					$._workspaceReviewOpen = true;
+					$._workspaceReviewTab = "files";
 					window.piUi.workspaceReview.focusFiles();
 				} else if (evt.detail === "focus-workspace-changes") {
+					if (!$._workspaceReviewGitAvailable) return;
+					$._workspaceReviewOpen = true;
+					$._workspaceReviewTab = "git";
 					window.piUi.workspaceReview.focusGit();
 				} else {
+					$._workspaceReviewOpen = true;
 					window.piUi.workspaceReview.focusEditor();
 				}
 			}}
@@ -111,30 +67,22 @@ export function renderWorkspaceReview(
 			data-effect={() =>
 				!$._workspaceReviewOpen && ($._workspaceReviewDetail = false)
 			}
-			data-attr:aria-hidden={() => ($._workspaceReviewOpen ? "false" : "true")}
+			data-tab={effectiveTab}
+			data-attr:data-tab={() => $._workspaceReviewTab}
 			data-attr:inert={() => !$._workspaceReviewOpen}
 		>
 			<div
 				id="review-body"
 				class="review-body"
-				data-style={{
-					"--review-sidebar-width": () =>
-						($.workspaceReviewPreferences.reviewSidebarWidth ||
-							reviewSidebarWidthDefault) + "px",
+				style={{
+					"--review-sidebar-width": `${preferences.reviewSidebarWidth ?? reviewSidebarWidthDefault}px`,
 				}}
 			>
 				<aside
 					id="workspace-files-sidebar"
 					class="review-sidebar"
-					style={
-						snapshot.isGitRepository && preferences.tab !== "files"
-							? "display: none"
-							: undefined
-					}
-					data-show={() =>
-						!$._workspaceReviewGitAvailable ||
-						$.workspaceReviewPreferences.tab === "files"
-					}
+					style={effectiveTab !== "files" && "display: none"}
+					data-show={() => $._workspaceReviewTab === "files"}
 				>
 					{renderWorkspaceModeHeader("files", snapshot.isGitRepository)}
 					<section class="raised-surface review-sidebar-panel">
@@ -150,20 +98,12 @@ export function renderWorkspaceReview(
 				<aside
 					id="review-git-sidebar"
 					class="review-sidebar"
-					data-style={{
-						"--review-changes-ratio": () =>
-							$.workspaceReviewPreferences.changesRatio ||
-							changesRatioDefault,
+					style={{
+						"--review-changes-ratio":
+							preferences.changesRatio ?? changesRatioDefault,
+						display: effectiveTab !== "git" ? "none" : undefined,
 					}}
-					style={
-						!snapshot.isGitRepository || preferences.tab === "files"
-							? "display: none"
-							: undefined
-					}
-					data-show={() =>
-						$._workspaceReviewGitAvailable &&
-						$.workspaceReviewPreferences.tab !== "files"
-					}
+					data-show={() => $._workspaceReviewTab === "git"}
 				>
 					{renderWorkspaceModeHeader("git", snapshot.isGitRepository)}
 					<section
@@ -215,9 +155,7 @@ export function renderWorkspaceReview(
 						<div
 							id="review-tree-empty"
 							class="review-tree-empty"
-							style={
-								snapshot.changes.length > 0 ? "display: none" : undefined
-							}
+							style={snapshot.changes.length > 0 && "display: none"}
 							data-show={() => $._workspaceReviewChangeCount === 0}
 						>
 							Working tree clean
@@ -235,20 +173,9 @@ export function renderWorkspaceReview(
 						aria-orientation="horizontal"
 						aria-valuemin={changesRatioMin * 100}
 						aria-valuemax={changesRatioMax * 100}
-						data-attr:aria-valuenow={() =>
-							Math.round(
-								($.workspaceReviewPreferences.changesRatio ||
-									changesRatioDefault) * 100,
-							)
-						}
-						{...resizeHandleAttributes({
-							axis: "vertical",
-							defaultValue: changesRatioDefault,
-							maximum: changesRatioMax,
-							minimum: changesRatioMin,
-							preference: "changesRatio",
-							scale: "Math.max(1, el.parentElement.clientHeight - el.parentElement.firstElementChild.offsetHeight - el.offsetHeight)",
-						})}
+						aria-valuenow={Math.round(
+							(preferences.changesRatio ?? changesRatioDefault) * 100,
+						)}
 					/>
 					<section class="raised-surface review-sidebar-panel">
 						<header class="review-sidebar-header">History</header>
@@ -272,18 +199,9 @@ export function renderWorkspaceReview(
 					aria-orientation="vertical"
 					aria-valuemin={reviewSidebarWidthMin}
 					aria-valuemax={reviewSidebarWidthMax}
-					data-attr:aria-valuenow={() =>
-						$.workspaceReviewPreferences.reviewSidebarWidth ||
-						reviewSidebarWidthDefault
+					aria-valuenow={
+						preferences.reviewSidebarWidth ?? reviewSidebarWidthDefault
 					}
-					{...resizeHandleAttributes({
-						axis: "horizontal",
-						defaultValue: reviewSidebarWidthDefault,
-						maximum: reviewSidebarWidthMax,
-						minimum: reviewSidebarWidthMin,
-						preference: "reviewSidebarWidth",
-						scale: "1",
-					})}
 				/>
 
 				<div
@@ -292,15 +210,8 @@ export function renderWorkspaceReview(
 					aria-label="File editor"
 					aria-keyshortcuts={keybindAria("focus-workspace-editor")}
 					tabindex="-1"
-					style={
-						snapshot.isGitRepository && preferences.tab !== "files"
-							? "display: none"
-							: undefined
-					}
-					data-show={() =>
-						!$._workspaceReviewGitAvailable ||
-						$.workspaceReviewPreferences.tab === "files"
-					}
+					style={effectiveTab !== "files" && "display: none"}
+					data-show={() => $._workspaceReviewTab === "files"}
 				>
 					<header class="review-toolbar">
 						<button
@@ -427,15 +338,8 @@ export function renderWorkspaceReview(
 				<div
 					id="review-git-main"
 					class="review-main"
-					style={
-						!snapshot.isGitRepository || preferences.tab === "files"
-							? "display: none"
-							: undefined
-					}
-					data-show={() =>
-						$._workspaceReviewGitAvailable &&
-						$.workspaceReviewPreferences.tab !== "files"
-					}
+					style={effectiveTab !== "git" && "display: none"}
+					data-show={() => $._workspaceReviewTab === "git"}
 				>
 					<header class="review-toolbar">
 						<button
@@ -581,20 +485,9 @@ export function renderWorkspaceReview(
 				aria-orientation="vertical"
 				aria-valuemin={gitPaneRatioMin * 100}
 				aria-valuemax={gitPaneRatioMax * 100}
-				data-attr:aria-valuenow={() =>
-					Math.round(
-						($.workspaceReviewPreferences.gitPaneRatio ||
-							gitPaneRatioDefault) * 100,
-					)
-				}
-				{...resizeHandleAttributes({
-					axis: "horizontal",
-					defaultValue: gitPaneRatioDefault,
-					maximum: gitPaneRatioMax,
-					minimum: gitPaneRatioMin,
-					preference: "gitPaneRatio",
-					scale: "Math.max(1, document.getElementById('workspace-shell').clientWidth - 12)",
-				})}
+				aria-valuenow={Math.round(
+					(preferences.gitPaneRatio ?? gitPaneRatioDefault) * 100,
+				)}
 			/>
 			{renderWorkspaceReviewDataRegion(
 				workspacePath,
@@ -602,6 +495,7 @@ export function renderWorkspaceReview(
 				treeRevision,
 				snapshot,
 				preferences,
+				gitFile,
 			)}
 			<dialog
 				id="workspace-entry-dialog"
@@ -688,6 +582,15 @@ export function renderWorkspaceReview(
 }
 
 function renderWorkspaceModeHeader(active: "files" | "git", gitAvailable: boolean): Html {
+	const selectTab = (tab: WorkspaceTab) =>
+		ds(() => {
+			$._workspaceReviewDetail = false;
+			if ($._workspaceReviewTab === tab) return;
+			$._workspaceReviewTab = tab;
+			ds.post(endpoints.workspaceReviewPreferences, {
+				payload: { workspaceReviewPreferences: { tab } },
+			});
+		});
 	return (
 		<header
 			class="workspace-mode-header"
@@ -699,6 +602,7 @@ function renderWorkspaceModeHeader(active: "files" | "git", gitAvailable: boolea
 			<span class="workspace-mode-title">Files</span>
 			<div
 				class="segmented-control workspace-mode-control"
+				role="group"
 				aria-label="Workspace view"
 			>
 				<button
@@ -706,13 +610,10 @@ function renderWorkspaceModeHeader(active: "files" | "git", gitAvailable: boolea
 					class="workspace-mode-button"
 					aria-pressed={active === "files" ? "true" : "false"}
 					data-attr:aria-pressed={() =>
-						$.workspaceReviewPreferences.tab === "files" ||
-						!$._workspaceReviewGitAvailable
-							? "true"
-							: "false"
+						$._workspaceReviewTab === "files" ? "true" : "false"
 					}
 					data-workspace-mode="files"
-					data-on:click={() => ($._workspaceReviewDetail = false)}
+					data-on:click={selectTab("files")}
 					aria-keyshortcuts={keybindAria("focus-workspace-files")}
 				>
 					<span>Files</span>
@@ -723,13 +624,10 @@ function renderWorkspaceModeHeader(active: "files" | "git", gitAvailable: boolea
 					class="workspace-mode-button"
 					aria-pressed={active === "git" ? "true" : "false"}
 					data-attr:aria-pressed={() =>
-						$.workspaceReviewPreferences.tab !== "files" &&
-						$._workspaceReviewGitAvailable
-							? "true"
-							: "false"
+						$._workspaceReviewTab === "git" ? "true" : "false"
 					}
 					data-workspace-mode="git"
-					data-on:click={() => ($._workspaceReviewDetail = false)}
+					data-on:click={selectTab("git")}
 					disabled={!gitAvailable}
 					data-attr:disabled={() => !$._workspaceReviewGitAvailable}
 					aria-keyshortcuts={keybindAria("focus-workspace-changes")}
@@ -758,12 +656,14 @@ function workspaceReviewDataElement(
 	treeRevision: number,
 	snapshot: WorkspaceReviewSnapshot,
 	preferences: WorkspaceReviewPreferences,
+	gitFile?: string,
 ): Html {
 	return (
 		<script id="workspace-review-data" type="application/json">
 			{raw(
 				JSON.stringify({
 					filesRevision,
+					gitFile,
 					treeRevision,
 					preferences,
 					snapshot,
@@ -780,6 +680,7 @@ function renderWorkspaceReviewDataRegion(
 	treeRevision: number,
 	snapshot: WorkspaceReviewSnapshot,
 	preferences: WorkspaceReviewPreferences,
+	gitFile?: string,
 ): Html {
 	return (
 		<div id="workspace-review-data-region" hidden>
@@ -789,6 +690,7 @@ function renderWorkspaceReviewDataRegion(
 				treeRevision,
 				snapshot,
 				preferences,
+				gitFile,
 			)}
 		</div>
 	);
@@ -800,6 +702,7 @@ export function renderWorkspaceReviewData(
 	treeRevision: number,
 	snapshot: WorkspaceReviewSnapshot,
 	preferences: WorkspaceReviewPreferences,
+	gitFile?: string,
 ): string {
 	return render(
 		workspaceReviewDataElement(
@@ -808,6 +711,7 @@ export function renderWorkspaceReviewData(
 			treeRevision,
 			snapshot,
 			preferences,
+			gitFile,
 		),
 	);
 }

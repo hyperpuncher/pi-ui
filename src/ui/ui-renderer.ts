@@ -520,6 +520,7 @@ export class UiRenderer implements AppStorePresentation {
 					snapshot.workspaceTreeRevision,
 					snapshot.workspaceReview,
 					snapshot.workspaceReviewPreferences,
+					snapshot.workspaceGitFile,
 				),
 			)
 		);

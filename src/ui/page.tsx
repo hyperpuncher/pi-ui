@@ -125,7 +125,11 @@ export function renderPage(
 				data-attr:data-minimal-mode={() => $._minimalMode}
 				data-attr:data-agent-active={() => $._agentActive}
 				data-attr:data-toolbar-hidden={() => $._toolbarHidden}
-				data-effect={() => {
+				data-on-signal-patch-filter={{
+					include:
+						/^(_theme|_fontMono|_fontSans|_codeThemeLight|_codeThemeDark)$/,
+				}}
+				data-on-signal-patch={() => {
 					window.piUiTheme.setMode($._theme);
 					window.piUi.fonts.apply($._fontMono, $._fontSans);
 					window.dispatchEvent(
@@ -156,27 +160,12 @@ export function renderPage(
 						});
 					}
 				}}
-				data-on:pi-ui-workspace-review-preferences={(evt) => {
-					$.workspaceReviewPreferences = {
-						...$.workspaceReviewPreferences,
-						...evt.detail,
-					};
-					ds.post(endpoints.workspaceReviewPreferences, {
-						payload: { workspaceReviewPreferences: evt.detail },
-					});
-				}}
-				data-on:pi-ui-workspace-review-submit={(evt) =>
-					ds.post(endpoints.workspaceReviewSubmit, {
-						payload: { workspaceReviewComments: evt.detail },
-						retry: "never",
-					})
-				}
+
 				data-signals__ifmissing={{
 					_isDraggingFile: false,
 					sessionSearch: "",
 					modelSearch: "",
 					workspaceDraft: "",
-					workspaceReviewPreferences: state.workspaceReviewPreferences,
 					sessionDeletePath: "",
 					sessionDeleteTitle: "",
 					sessionRenamePath: "",
@@ -244,7 +233,7 @@ export function renderPage(
 					]}
 					data-class:review-open={() => $._workspaceReviewOpen}
 					data-class:temporary-chat={() => $._temporarySession}
-					data-on-signal-patch-filter="{ include: /^slashSearch$/ }"
+					data-on-signal-patch-filter={{ include: /^slashSearch$/ }}
 					data-on-signal-patch={() =>
 						ds.post(endpoints.slashSearch, {
 							payload: { slashSearch: $.slashSearch },
@@ -252,9 +241,6 @@ export function renderPage(
 					}
 					data-on:pi-ui-workspace-review-open={(evt) =>
 						($._workspaceReviewOpen = evt.detail.open)
-					}
-					data-effect={() =>
-						window.piUi.workspaceReview.applyOpen($._workspaceReviewOpen)
 					}
 					data-signals:_workspace-review-open__ifmissing={false}
 					data-init={() =>
@@ -270,13 +256,10 @@ export function renderPage(
 					<div
 						id="workspace-shell"
 						class="workspace-shell"
-						style={`--session-sidebar-preferred-width: ${state.sessionSidebar.width}px;`}
+						style={`--session-sidebar-preferred-width: ${state.sessionSidebar.width}px; --review-pane-ratio: ${state.workspaceReviewPreferences.gitPaneRatio ?? gitPaneRatioDefault};`}
 						data-style={{
 							"--session-sidebar-preferred-width": () =>
 								$._sessionSidebarWidth + "px",
-							"--review-pane-ratio": () =>
-								$.workspaceReviewPreferences.gitPaneRatio ||
-								gitPaneRatioDefault,
 						}}
 					>
 						<section
@@ -325,6 +308,8 @@ export function renderPage(
 								state.workspaceTreeRevision,
 								state.workspaceReview,
 								state.workspaceReviewPreferences,
+								state.workspaceTab,
+								state.workspaceGitFile,
 							),
 						)}
 					</div>

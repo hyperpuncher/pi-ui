@@ -1,6 +1,5 @@
 import type { KeybindId } from "#src/keybinds.ts";
 import type { BackendSignals } from "#src/ui/backend-signals.ts";
-import type { WorkspaceReviewPreferences } from "#src/workspace-review-types.ts";
 
 export type UiSignals = {
 	_authCopyStatus: string;
@@ -66,7 +65,7 @@ export type UiSignals = {
 	_workspaceFolderSaving: boolean;
 	_workspaceReviewDetail: boolean;
 	_workspaceReviewOpen: boolean;
-	workspaceReviewPreferences: WorkspaceReviewPreferences;
+
 	_worktreeBase: string;
 	_worktreeBranch: string;
 	_worktreeCreating: boolean;
@@ -98,10 +97,7 @@ declare module "frag" {
 		"pi-ui-prompt-submit-finished": Event;
 		"pi-ui-picker-close": Event;
 		"pi-ui-file-close": Event;
-		"pi-ui-workspace-review-preferences": CustomEvent<
-			Partial<WorkspaceReviewPreferences>
-		>;
-		"pi-ui-workspace-review-submit": CustomEvent<unknown>;
+
 		"pi-ui-workspace-review-open": CustomEvent<{ open: boolean }>;
 		"pi-ui-workspace-review-detail": CustomEvent<boolean>;
 		"pi-ui-keybind": CustomEvent<KeybindId>;
