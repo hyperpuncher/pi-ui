@@ -24,7 +24,7 @@
 		--pele-series-8: var(--chart-8);
 
 		max-block-size: 64rem;
-		margin-block: 1rem;
+		margin-block: 1rem 0;
 		overflow: auto;
 	}
 
