@@ -31,7 +31,11 @@ import {
 import { renderOlderMessagesTrigger } from "#src/ui/messages.tsx";
 import { renderSlashPicker, renderWorkspaceDialogMenu } from "#src/ui/pickers.tsx";
 import { renderPromptAction } from "#src/ui/prompt-action.tsx";
-import { renderPromptEmptyHint, renderPromptQueue } from "#src/ui/prompt-box.tsx";
+import {
+	renderPromptEmptyHint,
+	renderPromptHistoryData,
+	renderPromptQueue,
+} from "#src/ui/prompt-box.tsx";
 import { renderModelPicker, renderThinkingPicker } from "#src/ui/prompt-pickers.tsx";
 import { renderPromptStart } from "#src/ui/prompt-start.tsx";
 import { renderPromptStatus } from "#src/ui/prompt-status.tsx";
@@ -52,6 +56,7 @@ type ClientView = {
 };
 
 const cachedRegions = [
+	"promptHistory",
 	"sidebar",
 	"slashPicker",
 	"workspaceDialog",
@@ -450,6 +455,8 @@ export class UiRenderer implements AppStorePresentation {
 		view?: ClientView,
 	): string {
 		switch (region) {
+			case "promptHistory":
+				return String(snapshot.promptHistoryRevision);
 			case "sidebar":
 				return [
 					this.store.sessionsRevision,
@@ -499,6 +506,9 @@ export class UiRenderer implements AppStorePresentation {
 		return (
 			this.renderAppElements(snapshot) +
 			this.renderPickerElements(snapshot) +
+			renderRegion("promptHistory", () =>
+				renderPromptHistoryData(snapshot.promptHistory),
+			) +
 			renderRegion("slashPicker", () =>
 				renderSlashPicker(
 					snapshot,

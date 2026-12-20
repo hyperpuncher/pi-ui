@@ -10,7 +10,6 @@ export type BackendSignals = {
 	_codeThemeLight: string;
 	_fontMono: string;
 	_fontSans: string;
-	_promptHistory: readonly string[];
 	_promptPlaceholder: string;
 	_promptSessionKey: string;
 	_thinkingHidden: boolean;
@@ -65,7 +64,6 @@ export function projectBackendSignals(state: AppStateSnapshot): BackendSignals {
 		_codeThemeLight: codeThemes.light,
 		_fontMono: fonts.mono,
 		_fontSans: fonts.sans,
-		_promptHistory: state.promptHistory,
 		_promptPlaceholder: promptPlaceholder(state),
 		_promptSessionKey: state.promptSessionKey,
 		_thinkingHidden: state.thinkingHidden,

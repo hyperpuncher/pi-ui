@@ -161,10 +161,7 @@ export function renderPromptBox(state: AppStateSnapshot): string {
 								}
 							}}
 							data-on:keydown={(evt, el) => {
-								window.piUi.promptHistory.handleKeydown(
-									evt,
-									$._promptHistory,
-								);
+								window.piUi.promptHistory.handleKeydown(evt);
 								if (
 									evt.code === "Escape" &&
 									!evt.ctrlKey &&
@@ -239,7 +236,16 @@ export function renderPromptBox(state: AppStateSnapshot): string {
 				</div>
 			</footer>
 			{raw(renderPromptEmptyHint(state))}
+			{raw(renderPromptHistoryData(state.promptHistory))}
 		</div>,
+	);
+}
+
+export function renderPromptHistoryData(history: readonly string[]): string {
+	return render(
+		<script id="prompt-history-data" type="application/json" data-ignore>
+			{raw(JSON.stringify(history).replaceAll("<", "\\u003c"))}
+		</script>,
 	);
 }
 

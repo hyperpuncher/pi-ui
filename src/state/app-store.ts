@@ -235,6 +235,7 @@ export type AppStateSnapshot = Readonly<{
 	updateAvailable: AvailableUpdate | undefined;
 	hasOlderMessages: boolean;
 	promptHistory: readonly string[];
+	promptHistoryRevision: number;
 	promptEditorText: string;
 	promptSessionKey: string;
 	emptyChatHint: Readonly<AppKeybindHint>;
@@ -378,6 +379,9 @@ export class AppStore {
 	}
 	get promptHistory(): readonly string[] {
 		return this.transcript.promptHistory;
+	}
+	get promptHistoryRevision(): number {
+		return this.transcript.promptHistoryRevision;
 	}
 	get emptyChatHint(): AppKeybindHint {
 		return this.transcript.emptyChatHint;

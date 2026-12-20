@@ -3,19 +3,19 @@ import { test } from "bun:test";
 import { AppStore } from "#src/state/app-store.ts";
 import { assertEquals } from "#testing/assertions";
 
-test("prompt history contains the latest 100 user messages newest first", () => {
+test("prompt history contains the latest 20 user messages newest first", () => {
 	const store = new AppStore();
 	store.replaceMessages(
-		Array.from({ length: 102 }, (_, index) => ({
+		Array.from({ length: 25 }, (_, index) => ({
 			role: "user" as const,
-			text: index === 101 ? " prompt 100 " : `prompt ${index}`,
+			text: index === 24 ? " prompt 23 " : `prompt ${index}`,
 			timestamp: new Date(index),
 		})),
 	);
 
-	assertEquals(store.promptHistory.length, 100);
-	assertEquals(store.promptHistory[0], "prompt 100");
-	assertEquals(store.promptHistory.at(-1), "prompt 1");
+	assertEquals(store.promptHistory.length, 20);
+	assertEquals(store.promptHistory[0], "prompt 23");
+	assertEquals(store.promptHistory.at(-1), "prompt 4");
 });
 
 test("prompt history skips empty and non-user messages and collapses only consecutive prompts", () => {

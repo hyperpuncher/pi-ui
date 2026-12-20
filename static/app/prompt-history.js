@@ -6,11 +6,15 @@ export class PromptHistoryNavigator {
 	#draft = "";
 	#source = "";
 
-	sync(entries) {
-		const source = JSON.stringify(entries);
+	sync(source) {
 		if (source === this.#source) return;
 		this.#source = source;
-		this.#entries = entries;
+		try {
+			const parsed = JSON.parse(source);
+			this.#entries = Array.isArray(parsed) ? parsed : [];
+		} catch {
+			this.#entries = [];
+		}
 		this.reset();
 	}
 
@@ -50,9 +54,10 @@ export function createPromptHistory() {
 	const navigator = new PromptHistoryNavigator();
 	let applying = false;
 
-	function handleKeydown(event, entries) {
+	function handleKeydown(event) {
 		if (
 			event.isComposing ||
+			event.keyCode === 229 ||
 			event.defaultPrevented ||
 			event.altKey ||
 			event.ctrlKey ||
@@ -64,7 +69,9 @@ export function createPromptHistory() {
 		const input = promptInput();
 		if (event.target !== input || window.piUi.pickers.isOpen()) return false;
 
-		navigator.sync(Array.isArray(entries) ? entries : []);
+		navigator.sync(
+			document.getElementById("prompt-history-data")?.textContent ?? "[]",
+		);
 		if (navigator.browsing && !isAtHistoryBoundary(input, event.code)) return false;
 		const result = navigator.navigate(
 			input.value,

@@ -69,7 +69,7 @@ interface PiUiNamespace {
 	};
 	promptHistory: {
 		handleInput(): void;
-		handleKeydown(event: KeyboardEvent, entries: readonly string[]): boolean;
+		handleKeydown(event: KeyboardEvent): boolean;
 	};
 	promptDrafts: {
 		sync(key: string, text: string): string | null;

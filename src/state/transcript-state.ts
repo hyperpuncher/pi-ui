@@ -106,6 +106,7 @@ export class TranscriptState {
 	private transcriptMessages: TranscriptMessage[] = [];
 	private messageIndexById = new Map<string, number>();
 	private cachedPromptHistory: readonly string[] | undefined;
+	promptHistoryRevision = 0;
 	private visibleMessageStart = 0;
 	emptyChatHint: TranscriptEmptyHint;
 	activityText: string | undefined;
@@ -146,7 +147,7 @@ export class TranscriptState {
 			const text = message.text.trim();
 			if (!text || history.at(-1) === text) continue;
 			history.push(text);
-			if (history.length === 100) break;
+			if (history.length === 20) break;
 		}
 		this.cachedPromptHistory = history;
 		return history;
@@ -182,7 +183,7 @@ export class TranscriptState {
 			...options,
 		});
 		this.messageIndexById.set(id, this.transcriptMessages.length - 1);
-		if (role === "user") this.cachedPromptHistory = undefined;
+		if (role === "user") this.invalidatePromptHistory();
 		if (role === "assistant") this.activeAssistantId = id;
 		if (role === "thought") this.activeThoughtId = id;
 		return id;
@@ -193,7 +194,7 @@ export class TranscriptState {
 		if (!message) return false;
 		const wasUser = message.role === "user";
 		Object.assign(message, patch);
-		if (wasUser || message.role === "user") this.cachedPromptHistory = undefined;
+		if (wasUser || message.role === "user") this.invalidatePromptHistory();
 		return true;
 	}
 
@@ -263,7 +264,7 @@ export class TranscriptState {
 		this.activeAssistantId = snapshot.activeAssistantId;
 		this.activeThoughtId = snapshot.activeThoughtId;
 		this.transcriptMessages = snapshot.transcriptMessages.map(cloneMessage);
-		this.cachedPromptHistory = undefined;
+		this.invalidatePromptHistory();
 		this.rebuildMessageIndex();
 		this.visibleMessageStart = snapshot.visibleMessageStart;
 		this.emptyChatHint = { ...snapshot.emptyChatHint };
@@ -275,7 +276,7 @@ export class TranscriptState {
 	reset(emptyChatHint?: TranscriptEmptyHint): void {
 		this.transcriptMessages = [];
 		this.messageIndexById.clear();
-		this.cachedPromptHistory = undefined;
+		this.invalidatePromptHistory();
 		this.visibleMessageStart = 0;
 		this.activeAssistantId = undefined;
 		this.activeThoughtId = undefined;
@@ -295,7 +296,7 @@ export class TranscriptState {
 			this.messageSeq += 1;
 			return { ...message, id: `m-${this.messageSeq}` };
 		});
-		this.cachedPromptHistory = undefined;
+		this.invalidatePromptHistory();
 		this.rebuildMessageIndex();
 		const recentStart = Math.max(
 			0,
@@ -340,6 +341,11 @@ export class TranscriptState {
 			.map(({ id }) => id);
 		this.visibleMessageStart = through + 1;
 		return removed;
+	}
+
+	private invalidatePromptHistory(): void {
+		this.cachedPromptHistory = undefined;
+		this.promptHistoryRevision += 1;
 	}
 
 	private rebuildMessageIndex(): void {
