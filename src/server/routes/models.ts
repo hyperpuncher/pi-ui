@@ -1,14 +1,15 @@
+import { oneOf } from "@earendil-works/pi-schema";
 import { fuzzyFilter } from "@earendil-works/pi-tui";
 
 import { getModelSearchPenalty } from "#pi/modes/interactive/model-search.js";
-import {
-	enumField,
-	optionalString,
-	readActionSignals,
-	requiredString,
-} from "#src/server/action-input.ts";
 import { updateAppConfig } from "#src/server/app-config.ts";
-import { datastarResponse } from "#src/server/datastar.ts";
+import {
+	datastarResponse,
+	nonEmptyString,
+	optionalSignalString,
+	readSignals,
+	signalSchema,
+} from "#src/server/datastar.ts";
 import { RouteError, type RouteMap } from "#src/server/route.ts";
 import { requireHost, type RouteContext } from "#src/server/routes/context.ts";
 import { endpoints } from "#src/server/routes/endpoints.ts";
@@ -16,6 +17,11 @@ import { renderModelOptions } from "#src/ui/prompt-pickers.tsx";
 import { modelSearchText } from "#src/utils/model-search.ts";
 
 const directions = ["forward", "backward"] as const;
+const modelSearchSignals = signalSchema({ modelSearch: optionalSignalString });
+const modelSignals = signalSchema({ model: nonEmptyString });
+const modelCycleSignals = signalSchema({ modelCycleDirection: oneOf(directions) });
+const thinkingSignals = signalSchema({ thinkingLevel: nonEmptyString });
+const thinkingCycleSignals = signalSchema({ thinkingCycleDirection: oneOf(directions) });
 
 /** Caps one picker payload so hundreds of models stay out of every patch. */
 const maxModelOptions = 60;
@@ -31,8 +37,8 @@ export const modelRoutes = {
 	},
 	[endpoints.modelsList]: {
 		GET: async (request, context) => {
-			const signals = await readActionSignals(request);
-			const query = optionalString(signals, "modelSearch") ?? "";
+			const query =
+				(await readSignals(request, modelSearchSignals)).modelSearch ?? "";
 			const { models, currentModel } = context.store;
 			const filtered = query.trim()
 				? fuzzyFilter([...models], query, modelSearchText, getModelSearchPenalty)
@@ -50,7 +56,7 @@ export const modelRoutes = {
 	},
 	[endpoints.model]: {
 		POST: async (request, context) => {
-			const model = requiredString(await readActionSignals(request), "model");
+			const { model } = await readSignals(request, modelSignals);
 			if (!(await requireHost(context).models.set(model))) {
 				throw new RouteError(409, "Model could not be selected.");
 			}
@@ -59,10 +65,9 @@ export const modelRoutes = {
 	},
 	[endpoints.modelCycle]: {
 		POST: async (request, context) => {
-			const direction = enumField(
-				await readActionSignals(request),
-				"modelCycleDirection",
-				directions,
+			const { modelCycleDirection: direction } = await readSignals(
+				request,
+				modelCycleSignals,
 			);
 			if (!(await requireHost(context).models.cycle(direction))) {
 				throw new RouteError(409, "Model could not be cycled.");
@@ -72,7 +77,7 @@ export const modelRoutes = {
 	},
 	[endpoints.modelsScopeToggle]: {
 		POST: async (request, context) => {
-			const model = requiredString(await readActionSignals(request), "model");
+			const { model } = await readSignals(request, modelSignals);
 			if (!(await requireHost(context).models.toggleScoped(model))) {
 				throw new RouteError(409, "Model scope could not be changed.");
 			}
@@ -81,10 +86,7 @@ export const modelRoutes = {
 	},
 	[endpoints.thinking]: {
 		POST: async (request, context) => {
-			const level = requiredString(
-				await readActionSignals(request),
-				"thinkingLevel",
-			);
+			const { thinkingLevel: level } = await readSignals(request, thinkingSignals);
 			if (!requireHost(context).models.setThinking(level)) {
 				throw new RouteError(409, "Thinking level could not be selected.");
 			}
@@ -93,10 +95,9 @@ export const modelRoutes = {
 	},
 	[endpoints.thinkingCycle]: {
 		POST: async (request, context) => {
-			const direction = enumField(
-				await readActionSignals(request),
-				"thinkingCycleDirection",
-				directions,
+			const { thinkingCycleDirection: direction } = await readSignals(
+				request,
+				thinkingCycleSignals,
 			);
 			if (!requireHost(context).models.cycleThinking(direction)) {
 				throw new RouteError(409, "Thinking level could not be cycled.");

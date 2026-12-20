@@ -1,6 +1,12 @@
-import { readActionSignals, requiredString } from "#src/server/action-input.ts";
+import { bool, opt, str } from "@earendil-works/pi-schema";
+
 import { updateAppConfig } from "#src/server/app-config.ts";
-import { datastarResponse } from "#src/server/datastar.ts";
+import {
+	datastarResponse,
+	nonEmptyString,
+	readSignals,
+	signalSchema,
+} from "#src/server/datastar.ts";
 import {
 	reorderPinnedSessions,
 	writeCollapsedWorkspaces,
@@ -14,7 +20,6 @@ import {
 	normalizeSessionSidebarPreferences,
 	type SessionSidebarPreferences,
 } from "#src/session-sidebar-types.ts";
-import { isBoolean } from "#src/utils/type-guards.ts";
 
 async function persistSessionSidebar(
 	context: RouteContext,
@@ -36,11 +41,22 @@ export async function persistPinnedSessions(
 	context.store.sessionsRevision += 1;
 }
 
+const groupToggleSignals = signalSchema({
+	groupId: nonEmptyString,
+	open: opt(bool()),
+});
+const pinSignals = signalSchema({ sessionPath: nonEmptyString });
+const pinReorderSignals = signalSchema({
+	placement: opt(str()),
+	sessionPath: nonEmptyString,
+	targetSessionPath: nonEmptyString,
+});
+
 export const sessionSidebarRoutes = {
 	[endpoints.sessionSidebar]: {
 		POST: async (request, context) => {
 			const incoming = normalizeSessionSidebarPreferences(
-				(await readActionSignals(request)).sessionSidebar,
+				(await readSignals(request)).sessionSidebar,
 			);
 			await persistSessionSidebar(context, incoming);
 			return datastarResponse();
@@ -78,12 +94,11 @@ export const sessionSidebarRoutes = {
 	},
 	[endpoints.sessionSidebarGroupToggle]: {
 		POST: async (request, context) => {
-			const signals = await readActionSignals(request);
-			const groupId = requiredString(signals, "groupId").trim();
+			const signals = await readSignals(request, groupToggleSignals);
+			const groupId = signals.groupId.trim();
 			const current = context.store.collapsedSessionWorkspaces;
-			const shouldCollapse = isBoolean(signals.open)
-				? !signals.open
-				: !current.includes(groupId);
+			const shouldCollapse =
+				signals.open !== undefined ? !signals.open : !current.includes(groupId);
 			if (shouldCollapse !== current.includes(groupId)) {
 				const next = shouldCollapse
 					? [...current, groupId]
@@ -97,10 +112,7 @@ export const sessionSidebarRoutes = {
 	},
 	[endpoints.sessionSidebarPin]: {
 		POST: async (request, context) => {
-			const path = requiredString(
-				await readActionSignals(request),
-				"sessionPath",
-			).trim();
+			const path = (await readSignals(request, pinSignals)).sessionPath.trim();
 			const current = context.store.pinnedSessionPaths;
 			const unpinning = current.includes(path);
 			const pinned = unpinning
@@ -114,9 +126,9 @@ export const sessionSidebarRoutes = {
 	},
 	[endpoints.sessionSidebarPinReorder]: {
 		POST: async (request, context) => {
-			const signals = await readActionSignals(request);
-			const source = requiredString(signals, "sessionPath").trim();
-			const target = requiredString(signals, "targetSessionPath").trim();
+			const signals = await readSignals(request, pinReorderSignals);
+			const source = signals.sessionPath.trim();
+			const target = signals.targetSessionPath.trim();
 			const placement = signals.placement === "after" ? "after" : "before";
 			const current = context.store.pinnedSessionPaths;
 			const reordered = reorderPinnedSessions(current, source, target, placement);

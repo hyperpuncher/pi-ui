@@ -1,13 +1,16 @@
 import { realpath, stat } from "node:fs/promises";
 
+import { bool, opt, str } from "@earendil-works/pi-schema";
+
 import type { SessionTransitionResult } from "#src/agent/session-transition-controller.ts";
 import {
-	optionalString,
-	readActionSignals,
-	requiredString,
-	stringField,
-} from "#src/server/action-input.ts";
-import { datastarResponse, errorResponse } from "#src/server/datastar.ts";
+	datastarResponse,
+	errorResponse,
+	nonEmptyString,
+	optionalSignalString,
+	readSignals,
+	signalSchema,
+} from "#src/server/datastar.ts";
 import { htmlPageDocument, htmlPageSecurityPolicy } from "#src/server/html-page-store.ts";
 import { RouteError, type RouteMap } from "#src/server/route.ts";
 import { requireHost, type RouteContext } from "#src/server/routes/context.ts";
@@ -25,6 +28,24 @@ import icons from "#src/ui/icons.json";
 import { renderSessionPickerContent } from "#src/ui/pickers.tsx";
 import { expandHomePath } from "#src/utils/workspace.ts";
 
+const sessionSearchSignals = signalSchema({
+	openDialog: opt(bool()),
+	sessionSearch: str(),
+});
+const sessionMoreSignals = signalSchema({ groupId: optionalSignalString });
+const backgroundAbortSignals = signalSchema({ backgroundSessionPath: nonEmptyString });
+const sessionRenameSignals = signalSchema({
+	sessionRenamePath: nonEmptyString,
+	sessionRenameTitle: nonEmptyString,
+});
+const sessionPathSignals = signalSchema({ sessionPath: str() });
+const requiredSessionPathSignals = signalSchema({ sessionPath: nonEmptyString });
+const sessionDeleteSignals = signalSchema({ sessionDeletePath: nonEmptyString });
+const sessionForkToWorkspaceSignals = signalSchema({
+	sessionPath: str(),
+	workspacePath: nonEmptyString,
+});
+
 export const sessionRoutes = {
 	[endpoints.sessionsNew]: {
 		POST: async (_request, context) =>
@@ -36,8 +57,8 @@ export const sessionRoutes = {
 	},
 	[endpoints.sessionsSearch]: {
 		POST: async (request, context) => {
-			const signals = await readActionSignals(request);
-			const query = stringField(signals, "sessionSearch");
+			const signals = await readSignals(request, sessionSearchSignals);
+			const query = signals.sessionSearch;
 			const trimmed = query.trim();
 			const elements = renderSessionPickerContent(
 				{
@@ -67,9 +88,9 @@ export const sessionRoutes = {
 	[endpoints.sessionsMore]: {
 		POST: async (request, context) => {
 			const signals = request.headers.get("content-type")?.includes("json")
-				? await readActionSignals(request)
+				? await readSignals(request, sessionMoreSignals)
 				: {};
-			const groupId = optionalString(signals, "groupId")?.trim();
+			const groupId = signals.groupId?.trim();
 			if (groupId) {
 				context.store.loadMoreWorkspaceSessions(
 					groupId,
@@ -158,9 +179,9 @@ export const sessionRoutes = {
 	},
 	[endpoints.sessionsBackgroundAbort]: {
 		POST: async (request, context) => {
-			const path = requiredString(
-				await readActionSignals(request),
-				"backgroundSessionPath",
+			const { backgroundSessionPath: path } = await readSignals(
+				request,
+				backgroundAbortSignals,
 			);
 			if (!(await requireHost(context).abortBackgroundSession(path))) {
 				throw new RouteError(409, "Background session could not be aborted.");
@@ -173,9 +194,8 @@ export const sessionRoutes = {
 	},
 	[endpoints.sessionsRename]: {
 		POST: async (request, context) => {
-			const signals = await readActionSignals(request);
-			const path = requiredString(signals, "sessionRenamePath");
-			const title = requiredString(signals, "sessionRenameTitle");
+			const { sessionRenamePath: path, sessionRenameTitle: title } =
+				await readSignals(request, sessionRenameSignals);
 			if (!(await requireHost(context).renameSession(path, title))) {
 				throw new RouteError(409, "Session could not be renamed.");
 			}
@@ -191,7 +211,7 @@ export const sessionRoutes = {
 	[endpoints.sessionsRegenerateTitle]: {
 		POST: async (request, context) => {
 			const sessionPath =
-				stringField(await readActionSignals(request), "sessionPath").trim() ||
+				(await readSignals(request, sessionPathSignals)).sessionPath.trim() ||
 				undefined;
 			if (!(await requireHost(context).regenerateSessionTitle(sessionPath))) {
 				throw new RouteError(409, "Session title could not be regenerated.");
@@ -203,9 +223,9 @@ export const sessionRoutes = {
 	},
 	[endpoints.sessionsDelete]: {
 		POST: async (request, context) => {
-			const path = requiredString(
-				await readActionSignals(request),
-				"sessionDeletePath",
+			const { sessionDeletePath: path } = await readSignals(
+				request,
+				sessionDeleteSignals,
 			);
 			if (!(await requireHost(context).deleteSession(path))) {
 				throw new RouteError(409, "Session could not be deleted.");
@@ -230,10 +250,9 @@ export const sessionRoutes = {
 	},
 	[endpoints.sessionsResume]: {
 		POST: async (request, context) => {
-			const path = requiredString(
-				await readActionSignals(request),
-				"sessionPath",
-			).trim();
+			const path = (
+				await readSignals(request, requiredSessionPathSignals)
+			).sessionPath.trim();
 			return sessionTransitionResponse(
 				await requireHost(context).resumeSession(path),
 			);
@@ -252,7 +271,7 @@ export const sessionRoutes = {
 	[endpoints.sessionsFork]: {
 		POST: async (request, context) => {
 			const sessionPath =
-				stringField(await readActionSignals(request), "sessionPath").trim() ||
+				(await readSignals(request, sessionPathSignals)).sessionPath.trim() ||
 				undefined;
 			return sessionTransitionResponse(
 				await requireHost(context).forkSession(sessionPath),
@@ -261,9 +280,9 @@ export const sessionRoutes = {
 	},
 	[endpoints.sessionsForkToWorkspace]: {
 		POST: async (request, context) => {
-			const signals = await readActionSignals(request);
-			const requestedPath = requiredString(signals, "workspacePath").trim();
-			const sessionPath = stringField(signals, "sessionPath").trim() || undefined;
+			const signals = await readSignals(request, sessionForkToWorkspaceSignals);
+			const requestedPath = signals.workspacePath.trim();
+			const sessionPath = signals.sessionPath.trim() || undefined;
 			const workspacePath = await realpath(expandHomePath(requestedPath));
 			if (!(await stat(workspacePath)).isDirectory()) {
 				throw new RouteError(422, "Workspace is not a directory.");

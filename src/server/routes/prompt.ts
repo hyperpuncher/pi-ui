@@ -1,17 +1,16 @@
 import type { ImageContent } from "@earendil-works/pi-ai";
 import { detectSupportedImageMimeTypeFromFile } from "@earendil-works/pi-coding-agent";
+import { arr, int, oneOf, opt, str } from "@earendil-works/pi-schema";
 
 import { resizeImage } from "#src/image-resize.ts";
 import {
-	ActionInputError,
-	type ActionSignals,
-	enumField,
-	nonnegativeIntegerField,
-	readActionSignals,
-	requiredString,
-	stringField,
-} from "#src/server/action-input.ts";
-import { datastarResponse, signalsResponse } from "#src/server/datastar.ts";
+	datastarResponse,
+	nonEmptyString,
+	readSignals,
+	signalSchema,
+	signalsResponse,
+	SignalValidationError,
+} from "#src/server/datastar.ts";
 import { recordFileAccess } from "#src/server/file-search.ts";
 import { RouteError, type RouteMap } from "#src/server/route.ts";
 import { requireHost, type RouteContext } from "#src/server/routes/context.ts";
@@ -19,15 +18,29 @@ import { endpoints } from "#src/server/routes/endpoints.ts";
 import { TransferredFileError } from "#src/server/transferred-files.ts";
 import { splitFileMentions } from "#src/utils/file-mentions.ts";
 import { MAX_TRANSFER_FILES, tooManyFilesError } from "#src/utils/transfer-limits.ts";
-import { isString } from "#src/utils/type-guards.ts";
+
+const slashSearchSignals = signalSchema({ slashSearch: str() });
+const queueRemoveSignals = signalSchema({
+	queueBehavior: oneOf(["steer", "followUp"]),
+	queueIndex: int({ minimum: 0 }),
+});
+const messagesTrimSignals = signalSchema({
+	firstId: nonEmptyString,
+	throughId: nonEmptyString,
+});
+const messageToggleSignals = signalSchema({ messageId: nonEmptyString });
+const promptSignals = signalSchema({
+	imagePaths: opt(arr(str({ minLength: 1 }))),
+	prompt: nonEmptyString,
+});
 
 export const promptRoutes = {
 	[endpoints.slashSearch]: {
 		POST: async (request, context) => {
-			const signals = await readActionSignals(request);
+			const { slashSearch } = await readSignals(request, slashSearchSignals);
 			const host = context.resources.host;
 			await context.renderer.setSlashSearch(
-				stringField(signals, "slashSearch"),
+				slashSearch,
 				host
 					? (commandName, argumentPrefix) =>
 							host.slashArgumentCompletions(commandName, argumentPrefix)
@@ -52,12 +65,8 @@ export const promptRoutes = {
 	},
 	[endpoints.promptQueueRemove]: {
 		POST: async (request, context) => {
-			const signals = await readActionSignals(request);
-			const streamingBehavior = enumField(signals, "queueBehavior", [
-				"steer",
-				"followUp",
-			] as const);
-			const index = nonnegativeIntegerField(signals, "queueIndex");
+			const { queueBehavior: streamingBehavior, queueIndex: index } =
+				await readSignals(request, queueRemoveSignals);
 			if (
 				!(await requireHost(context).removeQueuedMessage(
 					streamingBehavior,
@@ -77,11 +86,11 @@ export const promptRoutes = {
 	},
 	[endpoints.messagesTrim]: {
 		POST: async (request, context) => {
-			const signals = await readActionSignals(request);
-			context.store.trimOldMessages(
-				requiredString(signals, "firstId"),
-				requiredString(signals, "throughId"),
+			const { firstId, throughId } = await readSignals(
+				request,
+				messagesTrimSignals,
 			);
+			context.store.trimOldMessages(firstId, throughId);
 			return datastarResponse();
 		},
 	},
@@ -94,10 +103,7 @@ export const promptRoutes = {
 	},
 	[endpoints.messagesToggleExpand]: {
 		POST: async (request, context) => {
-			const messageId = requiredString(
-				await readActionSignals(request),
-				"messageId",
-			);
+			const { messageId } = await readSignals(request, messageToggleSignals);
 			context.renderer.toggleMessageExpand(messageId);
 			return datastarResponse();
 		},
@@ -130,9 +136,12 @@ async function readPrompt(
 	request: Request,
 	context: RouteContext,
 ): Promise<{ prompt: string; images?: ImageContent[] }> {
-	const signals = await readActionSignals(request);
-	const prompt = requiredString(signals, "prompt").replaceAll("\r\n", "\n");
-	const imagePaths = readImagePaths(signals);
+	const signals = await readSignals(request, promptSignals);
+	const prompt = signals.prompt.replaceAll("\r\n", "\n");
+	const imagePaths = signals.imagePaths ?? [];
+	if (imagePaths.length > MAX_TRANSFER_FILES) {
+		throw new TransferredFileError(tooManyFilesError());
+	}
 	if (imagePaths.length === 0) return { prompt };
 	const images = await Promise.all(
 		imagePaths.map((path) => readStagedImageAttachment(path, context)),
@@ -140,41 +149,22 @@ async function readPrompt(
 	return { prompt, images };
 }
 
-function readImagePaths(signals: ActionSignals): string[] {
-	const value = signals.imagePaths;
-	if (value === undefined) return [];
-	if (!Array.isArray(value)) {
-		throw new ActionInputError("Invalid image attachment path.");
-	}
-	const paths: string[] = [];
-	for (const entry of value) {
-		if (!isString(entry) || !entry) {
-			throw new ActionInputError("Invalid image attachment path.");
-		}
-		paths.push(entry);
-	}
-	if (paths.length > MAX_TRANSFER_FILES) {
-		throw new TransferredFileError(tooManyFilesError());
-	}
-	return paths;
-}
-
 async function readStagedImageAttachment(
 	path: string,
 	context: RouteContext,
 ): Promise<ImageContent> {
 	if (!context.transferredFiles.hasOwnedPath(path)) {
-		throw new ActionInputError("Invalid image attachment path.");
+		throw new SignalValidationError("Invalid image attachment path.");
 	}
 	const mimeType = await detectSupportedImageMimeTypeFromFile(path);
 	if (!mimeType) {
-		throw new ActionInputError(
+		throw new SignalValidationError(
 			"Prompt attachments must be JPEG, PNG, GIF, WebP, or BMP images.",
 		);
 	}
 	const resized = await resizeImage(await Bun.file(path).bytes(), mimeType);
 	if (!resized) {
-		throw new ActionInputError(`Could not process image attachment: ${path}`);
+		throw new SignalValidationError(`Could not process image attachment: ${path}`);
 	}
 	return {
 		type: "image",

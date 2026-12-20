@@ -1,4 +1,5 @@
-import { ActionInputError } from "#src/server/action-input.ts";
+import { SignalValidationError } from "frag/sse";
+
 import { errorResponse } from "#src/server/datastar.ts";
 import { TransferredFileError } from "#src/server/transferred-files.ts";
 import { WorkspaceFileError } from "#src/server/workspace-files.ts";
@@ -40,7 +41,7 @@ export async function executeRoute<Context>(
 	} catch (error) {
 		if (request.signal.aborted) return new Response(null, { status: 499 });
 		if (
-			error instanceof ActionInputError ||
+			error instanceof SignalValidationError ||
 			error instanceof RouteError ||
 			error instanceof TransferredFileError ||
 			error instanceof WorkspaceFileError

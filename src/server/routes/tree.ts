@@ -1,15 +1,23 @@
+import { bool, opt } from "@earendil-works/pi-schema";
+
 import {
-	booleanField,
-	optionalString,
-	readActionSignals,
-	requiredString,
-} from "#src/server/action-input.ts";
-import { datastarResponse } from "#src/server/datastar.ts";
+	datastarResponse,
+	nonEmptyString,
+	optionalSignalString,
+	readSignals,
+	signalSchema,
+} from "#src/server/datastar.ts";
 import { RouteError, type RouteMap } from "#src/server/route.ts";
 import { requireHost, type RouteContext } from "#src/server/routes/context.ts";
 import { endpoints } from "#src/server/routes/endpoints.ts";
 import { clientScripts } from "#src/ui/client-scripts.ts";
 import { renderTreePicker } from "#src/ui/tree-picker.tsx";
+
+const treeNavigateSignals = signalSchema({
+	treeEntryId: nonEmptyString,
+	treeSummarize: opt(bool()),
+	treeSummaryInstructions: optionalSignalString,
+});
 
 export const treeRoutes = {
 	[endpoints.treeOpen]: {
@@ -24,11 +32,11 @@ export const treeRoutes = {
 	},
 	[endpoints.treeNavigate]: {
 		POST: async (request, context) => {
-			const signals = await readActionSignals(request);
-			const entryId = requiredString(signals, "treeEntryId");
-			const summarize = booleanField(signals, "treeSummarize", { optional: true });
+			const signals = await readSignals(request, treeNavigateSignals);
+			const entryId = signals.treeEntryId;
+			const summarize = signals.treeSummarize ?? false;
 			const customInstructions =
-				optionalString(signals, "treeSummaryInstructions")?.trim() || undefined;
+				signals.treeSummaryInstructions?.trim() || undefined;
 			const host = requireHost(context);
 			const result = await host.navigateTree(entryId, {
 				summarize,

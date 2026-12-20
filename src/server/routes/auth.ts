@@ -1,13 +1,22 @@
+import { oneOf } from "@earendil-works/pi-schema";
+
 import {
-	enumField,
-	optionalString,
-	readActionSignals,
-	requiredString,
-} from "#src/server/action-input.ts";
-import { datastarResponse } from "#src/server/datastar.ts";
+	datastarResponse,
+	nonEmptyString,
+	optionalSignalString,
+	readSignals,
+	signalSchema,
+} from "#src/server/datastar.ts";
 import { RouteError, type RouteMap } from "#src/server/route.ts";
 import { requireHost, type RouteContext } from "#src/server/routes/context.ts";
 import { endpoints } from "#src/server/routes/endpoints.ts";
+
+const authLoginStartSignals = signalSchema({
+	authProvider: nonEmptyString,
+	authType: oneOf(["oauth", "api_key"]),
+});
+const authInputSignals = signalSchema({ authInput: optionalSignalString });
+const authLogoutSignals = signalSchema({ authProvider: nonEmptyString });
 
 export const authRoutes = {
 	[endpoints.authOpenLogin]: {
@@ -24,9 +33,10 @@ export const authRoutes = {
 	},
 	[endpoints.authLoginStart]: {
 		POST: async (request, context) => {
-			const signals = await readActionSignals(request);
-			const provider = requiredString(signals, "authProvider");
-			const type = enumField(signals, "authType", ["oauth", "api_key"] as const);
+			const { authProvider: provider, authType: type } = await readSignals(
+				request,
+				authLoginStartSignals,
+			);
 			if (!requireHost(context).auth.startLogin(provider, type)) {
 				throw new RouteError(409, "Login could not be started.");
 			}
@@ -35,8 +45,7 @@ export const authRoutes = {
 	},
 	[endpoints.authInput]: {
 		POST: async (request, context) => {
-			const input =
-				optionalString(await readActionSignals(request), "authInput") ?? "";
+			const input = (await readSignals(request, authInputSignals)).authInput ?? "";
 			if (!requireHost(context).auth.submitInput(input)) {
 				throw new RouteError(409, "Authentication input was not accepted.");
 			}
@@ -45,9 +54,9 @@ export const authRoutes = {
 	},
 	[endpoints.authLogout]: {
 		POST: async (request, context) => {
-			const provider = requiredString(
-				await readActionSignals(request),
-				"authProvider",
+			const { authProvider: provider } = await readSignals(
+				request,
+				authLogoutSignals,
 			);
 			if (!requireHost(context).auth.logout(provider)) {
 				throw new RouteError(409, "Logout could not be started.");

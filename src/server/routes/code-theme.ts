@@ -1,18 +1,24 @@
+import { oneOf } from "@earendil-works/pi-schema";
 import { preloadHighlighter } from "@pierre/diffs";
 
 import { findCodeTheme } from "#src/code-themes.ts";
 import { activeCodeThemes, setCodeThemes } from "#src/pierre-theme.ts";
-import {
-	enumField,
-	readActionSignals,
-	requiredString,
-} from "#src/server/action-input.ts";
 import { updateAppConfig } from "#src/server/app-config.ts";
-import { datastarResponse } from "#src/server/datastar.ts";
+import {
+	datastarResponse,
+	nonEmptyString,
+	readSignals,
+	signalSchema,
+} from "#src/server/datastar.ts";
 import { RouteError, type RouteMap } from "#src/server/route.ts";
 import type { RouteContext } from "#src/server/routes/context.ts";
 import { endpoints } from "#src/server/routes/endpoints.ts";
 import { renderCodeThemeGallery } from "#src/ui/code-theme-dialog.tsx";
+
+const codeThemeSignals = signalSchema({
+	codeThemeAppearance: oneOf(["light", "dark"]),
+	codeThemeName: nonEmptyString,
+});
 
 export const codeThemeRoutes = {
 	[endpoints.codeTheme]: {
@@ -22,12 +28,8 @@ export const codeThemeRoutes = {
 				{ type: "script", script: "window.piUi.codeTheme.loadPreviews();" },
 			]),
 		POST: async (request, context) => {
-			const signals = await readActionSignals(request);
-			const appearance = enumField(signals, "codeThemeAppearance", [
-				"light",
-				"dark",
-			] as const);
-			const name = requiredString(signals, "codeThemeName");
+			const { codeThemeAppearance: appearance, codeThemeName: name } =
+				await readSignals(request, codeThemeSignals);
 			const theme = findCodeTheme(appearance, name);
 			if (!theme) throw new RouteError(400, "Unknown code theme.");
 

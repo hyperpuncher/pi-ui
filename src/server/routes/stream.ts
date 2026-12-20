@@ -1,7 +1,12 @@
-import { optionalString, readActionSignals } from "#src/server/action-input.ts";
+import { optionalSignalString, readSignals, signalSchema } from "#src/server/datastar.ts";
 import type { RouteMap } from "#src/server/route.ts";
 import type { RouteContext } from "#src/server/routes/context.ts";
 import { endpoints } from "#src/server/routes/endpoints.ts";
+
+const streamSignals = signalSchema({
+	slashSearch: optionalSignalString,
+	workspaceDraft: optionalSignalString,
+});
 
 export const streamRoutes = {
 	[endpoints.notificationsStream]: {
@@ -23,10 +28,10 @@ export const streamRoutes = {
 				});
 			}
 			const signals = parameters.has("datastar")
-				? await readActionSignals(request)
+				? await readSignals(request, streamSignals)
 				: {};
-			const workspaceQuery = optionalString(signals, "workspaceDraft") ?? "";
-			const slashQuery = optionalString(signals, "slashSearch") ?? "";
+			const workspaceQuery = signals.workspaceDraft ?? "";
+			const slashQuery = signals.slashSearch ?? "";
 			const initialRevision = parameters.get("rev") ?? undefined;
 			return context.renderer.createStream(
 				request.signal,
