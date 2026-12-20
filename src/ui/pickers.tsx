@@ -319,7 +319,7 @@ export function renderFilePickerResults(items: readonly AutocompleteItem[]): str
 		<div
 			id="file-picker-results"
 			aria-live="polite"
-			data-init="window.piUi.pickers.sync(true)"
+			data-init={() => window.piUi.pickers.sync(true)}
 		>
 			<PickerList
 				id="file-picker-list"
@@ -950,7 +950,7 @@ export function renderSessionPicker(state?: AppStateSnapshot): string {
 				}
 				class="session-menu"
 				aria-orientation="vertical"
-				data-signals:background-session-path__ifmissing="''"
+				data-signals:background-session-path__ifmissing={""}
 			>
 				{state ? (
 					raw(renderSessionPickerContent(state))

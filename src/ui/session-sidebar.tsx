@@ -134,7 +134,7 @@ export function renderSessionSidebar(state: SessionSidebarState): string {
 					"--session-sidebar-preferred-width": () =>
 						$._sessionSidebarWidth + "px",
 				}}
-				data-signals:_session-sidebar-pointer-x__ifmissing="0"
+				data-signals:_session-sidebar-pointer-x__ifmissing={0}
 				data-keybind="toggle-sessions focus-sessions"
 				data-on:pi-ui-keybind={(evt, el) => {
 					if (evt.detail === "toggle-sessions") {

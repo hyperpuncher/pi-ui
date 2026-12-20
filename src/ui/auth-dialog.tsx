@@ -263,7 +263,7 @@ function renderDeviceCode(dialog: AppAuthDialog) {
 	if (!dialog.deviceCode) return "";
 	const copyOnLink = dialog.openBrowserOnConfirm && dialog.url;
 	return (
-		<div class="dialog-callout" data-signals:_auth-copy-status="''">
+		<div class="dialog-callout" data-signals:_auth-copy-status={""}>
 			<p class="dialog-description">Enter this code in the browser:</p>
 			<code class="dialog-device-code">{dialog.deviceCode}</code>
 			{dialog.copyCodeOnConfirm && !copyOnLink && (

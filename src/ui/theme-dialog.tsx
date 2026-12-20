@@ -17,7 +17,7 @@ export function renderThemeDialog(theme: AppStateSnapshot["theme"]): string {
 			class="command-dialog theme-dialog"
 			popover="auto"
 			aria-labelledby="theme-title"
-			data-signals:_theme-status__ifmissing="''"
+			data-signals:_theme-status__ifmissing={""}
 			data-on:toggle={(evt) => {
 				if (evt.newState === "open") $._themeStatus = "";
 			}}

@@ -35,7 +35,7 @@ export function renderExtensionDialog(dialog: AppExtensionDialog | undefined): s
 					}
 				})
 			}
-			data-signals:_extension-response__ifmissing="''"
+			data-signals:_extension-response__ifmissing={""}
 		>
 			{renderExtensionDialogContent(dialog)}
 		</dialog>,

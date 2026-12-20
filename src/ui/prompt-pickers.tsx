@@ -337,7 +337,7 @@ export function renderModelPicker(state: AppStateSnapshot): string {
 							id="model-select-menu"
 							class="model-menu"
 							aria-labelledby="model-select-trigger"
-							data-on-signal-patch-filter="{ include: /^_modelsRevision$/ }"
+							data-on-signal-patch-filter={{ include: /^_modelsRevision$/ }}
 							data-on-signal-patch={() => {
 								if (
 									document
