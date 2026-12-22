@@ -420,10 +420,11 @@ function showTransferError(message, targetKey = activeSessionKey()) {
 }
 
 export function formatFileReferences(paths) {
-	return `${paths.map((path) => `@${path}`).join("\n")}\n`;
+	return `${paths.join("\n")}\n`;
 }
 
 export function composePrompt(prompt, paths) {
+	if (paths.length === 0) return prompt;
 	const references = formatFileReferences(paths);
 	return prompt.trim() ? `${references}${prompt}` : references.trimEnd();
 }

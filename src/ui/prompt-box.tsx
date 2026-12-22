@@ -7,12 +7,16 @@ import { promptPlaceholder } from "#src/ui/backend-signals.ts";
 import { renderExtensionWidgets } from "#src/ui/extension-widgets.tsx";
 import { Icon } from "#src/ui/icon.tsx";
 import { ShortcutKbd, ShortcutTooltip } from "#src/ui/keyboard.tsx";
-import { renderFileMentionText } from "#src/ui/messages.tsx";
+import { FileMentionText } from "#src/ui/messages.tsx";
 import { renderSlashPicker } from "#src/ui/pickers.tsx";
 import { renderPromptAction } from "#src/ui/prompt-action.tsx";
 import { renderModelPicker, renderThinkingPicker } from "#src/ui/prompt-pickers.tsx";
 import { renderPromptStart } from "#src/ui/prompt-start.tsx";
 import { renderPromptStatus } from "#src/ui/prompt-status.tsx";
+import {
+	attachmentDisplayName,
+	splitLeadingAttachmentReferences,
+} from "#src/utils/attachment-references.ts";
 
 export function renderPromptBox(state: AppStateSnapshot): string {
 	return render(
@@ -300,6 +304,28 @@ function renderScrollControls() {
 	);
 }
 
+function QueuedMessageText(props: { text: string; workspacePath?: string }) {
+	const { prompt, paths } = splitLeadingAttachmentReferences(props.text);
+	const trimmedPrompt = prompt.trim();
+	return (
+		<>
+			{paths.map((path, index) => [
+				index > 0 && ", ",
+				<a class="file-mention-link" href="#" data-pi-file-path={path}>
+					{attachmentDisplayName(path)}
+				</a>,
+			])}
+			{paths.length > 0 && trimmedPrompt && " "}
+			{trimmedPrompt && (
+				<FileMentionText
+					text={trimmedPrompt}
+					workspacePath={props.workspacePath}
+				/>
+			)}
+		</>
+	);
+}
+
 function renderQueuedMessages(state: AppStateSnapshot) {
 	const items = [
 		...state.queuedSteeringMessages.map((text, index) => ({
@@ -340,7 +366,10 @@ function renderQueuedMessages(state: AppStateSnapshot) {
 						{label}
 					</span>
 					<span class="prompt-queue-text">
-						{raw(renderFileMentionText(text, state.projectRoot))}
+						<QueuedMessageText
+							text={text}
+							workspacePath={state.projectRoot}
+						/>
 					</span>
 					{itemIndex === 0 ? (
 						<button

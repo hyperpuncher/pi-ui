@@ -126,9 +126,7 @@ export function syncPromptMentions(sessionKey) {
 	const { input, mirror, stack } = elements;
 	const effectiveValue = composing ? "" : input.value;
 
-	const candidates = effectiveValue.includes("@")
-		? splitFileMentions(effectiveValue)
-		: [];
+	const candidates = effectiveValue ? splitFileMentions(effectiveValue) : [];
 
 	const uncached = [];
 	let verifiedCount = 0;

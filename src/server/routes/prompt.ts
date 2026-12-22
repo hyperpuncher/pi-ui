@@ -18,6 +18,7 @@ import { endpoints } from "#src/server/routes/endpoints.ts";
 import { TransferredFileError } from "#src/server/transferred-files.ts";
 import { splitFileMentions } from "#src/utils/file-mentions.ts";
 import { MAX_TRANSFER_FILES, tooManyFilesError } from "#src/utils/transfer-limits.ts";
+import { existingMentionPath } from "#src/utils/workspace.ts";
 
 const slashSearchSignals = signalSchema({ slashSearch: str() });
 const queueRemoveSignals = signalSchema({
@@ -125,7 +126,9 @@ async function submitPrompt(
 }
 
 function recordPromptFileMentions(workspacePath: string, prompt: string): void {
-	for (const segment of splitFileMentions(prompt)) {
+	for (const segment of splitFileMentions(prompt, (path) =>
+		existingMentionPath(path, workspacePath),
+	)) {
 		if (segment.type === "file") {
 			recordFileAccess(workspacePath, segment.path);
 		}

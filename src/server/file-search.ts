@@ -1845,9 +1845,12 @@ function toAutocompleteItem(
 		? joinDisplayPath(scope.displayBase, path)
 		: path;
 	const completionPath = isDirectory ? `${displayPath}/` : displayPath;
-	const needsQuotes = scope.isQuoted || /\s/.test(completionPath);
+	// Avoid inserting a leading "!" or single-segment "/cmd" that would parse as a command.
+	const text = completionPath.startsWith("!") ? `./${completionPath}` : completionPath;
+	const isSingleSegmentRoot = text.startsWith("/") && !text.includes("/", 1);
+	const needsQuotes = scope.isQuoted || /\s/.test(text) || isSingleSegmentRoot;
 	return {
-		value: needsQuotes ? `@"${completionPath}"` : `@${completionPath}`,
+		value: needsQuotes ? `"${text}"` : text,
 		label: isDirectory ? `${name}/` : name,
 		description: displayPath,
 	};

@@ -1,7 +1,5 @@
 import { test } from "bun:test";
 
-import { CombinedAutocompleteProvider } from "@earendil-works/pi-tui";
-
 import {
 	completeFileValue,
 	extractFilePrefix,
@@ -24,42 +22,33 @@ test("extractFilePrefix finds the @ token at the caret", () => {
 	});
 });
 
-test("quoted file completions follow pi's spacing and cursor behavior", () => {
-	const provider = new CombinedAutocompleteProvider([], "/workspace");
-	for (const { before, after, value, label } of [
-		{ before: "see @sp", after: "", value: '@"space dir/"', label: "space dir/" },
-		{
-			before: 'see @"space dir/sp',
-			after: '" after',
-			value: '@"space dir/space file.txt"',
-			label: "space file.txt",
-		},
-		{
-			before: 'see @"space dir/ne',
-			after: '"',
-			value: '@"space dir/nested dir/"',
-			label: "nested dir/",
-		},
-	]) {
-		const input = before + after;
-		const match = extractFilePrefix(input, before.length);
-		if (!match) throw new Error("Missing quoted file prefix");
-		const expected = provider.applyCompletion(
-			[input],
-			0,
-			before.length,
-			{ value, label },
-			`@${match.query}`,
-		);
-		const actual = completeFileValue(input, match, value);
-		assertEquals(actual, { text: expected.lines[0], cursor: expected.cursorCol });
-		if (label.endsWith("/")) {
-			assertEquals(
-				extractFilePrefix(actual.text, actual.cursor)?.query,
-				value.slice(1, -1),
-			);
-		}
-	}
+test("quoted file completions keep cursor inside directory quotes and consume closing quotes", () => {
+	const firstMatch = extractFilePrefix("see @sp", 7);
+	if (!firstMatch) throw new Error("Missing @ prefix");
+	const dirDone = completeFileValue("see @sp", firstMatch, '"space dir/"');
+	assertEquals(dirDone, { text: 'see "space dir/"', cursor: 15 });
+
+	const continuation = { start: firstMatch.start, isQuoted: true };
+	assertEquals(
+		extractFilePrefix(dirDone.text, dirDone.cursor, continuation)?.query,
+		'"space dir/',
+	);
+
+	const nestedInput = 'see "space dir/ne"';
+	const nestedMatch = extractFilePrefix(nestedInput, 17, continuation);
+	if (!nestedMatch) throw new Error("Missing quoted continuation");
+	assertEquals(completeFileValue(nestedInput, nestedMatch, '"space dir/nested dir/"'), {
+		text: 'see "space dir/nested dir/"',
+		cursor: 26,
+	});
+
+	const fileInput = 'see "space dir/sp" after';
+	const fileMatch = extractFilePrefix(fileInput, 17, continuation);
+	if (!fileMatch) throw new Error("Missing quoted file continuation");
+	assertEquals(completeFileValue(fileInput, fileMatch, '"space dir/space file.txt"'), {
+		text: 'see "space dir/space file.txt"  after',
+		cursor: 31,
+	});
 });
 
 test("picker navigation stops at both visual boundaries", () => {
@@ -73,14 +62,24 @@ test("picker navigation stops at both visual boundaries", () => {
 
 test("file completion preserves surrounding prompt text and directory flow", () => {
 	const match = { start: 4, end: 7, query: "sr" };
-	assertEquals(completeFileValue("see @sr now", match, "@src/app.ts"), {
-		text: "see @src/app.ts  now",
-		cursor: 16,
+	assertEquals(completeFileValue("see @sr now", match, "src/app.ts"), {
+		text: "see src/app.ts  now",
+		cursor: 15,
 	});
-	assertEquals(completeFileValue("see @sr", match, "@src/"), {
-		text: "see @src/",
-		cursor: 9,
+	assertEquals(completeFileValue("see @sr", match, "src/"), {
+		text: "see src/",
+		cursor: 8,
 	});
+	// Continuing inside a completed directory works without a leading "@".
+	assertEquals(extractFilePrefix("see src/ui", 10, { start: 4, isQuoted: false }), {
+		start: 4,
+		end: 10,
+		query: "src/ui",
+	});
+	assertEquals(
+		extractFilePrefix("see src/ after", 14, { start: 4, isQuoted: false }),
+		undefined,
+	);
 });
 
 test("extractSlashPrefix matches the current line and yields to @file", () => {

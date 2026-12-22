@@ -416,23 +416,28 @@ function toolTitlePartClass(part: TranscriptMessageTitlePart, index: number): st
 	return classes.join(" ");
 }
 
-export function renderFileMentionText(text: string, workspacePath?: string): string {
-	if (!workspacePath || !text.includes("@")) return Bun.escapeHTML(text);
-	return splitFileMentions(text, (path) => existingMentionPath(path, workspacePath))
-		.map((segment) =>
-			segment.type === "file"
-				? render(
-						<a
-							class="file-mention-link"
-							href="#"
-							data-pi-file-path={segment.path}
-						>
-							{segment.text}
-						</a>,
-					)
-				: Bun.escapeHTML(segment.text),
-		)
-		.join("");
+export function FileMentionText(props: { text: string; workspacePath?: string }) {
+	const { text, workspacePath } = props;
+	if (!workspacePath) return <>{text}</>;
+	return (
+		<>
+			{splitFileMentions(text, (path) =>
+				existingMentionPath(path, workspacePath),
+			).map((segment) =>
+				segment.type === "file" ? (
+					<a
+						class="file-mention-link"
+						href="#"
+						data-pi-file-path={segment.path}
+					>
+						{segment.text}
+					</a>
+				) : (
+					segment.text
+				),
+			)}
+		</>
+	);
 }
 
 function renderPlainTextLinks(text: string) {
@@ -586,7 +591,7 @@ function renderUserMessage(message: AppMessage, workspacePath?: string) {
 			)}
 			{message.text && (
 				<p class="message-user-text">
-					{raw(renderFileMentionText(message.text, workspacePath))}
+					<FileMentionText text={message.text} workspacePath={workspacePath} />
 				</p>
 			)}
 		</article>

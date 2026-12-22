@@ -44,10 +44,10 @@ test("file search respects .gitignore, .ignore, .git/info/exclude, and hidden ma
 		}
 		const results = await searchFiles(workspace, "target");
 		assertEquals(results.map((item) => item.value).sort(), [
-			"@.hidden/target.txt",
-			"@src/deep/a/b/c/target.txt",
-			"@src/target-keep.tmp",
-			"@target.txt",
+			".hidden/target.txt",
+			"src/deep/a/b/c/target.txt",
+			"src/target-keep.tmp",
+			"target.txt",
 		]);
 		assertEquals(await searchFiles(workspace, "excluded"), []);
 	} finally {
@@ -72,7 +72,7 @@ test("directory browsing is deterministic across large folders and sorts dirs fi
 			["alpha/", "zeta/", "item-1.txt", "item-2.txt", "item-3.txt", "item-4.txt"],
 		);
 		assertEquals(first[0]?.description, "downloads/alpha");
-		assertEquals(first[2]?.value, "@downloads/item-1.txt");
+		assertEquals(first[2]?.value, "downloads/item-1.txt");
 	} finally {
 		await rm(workspace, { recursive: true });
 	}
@@ -133,13 +133,13 @@ test("file search ranks exact filenames, word boundaries, entry points, git chan
 
 		// Dirty git file ("beta-report.ts") outranks clean peer ("alpha-report.ts").
 		const gitBoosted = await searchFiles(workspace, "report");
-		assertEquals(gitBoosted[0]?.value, "@beta-report.ts");
+		assertEquals(gitBoosted[0]?.value, "beta-report.ts");
 
 		// Session frecency boosts a frequently accessed file.
 		recordFileAccess(workspace, "alpha-report.ts");
 		recordFileAccess(workspace, "alpha-report.ts");
 		const frecencyBoosted = await searchFiles(workspace, "report");
-		assertEquals(frecencyBoosted[0]?.value, "@alpha-report.ts");
+		assertEquals(frecencyBoosted[0]?.value, "alpha-report.ts");
 
 		// Typo fallback catches transpositions and single-char typos.
 		assertEquals((await searchFiles(workspace, "picekr"))[0]?.label, "pickers.tsx");
@@ -155,8 +155,8 @@ test("file search ranks exact filenames, word boundaries, entry points, git chan
 		// Empty root browse surfaces recent/dirty files first, then visible dirs ahead of dotfiles.
 		await mkdir(`${workspace}/.config-dir`);
 		const rootBrowse = await searchFiles(workspace, "");
-		assertEquals(rootBrowse[0]?.value, "@alpha-report.ts");
-		assertEquals(rootBrowse[1]?.value, "@beta-report.ts");
+		assertEquals(rootBrowse[0]?.value, "alpha-report.ts");
+		assertEquals(rootBrowse[1]?.value, "beta-report.ts");
 		const srcIdx = rootBrowse.findIndex((item) => item.label === "src/");
 		const dotIdx = rootBrowse.findIndex((item) => item.label === ".config-dir/");
 		assertEquals(srcIdx >= 0 && dotIdx > srcIdx, true);
@@ -178,23 +178,32 @@ test("file search supports scoped paths, quoting, fuzzy matching, symlink loops,
 			await Bun.write(`${workspace}/src/target-${i}.txt`, "");
 
 		assertEquals((await searchFiles(workspace, "src/target")).length, 20);
+		await mkdir(`${workspace}/@types`);
+		await Bun.write(`${workspace}/@types/global.d.ts`, "");
+		await Bun.write(`${workspace}/!date`, "");
+
 		assertEquals(
 			(await searchFiles(workspace, '"space dir/space')).map((item) => item.value),
-			['@"space dir/space file.txt"'],
+			['"space dir/space file.txt"'],
 		);
 		assertEquals(
 			(await searchFiles(workspace, "pt"))[0]?.value,
-			"@src/pierre-theme.ts",
+			"src/pierre-theme.ts",
 		);
 		assertEquals(
+			(await searchFiles(workspace, "@types/global"))[0]?.value,
+			"@types/global.d.ts",
+		);
+		assertEquals((await searchFiles(workspace, "!date"))[0]?.value, "./!date");
+		assertEquals(
 			(await searchFiles(workspace, `${workspace}/src/pierre`))[0]?.value,
-			`@${workspace}/src/pierre-theme.ts`,
+			`${workspace}/src/pierre-theme.ts`,
 		);
 		const relFromHome = relative(homedir(), workspace).replaceAll("\\", "/");
 		if (relFromHome && !relFromHome.startsWith("..")) {
 			assertEquals(
 				(await searchFiles(workspace, `~/${relFromHome}/src/pierre`))[0]?.value,
-				`@~/${relFromHome}/src/pierre-theme.ts`,
+				`~/${relFromHome}/src/pierre-theme.ts`,
 			);
 		}
 		assertEquals(await searchFiles(workspace, "missing-no-such-path"), []);

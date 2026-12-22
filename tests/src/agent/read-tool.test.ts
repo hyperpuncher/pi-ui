@@ -47,7 +47,7 @@ test("Bun read tool encodes images to webp", async () => {
 		if (text?.type !== "text" || image?.type !== "image") {
 			throw new Error("Expected image read content.");
 		}
-		assertEquals(text.text, "Read image file [image/webp]");
+		assertEquals(text.text, `Read image file ${path} [image/webp]`);
 		assertEquals(image.mimeType, "image/webp");
 		assertEquals(
 			(await new Bun.Image(Uint8Array.fromBase64(image.data)).metadata()).format,
@@ -69,13 +69,22 @@ test("Bun read tool resizes images and reports coordinate scaling", async () => 
 		const path = join(root, "large.png");
 		await Bun.write(path, enlarged);
 
-		const result = await readPath(root, path);
+		const result = await readPath(root, "large.png");
 		const text = result.content.find((item) => item.type === "text");
 		const image = result.content.find((item) => item.type === "image");
 		if (text?.type !== "text" || image?.type !== "image") {
 			throw new Error("Expected image read content.");
 		}
+		assertStringIncludes(text.text, "Read image file large.png [image/webp]");
 		assertStringIncludes(text.text, "original 2100x1050, displayed at 2000x1000");
+		assertEquals(
+			result.structuredContent &&
+				typeof result.structuredContent === "object" &&
+				"note" in result.structuredContent
+				? result.structuredContent.note
+				: undefined,
+			text.text,
+		);
 		assertEquals(await new Bun.Image(Uint8Array.fromBase64(image.data)).metadata(), {
 			width: 2_000,
 			height: 1_000,

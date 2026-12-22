@@ -2,10 +2,11 @@ import { markExistingFilePath } from "#static/app/prompt-mentions.js";
 import { focusPromptEnd, promptInput, setPromptValue } from "#static/app/prompt.js";
 
 let activeFilePrefix;
+let activeFileContinuation;
 let filePickerSuppressUntilInput = false;
 
 export function extractSlashPrefix(value, cursor) {
-	if (extractFilePrefix(value, cursor)) return undefined;
+	if (extractFilePrefix(value, cursor, activeFileContinuation)) return undefined;
 	const lineStart = value.lastIndexOf("\n", cursor - 1) + 1;
 	const before = value.slice(lineStart, cursor);
 	const trimmed = before.trimStart();
@@ -22,10 +23,23 @@ export function currentSlashQuery() {
 
 function filePrefixAtCaret(input) {
 	if (input.selectionStart !== input.selectionEnd) return undefined;
-	return extractFilePrefix(input.value, input.selectionStart);
+	return extractFilePrefix(input.value, input.selectionStart, activeFileContinuation);
 }
 
-export function extractFilePrefix(value, cursor) {
+function extractContinuedPrefix(value, cursor, continuation) {
+	if (!continuation || cursor < continuation.start) return undefined;
+	const prev = continuation.start > 0 ? value[continuation.start - 1] : "";
+	if (prev && !/[\s"'=]/.test(prev)) return undefined;
+	const token = value.slice(continuation.start, cursor);
+	const valid = continuation.isQuoted
+		? token.startsWith('"') && !token.slice(1).includes('"') && !token.includes("\n")
+		: token.length > 0 && /^[^\s"'=]+$/.test(token);
+	return valid ? { start: continuation.start, end: cursor, query: token } : undefined;
+}
+
+export function extractFilePrefix(value, cursor, continuation) {
+	const continued = extractContinuedPrefix(value, cursor, continuation);
+	if (continued) return continued;
 	const before = value.slice(0, cursor);
 	const token = /(?:^|[\s"'=])(@(?:"[^"]*|[^\s"'=]*))$/.exec(before)?.[1];
 	if (!token) return undefined;
@@ -153,20 +167,21 @@ function handleKeydown(event) {
 function applyFileCompletion(value) {
 	const input = promptInput();
 	if (!input || !activeFilePrefix) return;
+	const isDirectory = value.endsWith("/") || value.endsWith('/"');
 	const completedPath =
-		value.startsWith('@"') && value.endsWith('"')
-			? value.slice(2, -1)
-			: value.startsWith("@")
-				? value.slice(1)
-				: value;
+		value.startsWith('"') && value.endsWith('"') ? value.slice(1, -1) : value;
 	markExistingFilePath(completedPath);
+	const start = activeFilePrefix.start;
 	const completion = completeFileValue(input.value, activeFilePrefix, value);
+	activeFileContinuation = isDirectory
+		? { start, isQuoted: value.startsWith('"') }
+		: undefined;
 	input.value = completion.text;
 	input.selectionStart = completion.cursor;
 	input.selectionEnd = completion.cursor;
 	input.dispatchEvent(new Event("input", { bubbles: true }));
 	input.focus();
-	if (value.endsWith("/") || value.endsWith('/"')) queueFileSearch(input);
+	if (isDirectory) queueFileSearch(input);
 	else closeFilePicker();
 }
 
@@ -199,6 +214,7 @@ export function closePickers(suppressUntilInput = false) {
 function closeFilePicker(suppressUntilInput = false) {
 	if (suppressUntilInput) filePickerSuppressUntilInput = true;
 	activeFilePrefix = undefined;
+	activeFileContinuation = undefined;
 	const input = promptInput();
 	input?.dispatchEvent(new CustomEvent("pi-ui-file-query", { bubbles: true }));
 	input?.dispatchEvent(new CustomEvent("pi-ui-file-close", { bubbles: true }));

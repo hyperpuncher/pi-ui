@@ -100,15 +100,15 @@ test("syncPromptMentions only underlines verified existing file paths", () => {
 	try {
 		resetVerifiedFilePaths();
 
-		// Unverified partial paths like @~/.mp must stay plain text.
-		input.value = "search @~/.mp";
+		// Unverified partial paths like ~/.mp must stay plain text.
+		input.value = "search ~/.mp";
 		syncPromptMentions();
 		expect(stack.hasAttribute("data-has-file-mentions")).toBe(false);
 		expect(mirrorChildren).toEqual([]);
 
 		// Only paths confirmed to exist render as underlined links.
 		markExistingFilePath("src/ui/date-time.tsx");
-		input.value = "check @src/ui/date-time.tsx and @~/.mp";
+		input.value = "check src/ui/date-time.tsx and ~/.mp";
 		syncPromptMentions();
 		expect(stack.hasAttribute("data-has-file-mentions")).toBe(true);
 		expect(mirrorChildren).toEqual([
@@ -116,10 +116,10 @@ test("syncPromptMentions only underlines verified existing file paths", () => {
 			{
 				tag: "span",
 				path: "src/ui/date-time.tsx",
-				text: "@src/ui/date-time.tsx",
+				text: "src/ui/date-time.tsx",
 			},
 			" and ",
-			"@~/.mp",
+			"~/.mp",
 		]);
 
 		// Switching sessions resets verified paths.

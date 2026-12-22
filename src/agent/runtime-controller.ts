@@ -434,6 +434,7 @@ export class RuntimeController {
 			if (runtime.status === "rejected") throw runtime.reason;
 			if (workspace.status === "rejected") {
 				runtime.value.session.dispose();
+				await runtime.value.services.modelRuntime.dispose();
 				throw workspace.reason;
 			}
 			if (workspace.value)

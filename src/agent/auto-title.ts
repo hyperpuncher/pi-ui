@@ -299,7 +299,7 @@ function stripPromptNoise(value: string): string {
 	return value
 		.replace(/<skill\b[^>]*>[\s\S]*?<\/skill>/gi, " ")
 		.replace(/(^|\s)\/skill:\S+/gi, "$1")
-		.replace(/(^|\s)@\S*pi-ui-transfers-\S+/gi, "$1");
+		.replace(/(^|\s)@?\S*pi-ui-transfers-\S+/gi, "$1");
 }
 
 function normalizeText(value: string): string {

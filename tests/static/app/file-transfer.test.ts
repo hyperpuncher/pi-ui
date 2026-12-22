@@ -34,9 +34,9 @@ const {
 test("attachment paths are composed separately from visible prompt editing", () => {
 	assertEquals(
 		composePrompt("review these", ["/tmp/one.txt", "/tmp/two.txt"]),
-		"@/tmp/one.txt\n@/tmp/two.txt\nreview these",
+		"/tmp/one.txt\n/tmp/two.txt\nreview these",
 	);
-	assertEquals(composePrompt("", ["/tmp/one.txt"]), "@/tmp/one.txt");
+	assertEquals(composePrompt("", ["/tmp/one.txt"]), "/tmp/one.txt");
 });
 
 test("transferred files use their original paths", () => {
@@ -394,7 +394,7 @@ test("in-flight uploads and submits stay scoped to the session that started them
 		await insert({ files: [{ path: "/tmp/b-only.txt", name: "b-only.txt" }] });
 		resolveSubmit(new Response(null, { status: 204 }));
 		assertEquals(await submitPromise, true);
-		assertEquals(submittedBody?.prompt, "@/tmp/imported-note.txt\ncheck note");
+		assertEquals(submittedBody?.prompt, "/tmp/imported-note.txt\ncheck note");
 
 		assertEquals(hasAttachments(), true);
 		assertEquals(
