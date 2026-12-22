@@ -62,14 +62,14 @@
 		"audit": "bunx fallow audit"
 	},
 	"devDependencies": {
-		"@earendil-works/pi-ai": "^1.10.0",
-		"@earendil-works/pi-coding-agent": "^1.10.0",
-		"@earendil-works/pi-schema": "^1.10.0",
-		"@earendil-works/pi-tui": "^1.10.0",
+		"@earendil-works/pi-ai": "^1.11.0",
+		"@earendil-works/pi-coding-agent": "^1.11.0",
+		"@earendil-works/pi-schema": "^1.11.0",
+		"@earendil-works/pi-tui": "^1.11.0",
 		"@iconify-json/lucide": "^1.2.168",
 		"@pierre/diffs": "^1.7.3",
 		"@pierre/highlights": "^0.7.0",
-		"@pierre/trees": "^1.4.0",
+		"@pierre/trees": "^1.5.0",
 		"@pierre/words": "^0.3.0",
 		"@types/bun": "^1.5.0",
 		"frag": "npm:@hyperpuncher/frag@^0.3.9",
@@ -83,6 +83,6 @@
 	},
 	"packageManager": "bun@1.5.0",
 	"patchedDependencies": {
-		"@earendil-works/pi-coding-agent@1.10.0": "patches/pi-sdk-version.patch"
+		"@earendil-works/pi-coding-agent@1.11.0": "patches/pi-sdk-version.patch"
 	}
 }
