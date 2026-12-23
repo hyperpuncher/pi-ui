@@ -5,13 +5,10 @@ import { basename, dirname, isAbsolute, join, relative, resolve } from "node:pat
 import { findGitProjectRoot } from "#src/server/git-worktrees.ts";
 import {
 	findGitWatchDirs,
-	readWorkspaceCommit,
-	readWorkspaceDiff,
 	readWorkspaceReview,
 	type WorkspaceReviewMetadataCache,
 } from "#src/server/workspace-review.ts";
 import type { AppStore } from "#src/state/app-store.ts";
-import { errorMessage } from "#src/utils/errors.ts";
 import type { WorkspaceReviewSnapshot } from "#src/workspace-review-types.ts";
 
 const defaultDebounceMs = 200;
@@ -67,30 +64,7 @@ export class WorkspaceReviewController {
 		) {
 			return this.store.workspaceReview;
 		}
-		const snapshot = await readWorkspaceReview(path);
-		const preferences = this.store.workspaceReviewPreferences;
-		if (!snapshot.isGitRepository || this.store.workspaceState.tab(path) === "files")
-			return snapshot;
-		const rememberedGitFile = this.store.workspaceState.gitFile(path);
-		const selectedPath =
-			preferences.mode === "all"
-				? undefined
-				: (snapshot.changes.find((change) => change.path === rememberedGitFile)
-						?.path ?? snapshot.changes[0]?.path);
-		try {
-			if (snapshot.changes.length > 0) {
-				const patch = await readWorkspaceDiff(path, selectedPath);
-				return { ...snapshot, initialView: { path: selectedPath, patch } };
-			}
-			const hash = snapshot.commits[0]?.hash;
-			const commit = hash ? await readWorkspaceCommit(path, hash) : undefined;
-			return { ...snapshot, initialView: { commit } };
-		} catch (error) {
-			return {
-				...snapshot,
-				initialView: { path: selectedPath, error: errorMessage(error) },
-			};
-		}
+		return await readWorkspaceReview(path);
 	}
 
 	open(path: string): Promise<void> {

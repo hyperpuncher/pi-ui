@@ -182,9 +182,44 @@ export async function readWorkspaceDiff(
 	workspacePath: string,
 	path?: string,
 	signal?: AbortSignal,
+	commit?: string,
 ): Promise<string> {
 	const root = await findGitRoot(workspacePath);
 	if (!root) throw new WorkspaceReviewError(404, "Git repository not found.");
+	if (commit !== undefined) {
+		if (!/^[0-9a-f]{40}$/i.test(commit))
+			throw new WorkspaceReviewError(400, "Invalid commit hash.");
+		if (path === undefined) {
+			const status = await runGit(
+				root,
+				commitDiffTreeArgs("--name-status", commit),
+				{ signal },
+			);
+			if (signal?.aborted) throw signal.reason;
+			if (status.code !== 0)
+				throw new WorkspaceReviewError(404, "Commit not found.");
+			if (parseNameStatus(gitText(status.stdout)).length > maximumAllDiffFiles) {
+				throw new WorkspaceReviewError(
+					413,
+					"Too many changes for All files. Select a file to review.",
+				);
+			}
+		}
+		const args = [
+			"show",
+			"--format=",
+			"--no-color",
+			"--no-ext-diff",
+			"--find-renames",
+			"--diff-merges=first-parent",
+			"--root",
+			"--unified=3",
+			commit,
+			"--",
+		];
+		if (path !== undefined) args.push(path);
+		return await boundedGit(root, args, signal);
+	}
 	const status = await boundedGit(
 		root,
 		["status", "--porcelain=v1", "--untracked-files=all", "-z"],
@@ -332,71 +367,59 @@ export class WorkspaceReviewError extends Error {
 	}
 }
 
+function commitDiffTreeArgs(
+	format: "--name-status" | "--numstat",
+	hash: string,
+): string[] {
+	return [
+		"diff-tree",
+		"--root",
+		"--no-commit-id",
+		format,
+		"-r",
+		"-z",
+		"--find-renames",
+		"--diff-merges=first-parent",
+		hash,
+	];
+}
+
 export async function readWorkspaceCommit(
 	workspacePath: string,
 	hash: string,
+	signal?: AbortSignal,
 ): Promise<WorkspaceCommitDetail | undefined> {
 	if (!/^[0-9a-f]{40}$/i.test(hash)) return undefined;
 	const root = await findGitRoot(workspacePath);
 	if (!root) return undefined;
-	const [metadataResult, statusResult, numstatResult, patchResult, upstreamResult] =
+	const run = (...args: string[]) => runGit(root, args, { signal });
+	const [metadataResult, statusResult, numstatResult, upstreamResult] =
 		await Promise.all([
-			git(root, "show", "-s", ...commitLogArgs, hash),
-			git(
-				root,
-				"diff-tree",
-				"--root",
-				"--no-commit-id",
-				"--name-status",
-				"-r",
-				"-z",
-				"--find-renames",
-				"--diff-merges=first-parent",
-				hash,
-			),
-			git(
-				root,
-				"diff-tree",
-				"--root",
-				"--no-commit-id",
-				"--numstat",
-				"-r",
-				"-z",
-				"--find-renames",
-				"--diff-merges=first-parent",
-				hash,
-			),
-			git(
-				root,
-				"show",
-				"--format=",
-				"--no-color",
-				"--no-ext-diff",
-				"--find-renames",
-				"--diff-merges=first-parent",
-				"--root",
-				"--unified=3",
-				hash,
-				"--",
-			),
-			git(root, "merge-base", "--is-ancestor", hash, "@{upstream}"),
+			run("show", "-s", ...commitLogArgs, hash),
+			run(...commitDiffTreeArgs("--name-status", hash)),
+			run(...commitDiffTreeArgs("--numstat", hash)),
+			run("merge-base", "--is-ancestor", hash, "@{upstream}"),
 		]);
-	if (
-		metadataResult.code !== 0 ||
-		statusResult.code !== 0 ||
-		numstatResult.code !== 0 ||
-		patchResult.code !== 0
-	)
+	if (metadataResult.code !== 0 || statusResult.code !== 0 || numstatResult.code !== 0)
 		return undefined;
 	const commit = parseCommitLog(
-		metadataResult.stdout,
-		commitPushSet(upstreamResult, hash),
+		gitText(metadataResult.stdout),
+		commitPushSet(
+			{
+				code: upstreamResult.code,
+				stdout: gitText(upstreamResult.stdout),
+				stderr: gitText(upstreamResult.stderr),
+			},
+			hash,
+		),
 	)[0];
 	if (!commit) return undefined;
 	return {
-		changes: addNumStats(parseNameStatus(statusResult.stdout), numstatResult.stdout),
+		changes: addNumStats(
+			parseNameStatus(gitText(statusResult.stdout)),
+			gitText(numstatResult.stdout),
+		),
 		commit,
-		patch: patchResult.stdout,
 	};
 }
 

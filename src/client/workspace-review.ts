@@ -64,7 +64,6 @@ import {
 type ReviewMode = NonNullable<WorkspaceReviewPreferences["mode"]>;
 type ReviewItem = CodeViewItem<ReviewCommentMetadata> & { type: "diff" };
 type DiffLayout = NonNullable<WorkspaceReviewPreferences["layout"]>;
-type CommitView = { detail: WorkspaceCommitDetail; items: ReviewItem[] };
 
 const diffListEndPadding = 10;
 const workspaceGap = 2;
@@ -142,9 +141,8 @@ const comments = createWorkspaceReviewComments({
 	clearSelection: () => viewer?.clearSelectedLines(),
 	onAnnotationsChange: updateWorkingAnnotations,
 	onSubmitted() {
-		workingItems = withWorkingAnnotations(workingItems);
 		if (selection.kind === "working") {
-			items = workingItems;
+			items = withWorkingAnnotations(items);
 			itemsByPath = itemMap(items);
 			viewer?.clearSelectedLines();
 			publish();
@@ -155,19 +153,19 @@ const comments = createWorkspaceReviewComments({
 	submit: (list) => api.submitComments(list),
 	submitButton: submitCommentsButton,
 });
-let workingItems: ReviewItem[] = [];
-let workingRequest: AbortController | undefined;
-let workingKey: string | undefined;
-let workingError: string | undefined;
+let items: ReviewItem[] = [];
+let diffRequest: AbortController | undefined;
+let diffKey: string | undefined;
+let diffError: string | undefined;
 let publishedViewKey: string | undefined;
-let items = workingItems;
 let itemsByPath = itemMap(items);
 let initializedSelection = snapshot.revision !== "git-unloaded";
 const maxCommitCacheEntries = 20;
-const commitCache = new BoundedCache<string, CommitView>(maxCommitCacheEntries, {
-	onEvict: (hash) => deleteStringKeysWithPrefix(itemRevisions, `${hash}:`),
-});
-const commitRequests = new Map<string, Promise<CommitView | undefined>>();
+const commitCache = new BoundedCache<string, WorkspaceCommitDetail>(
+	maxCommitCacheEntries,
+	{ onEvict: (hash) => deleteStringKeysWithPrefix(itemRevisions, `${hash}:`) },
+);
+const commitRequests = new Map<string, Promise<WorkspaceCommitDetail | undefined>>();
 let workspaceVersion = 0;
 const workspaceFiles = createWorkspaceFiles({
 	endpoint: filesEndpoint,
@@ -197,7 +195,7 @@ const visibility = createWorkspaceVisibility(app, workspacePath, (open) => {
 		requestWorkspaceRefresh({ force: true });
 		if (panelMode === "git") openGitView();
 	} else {
-		cancelWorkingDiff();
+		cancelDiff();
 	}
 });
 let selectingTree = false;
@@ -342,7 +340,7 @@ window.addEventListener(
 		tree.cleanUp();
 		workspaceFiles.cleanUp();
 		viewer?.cleanUp();
-		cancelWorkingDiff();
+		cancelDiff();
 	},
 	{ once: true },
 );
@@ -369,6 +367,7 @@ function applyWorkspaceReview(
 		historyCommits = [];
 		historyHasMore = false;
 		historyLoading = false;
+		cancelDiff();
 		commitCache.clear();
 		commitRequests.clear();
 		itemRevisions.clear();
@@ -449,7 +448,11 @@ function setMode(next: ReviewMode): void {
 	syncModeButtons();
 	void api.savePreferences({ mode });
 	if (mode === "selected" && !selection.path) {
-		selection.path = items[0]?.fileDiff.name;
+		selection.path =
+			items[0]?.fileDiff.name ??
+			(selection.kind === "commit"
+				? commitCache.get(selection.hash)?.changes[0]?.path
+				: snapshot.changes[0]?.path);
 	}
 	renderHistory();
 	publish();
@@ -471,7 +474,7 @@ function showMobileDetail(): void {
 
 function selectWorking(path?: string, fromTree = false): void {
 	if (fromTree && path) showMobileDetail();
-	if (fromTree && workingError && mode === "all") {
+	if (fromTree && diffError && mode === "all") {
 		mode = "selected";
 		syncModeButtons();
 		void api.savePreferences({ mode });
@@ -486,64 +489,55 @@ function selectWorking(path?: string, fromTree = false): void {
 
 function activateWorking(path?: string): void {
 	selection = { kind: "working", path };
-	items = workingItems;
-	itemsByPath = itemMap(items);
 	hideWorkspaceReviewDetailHeader(detailHeader);
 	publish();
 }
 
 async function activateCommit(hash: string, path?: string): Promise<void> {
-	cancelWorkingDiff();
 	selection = { hash, kind: "commit", path };
 	clearTreeSelection();
 	renderHistory();
 	const cached = commitCache.get(hash);
 	if (cached) {
-		applyCommitView(cached, path);
+		applyCommitDetail(cached, path);
 		return;
 	}
 	if (!viewer) showEmpty("Loading commit…");
-	const view = await loadCommit(hash);
+	const detail = await loadCommit(hash);
 	if (selection.kind !== "commit" || selection.hash !== hash) return;
-	if (!view) {
+	if (!detail) {
 		showEmpty("Unable to load commit");
 		return;
 	}
-	applyCommitView(view, path);
+	applyCommitDetail(detail, path);
 }
 
-function applyCommitView(view: CommitView, path?: string): void {
-	items = view.items;
-	itemsByPath = itemMap(items);
+function applyCommitDetail(detail: WorkspaceCommitDetail, path?: string): void {
+	const selectedPath =
+		path && detail.changes.some((change) => change.path === path)
+			? path
+			: detail.changes[0]?.path;
 	selection = {
-		hash: view.detail.commit.hash,
+		hash: detail.commit.hash,
 		kind: "commit",
-		path: path && itemsByPath.has(path) ? path : items[0]?.fileDiff.name,
+		path: selectedPath,
 	};
-	renderDetailHeader(view.detail);
+	renderDetailHeader(detail);
 	renderHistory();
 	publish();
 }
 
-function loadCommit(hash: string): Promise<CommitView | undefined> {
+function loadCommit(hash: string): Promise<WorkspaceCommitDetail | undefined> {
 	const existing = commitRequests.get(hash);
 	if (existing) return existing;
 	const requestedWorkspaceVersion = workspaceVersion;
-	const initial = snapshot.initialView?.commit;
-	const request = (
-		initial?.commit.hash === hash ? Promise.resolve(initial) : api.loadCommit(hash)
-	)
+	const request = api
+		.loadCommit(hash)
 		.then((detail) => {
-			if (!detail) return undefined;
-			const view = {
-				detail,
-				items: createItems(detail.changes, detail.patch, detail.commit.hash),
-			};
-			if (requestedWorkspaceVersion !== workspaceVersion) return undefined;
-			// Commit diffs hold parsed Pierre items; browsing history for an
-			// hour without a bound keeps every diff alive in the tab heap.
-			commitCache.set(hash, view);
-			return view;
+			if (!detail || requestedWorkspaceVersion !== workspaceVersion)
+				return undefined;
+			commitCache.set(hash, detail);
+			return detail;
 		})
 		.finally(() => commitRequests.delete(hash));
 	commitRequests.set(hash, request);
@@ -553,6 +547,11 @@ function loadCommit(hash: string): Promise<CommitView | undefined> {
 function selectCommitPath(hash: string, path: string): void {
 	if (selection.kind !== "commit" || selection.hash !== hash) return;
 	selection.path = path;
+	if (diffError && mode === "all") {
+		mode = "selected";
+		syncModeButtons();
+		void api.savePreferences({ mode });
+	}
 	renderHistory();
 	if (mode === "selected") publish();
 	else scrollToPath(path);
@@ -571,7 +570,6 @@ function scrollToPath(path: string): void {
 }
 
 function preferredWorkingChanges(): readonly WorkspaceFileChange[] {
-	if (snapshot.initialView) return snapshot.changes;
 	const changedPaths = new Set(snapshot.changes.map(({ path }) => path));
 	const firstPath = tree
 		.getVisibleRows(0, tree.getVisibleCount())
@@ -587,55 +585,60 @@ function clearTreeSelection(): void {
 	for (const path of tree.getSelectedPaths()) tree.getItem(path)?.deselect();
 }
 
-function cancelWorkingDiff(): void {
-	workingRequest?.abort();
-	workingRequest = undefined;
-	workingKey = undefined;
-	workingError = undefined;
+function cancelDiff(): void {
+	diffRequest?.abort();
+	diffRequest = undefined;
+	diffKey = undefined;
+	diffError = undefined;
 }
 
 function invalidateWorkingDiff(): void {
-	cancelWorkingDiff();
-	workingItems = [];
+	if (selection.kind === "working") {
+		cancelDiff();
+		items = [];
+		itemsByPath = new Map();
+	}
 	comments.reconcileItems([], new Set(snapshot.changes.map((change) => change.path)));
 }
 
-async function loadWorkingDiff(key: string): Promise<void> {
-	cancelWorkingDiff();
-	workingKey = key;
+async function loadDiff(key: string): Promise<void> {
+	cancelDiff();
+	diffKey = key;
 	const request = new AbortController();
-	workingRequest = request;
+	diffRequest = request;
 	if (!viewer) showEmpty("Loading diff…");
+	const commit = selection.kind === "commit" ? selection.hash : undefined;
 	const path = mode === "selected" ? selection.path : undefined;
-	const changes = snapshot.changes.filter(
+	const sourceChanges = commit
+		? (commitCache.get(commit)?.changes ?? [])
+		: snapshot.changes;
+	const changes = sourceChanges.filter(
 		(change) => path === undefined || change.path === path,
 	);
 	try {
-		const initial = snapshot.initialView;
-		// Consume the prepared diff once. Later disk refreshes must read fresh contents.
-		snapshot = { ...snapshot, initialView: undefined };
-		const prepared = initial !== undefined && initial.path === path;
-		if (prepared && initial.error) throw new Error(initial.error);
-		const patch =
-			prepared && initial.patch !== undefined
-				? initial.patch
-				: await api.loadDiff(workspacePath, path, request.signal);
+		const patch = await api.loadDiff(workspacePath, path, request.signal, commit);
 		if (request.signal.aborted) return;
-		const nextItems = createItems(changes, patch, "working");
-		comments.reconcileItems(
-			nextItems,
-			new Set(snapshot.changes.map((change) => change.path)),
-		);
-		workingItems = withWorkingAnnotations(nextItems);
+		const nextItems = createItems(changes, patch, commit ?? "working");
+		if (!commit) {
+			comments.reconcileItems(
+				nextItems,
+				new Set(snapshot.changes.map((change) => change.path)),
+			);
+			items = withWorkingAnnotations(nextItems);
+		} else {
+			items = nextItems;
+		}
+		itemsByPath = itemMap(items);
 	} catch (error) {
 		if (request.signal.aborted) return;
-		workingItems = [];
+		items = [];
+		itemsByPath = new Map();
 		viewer?.setItems([]);
-		workingError = Error.isError(error) ? error.message : "Unable to load diff";
+		diffError = Error.isError(error) ? error.message : "Unable to load diff";
 	} finally {
 		if (!request.signal.aborted) {
-			workingRequest = undefined;
-			activateWorking(selection.path);
+			diffRequest = undefined;
+			publish();
 		}
 	}
 }
@@ -650,22 +653,27 @@ function selectedWorkingFilePath(): string | undefined {
 function publish(): void {
 	fileActionButton.hidden = !selectedWorkingFilePath();
 	if (!visibility.isOpen() || panelMode !== "git") return;
+	const activeChanges =
+		selection.kind === "commit"
+			? (commitCache.get(selection.hash)?.changes ?? [])
+			: snapshot.changes;
 	if (
-		selection.kind === "working" &&
-		snapshot.changes.length > 0 &&
-		!workspaceReviewLoading(snapshot.revision)
+		activeChanges.length > 0 &&
+		(selection.kind === "commit" || !workspaceReviewLoading(snapshot.revision))
 	) {
 		const key = JSON.stringify([
 			workspacePath,
+			selection.kind,
+			selection.kind === "commit" ? selection.hash : null,
 			mode,
-			mode === "selected" ? selection.path : null,
+			mode === "selected" ? (selection.path ?? null) : null,
 		]);
-		if (workingKey !== key) {
-			void loadWorkingDiff(key);
+		if (diffKey !== key) {
+			void loadDiff(key);
 			return;
 		}
-		if (workingRequest || workingError) {
-			if (workingError) showEmpty(workingError);
+		if (diffRequest || diffError) {
+			if (diffError) showEmpty(diffError);
 			else if (!viewer) showEmpty("Loading diff…");
 			return;
 		}
@@ -777,7 +785,7 @@ function emptyDiff(change: WorkspaceFileChange): FileDiffMetadata {
 function renderHistory(): void {
 	renderWorkspaceReviewHistory({
 		commits: historyCommits,
-		getCommitDetail: (hash) => commitCache.get(hash)?.detail,
+		getCommitDetail: (hash) => commitCache.get(hash),
 		history,
 		loading: historyLoading,
 		onSelectCommit: (hash) => {
@@ -823,7 +831,7 @@ async function loadOlderHistory(): Promise<void> {
 	requestAnimationFrame(maybeLoadOlderHistory);
 }
 
-function renderDetailHeader(detail: CommitView["detail"]): void {
+function renderDetailHeader(detail: WorkspaceCommitDetail): void {
 	const commit =
 		historyCommits.find(({ hash }) => hash === detail.commit.hash) ?? detail.commit;
 	showWorkspaceReviewDetailHeader(detailHeader, { ...detail, commit });
@@ -935,7 +943,7 @@ function applyTab(next: "files" | "git"): void {
 	if (!visibility.isOpen()) return;
 	workspaceFiles.setVisible(next === "files", next === "files");
 	if (next === "git") openGitView();
-	else cancelWorkingDiff();
+	else cancelDiff();
 }
 
 function setPanelMode(next: "files" | "git"): void {
@@ -1349,16 +1357,14 @@ function showEmpty(message?: string): void {
 }
 
 function updateWorkingAnnotations(path: string): void {
-	const index = workingItems.findIndex((item) => item.fileDiff.name === path);
+	if (selection.kind !== "working") return;
+	const index = items.findIndex((item) => item.fileDiff.name === path);
 	if (index < 0) return;
-	workingItems = workingItems.with(index, {
-		...workingItems[index],
+	items = items.with(index, {
+		...items[index],
 		annotations: comments.annotations.get(path),
 		version: ++version,
 	});
-	if (selection.kind === "working") {
-		items = workingItems;
-		itemsByPath = itemMap(items);
-		publish();
-	}
+	itemsByPath = itemMap(items);
+	publish();
 }

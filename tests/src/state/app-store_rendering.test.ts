@@ -427,13 +427,11 @@ test("workspace switches stream prepared content and restore it on reconnect", a
 		isGitRepository: true,
 		changeCount: 1,
 		revision: "review-1",
-		initialView: { path: "new/a.txt", patch: "prepared diff contents" },
 	});
 	const output = await readUntil(reader, (text) => text.includes("review-1"));
-	assertIncludes(output, "prepared diff contents");
 	assertNotIncludes(output, "git-unloaded");
 	const reconnect = await readStateOutput(state, (text) => text.includes("review-1"));
-	assertIncludes(reconnect, "prepared diff contents");
+	assertIncludes(reconnect, '"branch":"main"');
 	assertIncludes(output, '"branch":"main"');
 	assertIncludes(output, 'id="workspace-review-data"');
 	assertNotIncludes(output, 'id="workspace-review-data-region"');

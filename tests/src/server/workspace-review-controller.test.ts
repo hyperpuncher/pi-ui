@@ -2,7 +2,6 @@ import { test } from "bun:test";
 import { rename, rm } from "node:fs/promises";
 
 import { WorkspaceReviewController } from "#src/server/workspace-review-controller.ts";
-import { maximumWorkspaceDiffBytes } from "#src/server/workspace-review.ts";
 import { AppStore } from "#src/state/app-store.ts";
 import { outputCommand } from "#src/utils/command.ts";
 import { assertEquals } from "#testing/assertions";
@@ -102,7 +101,7 @@ for (const linkedWorktree of [false, true]) {
 }
 
 test.concurrent(
-	"workspace preparation supplies initial content without changing the active workspace",
+	"workspace preparation reads Git metadata without changing the active workspace",
 	async () => {
 		const workspace = await makeTempDir();
 		const store = new AppStore();
@@ -114,30 +113,18 @@ test.concurrent(
 			await git(workspace, "add", ".");
 			await git(workspace, "commit", "-m", "initial");
 			const clean = await controller.prepare(workspace);
-			assertEquals(clean.initialView?.commit?.patch.includes("initial"), true);
-
-			await Bun.write(`${workspace}/a.txt`, "first file\n");
-			await Bun.write(`${workspace}/b.txt`, "second file\n");
-			const selected = await controller.prepare(workspace);
-			assertEquals(selected.initialView?.patch?.includes("first file"), true);
-			assertEquals(selected.initialView?.patch?.includes("second file"), false);
+			assertEquals(clean.isGitRepository, true);
+			assertEquals(clean.commits[0]?.subject, "initial");
+			assertEquals(clean.changes, []);
 			assertEquals(store.workspacePath, activePath);
 
-			store.setWorkspaceReviewPreferences({ mode: "all" });
+			await Bun.write(`${workspace}/a.txt`, "updated\n");
+			const dirty = await controller.prepare(workspace);
 			assertEquals(
-				(await controller.prepare(workspace)).initialView?.patch?.includes(
-					"second file",
-				),
-				true,
+				dirty.changes.map(({ path }) => path),
+				["a.txt"],
 			);
-
-			await Bun.write(
-				`${workspace}/a.txt`,
-				"x".repeat(maximumWorkspaceDiffBytes * 2),
-			);
-			const large = await controller.prepare(workspace);
-			assertEquals(large.initialView?.patch, undefined);
-			assertEquals(Boolean(large.initialView?.error), true);
+			assertEquals(store.workspacePath, activePath);
 		} finally {
 			controller.dispose();
 			await rm(workspace, { recursive: true });

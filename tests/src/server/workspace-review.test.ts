@@ -127,7 +127,15 @@ test("workspace review combines repository files with tracked and untracked chan
 			commit?.changes.map(({ path }) => path),
 			["README.md", "src/old.ts"],
 		);
-		assertStringIncludes(commit?.patch ?? "", "diff --git a/README.md b/README.md");
+		assertStringIncludes(
+			await readWorkspaceDiff(
+				repository,
+				undefined,
+				undefined,
+				snapshot.commits[0].hash,
+			),
+			"diff --git a/README.md b/README.md",
+		);
 		assertEquals(snapshot.changes, [
 			{
 				additions: 0,
@@ -192,10 +200,13 @@ for (const committed of [false, true]) {
 				await git(repository, "commit", "--quiet", "-m", "update");
 			}
 			const snapshot = await readWorkspaceReview(repository);
-			const review = committed
-				? await readWorkspaceCommit(repository, snapshot.commits[0].hash)
-				: { patch: await readWorkspaceDiff(repository) };
-			const files = parsePatchFiles(review?.patch ?? "", {
+			const patch = await readWorkspaceDiff(
+				repository,
+				undefined,
+				undefined,
+				committed ? snapshot.commits[0].hash : undefined,
+			);
+			const files = parsePatchFiles(patch, {
 				throwOnError: true,
 			}).flatMap((patch) => patch.files);
 			assertEquals(files.length, 2);
@@ -305,6 +316,43 @@ test("workspace review discards one tracked or untracked file at a time", async 
 		await discardWorkspaceChange(repository, "keep.txt");
 		assertEquals(await Bun.file(`${repository}/keep.txt`).text(), "before\n");
 		assertEquals((await readWorkspaceReview(repository)).changes, []);
+	} finally {
+		await rm(repository, { recursive: true });
+	}
+});
+
+test("large commits return metadata fast and support bounded per-file diffs", async () => {
+	const repository = await makeGitRepository();
+	try {
+		await Bun.write(`${repository}/small.txt`, "hello commit\n");
+		await Bun.write(
+			`${repository}/huge.txt`,
+			"x".repeat(maximumWorkspaceDiffBytes * 2),
+		);
+		await git(repository, "add", ".");
+		await git(repository, "commit", "--quiet", "-m", "huge commit");
+
+		const hash = (await readWorkspaceReview(repository)).commits[0]?.hash;
+		assertEquals(typeof hash, "string");
+		if (!hash) return;
+
+		const detail = await readWorkspaceCommit(repository, hash);
+		assertEquals(detail?.changes.map(({ path }) => path).toSorted(), [
+			"huge.txt",
+			"small.txt",
+		]);
+		assertStringIncludes(
+			await readWorkspaceDiff(repository, "small.txt", undefined, hash),
+			"+hello commit",
+		);
+		await assertRejects(
+			() => readWorkspaceDiff(repository, undefined, undefined, hash),
+			WorkspaceReviewError,
+		);
+		await assertRejects(
+			() => readWorkspaceDiff(repository, "huge.txt", undefined, hash),
+			WorkspaceReviewError,
+		);
 	} finally {
 		await rm(repository, { recursive: true });
 	}

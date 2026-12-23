@@ -6,7 +6,6 @@ import {
 	num,
 	obj,
 	oneOf,
-	opt,
 	type Static,
 	str,
 } from "@earendil-works/pi-schema";
@@ -158,7 +157,6 @@ const workspaceCommitDetailSchema = obj(
 	{
 		changes: arr(workspaceFileChangeSchema),
 		commit: workspaceCommitSchema,
-		patch: str(),
 	},
 	{ open: true },
 );
@@ -169,14 +167,6 @@ const workspaceReviewSnapshotSchema = obj(
 		changes: arr(workspaceFileChangeSchema),
 		commits: arr(workspaceCommitSchema),
 		isGitRepository: bool(),
-		initialView: opt(
-			obj({
-				path: opt(str()),
-				patch: opt(str()),
-				error: opt(str()),
-				commit: opt(workspaceCommitDetailSchema),
-			}),
-		),
 		changeCount: num(),
 		revision: str(),
 	},

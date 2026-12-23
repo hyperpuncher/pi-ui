@@ -14,9 +14,11 @@ export function createWorkspaceReviewApi(endpoint: string) {
 			workspacePath: string,
 			path: string | undefined,
 			signal: AbortSignal,
+			commit?: string,
 		): Promise<string> {
 			const query = new URLSearchParams({ workspacePath });
 			if (path !== undefined) query.set("path", path);
+			if (commit !== undefined) query.set("commit", commit);
 			const response = await fetch(`${endpoint}/diff?${query}`, { signal });
 			if (response.ok) return response.text();
 			throw new Error(

@@ -170,6 +170,9 @@ function renderPushGroup(pushed: boolean | null): HTMLElement {
 	return group;
 }
 
+const commitFilesPageSize = 200;
+let expandedCommitFiles: { hash: string; limit: number } | undefined;
+
 function renderCommitFiles(
 	hash: string,
 	changes: readonly WorkspaceFileChange[],
@@ -178,7 +181,12 @@ function renderCommitFiles(
 ): HTMLElement {
 	const files = document.createElement("div");
 	files.className = "review-commit-files";
-	for (const change of changes) {
+	const limit =
+		expandedCommitFiles?.hash === hash
+			? expandedCommitFiles.limit
+			: commitFilesPageSize;
+	const visible = changes.slice(0, limit);
+	for (const change of visible) {
 		const button = document.createElement("button");
 		button.type = "button";
 		button.className = "fine-print review-commit-file";
@@ -193,6 +201,18 @@ function renderCommitFiles(
 		path.textContent = change.path;
 		button.append(status, path);
 		files.append(button);
+	}
+	if (changes.length > visible.length) {
+		const remaining = changes.length - visible.length;
+		const more = document.createElement("button");
+		more.type = "button";
+		more.className = "fine-print review-commit-file";
+		more.textContent = `Show more (${remaining.toLocaleString()} remaining)`;
+		more.addEventListener("click", () => {
+			expandedCommitFiles = { hash, limit: limit + commitFilesPageSize };
+			files.replaceWith(renderCommitFiles(hash, changes, selectedPath, onSelect));
+		});
+		files.append(more);
 	}
 	return files;
 }

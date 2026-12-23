@@ -108,12 +108,15 @@ export const workspaceReviewRoutes = {
 			if (query.get("workspacePath") !== workspacePath)
 				throw new RouteError(409, "Workspace changed. Reopen the diff.");
 			const path = query.get("path") ?? undefined;
-			if (path) context.store.workspaceState.setGitFile(workspacePath, path);
+			const commit = query.get("commit") ?? undefined;
+			if (path && !commit)
+				context.store.workspaceState.setGitFile(workspacePath, path);
 			try {
 				const patch = await readWorkspaceDiff(
 					workspacePath,
 					path,
 					request.signal,
+					commit,
 				);
 				return new Response(patch, {
 					headers: {
@@ -129,9 +132,13 @@ export const workspaceReviewRoutes = {
 		},
 	},
 	[endpoints.workspaceReviewCommit]: {
-		GET: async (_request, context, url) => {
+		GET: async (request, context, url) => {
 			const hash = url.searchParams.get("hash") ?? "";
-			const detail = await readWorkspaceCommit(context.store.workspacePath, hash);
+			const detail = await readWorkspaceCommit(
+				context.store.workspacePath,
+				hash,
+				request.signal,
+			);
 			return detail
 				? Response.json(detail, { headers: { "cache-control": "no-cache" } })
 				: new Response("Commit not found", { status: 404 });

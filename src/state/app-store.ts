@@ -751,9 +751,6 @@ export class AppStore {
 		this.commit();
 	}
 	workspaceFilesChanged(treeChanged = true): void {
-		if (this.workspaceReview.initialView) {
-			this.workspaceReview = { ...this.workspaceReview, initialView: undefined };
-		}
 		this.workspaceFilesRevision += 1;
 		if (treeChanged) this.workspaceTreeRevision += 1;
 		this.commit();
