@@ -62,7 +62,7 @@ async function loadApp() {
 		await Promise.all([
 			import("@earendil-works/pi-ai/bun-oauth"),
 			import("#src/server/app.ts"),
-			import("#src/server/compression.ts"),
+			import("frag/sse"),
 		]);
 	registerBunOAuthFlows();
 	return {

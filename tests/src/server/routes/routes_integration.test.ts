@@ -3,9 +3,10 @@ import { mkdir, rm } from "node:fs/promises";
 import { basename } from "node:path";
 import { pathToFileURL } from "node:url";
 
+import { compressResponse } from "frag/sse";
+
 import { RuntimeController } from "#src/agent/runtime-controller.ts";
 import { notifySessionDone } from "#src/browser-notifications.ts";
-import { compressResponse } from "#src/server/compression.ts";
 import { DatastarClientHub } from "#src/server/datastar-client-hub.ts";
 import { HtmlPageStore } from "#src/server/html-page-store.ts";
 import { executeRoute } from "#src/server/route.ts";

@@ -1,9 +1,8 @@
 import { basename, dirname, extname, isAbsolute, join } from "node:path";
 
-import { bool, lit, obj, str, union } from "@earendil-works/pi-schema";
+import { bool, compile, lit, obj, str, union } from "@earendil-works/pi-schema";
 
 import {
-	compileSignalValidator,
 	datastarResponse,
 	nonEmptyString,
 	optionalSignalString,
@@ -54,7 +53,7 @@ import {
 import { isRecord, isString } from "#src/utils/type-guards.ts";
 
 const workspaceSearchSignals = signalSchema({ workspaceDraft: str() });
-const workspaceBrowseSignals = compileSignalValidator(
+const workspaceBrowseSignals = compile(
 	union([
 		obj({ mode: lit("recent") }, { open: true }),
 		obj(

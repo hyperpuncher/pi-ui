@@ -73,7 +73,7 @@
 		"@pierre/trees": "^1.5.0",
 		"@pierre/words": "^0.3.0",
 		"@types/bun": "^1.5.0",
-		"frag": "npm:@hyperpuncher/frag@^0.3.9",
+		"frag": "npm:@hyperpuncher/frag@^0.4.0",
 		"open-props": "^1.7.23",
 		"pele": "^1.13.0",
 		"stylelint": "^18.2.0",
