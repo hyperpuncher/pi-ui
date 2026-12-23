@@ -261,27 +261,32 @@ function renderToolTitle(title: string, parts: TranscriptMessageTitlePart[] | un
 				<span class="tool-command-content">
 					{renderToolTitlePart(
 						parts[1],
-						1,
 						parts
 							.slice(2)
-							.map((part, index) => renderToolTitlePart(part, index + 2))
+							.map((part) => renderToolTitlePart(part))
 							.join(""),
 					)}
 				</span>
 			</span>
 		);
 	}
-	return <>{parts.map((part, index) => renderToolTitlePart(part, index))}</>;
+	return (
+		<>
+			{parts.map((part, index) =>
+				renderToolTitlePart(part, "", [], parts[index + 1]),
+			)}
+		</>
+	);
 }
 
 function renderToolTitlePart(
 	part: TranscriptMessageTitlePart,
-	index: number,
 	suffix = "",
 	snippets: CodeSnippet[] = [],
+	nextPart?: TranscriptMessageTitlePart,
 ) {
 	if (!part.highlight) {
-		return <span class={toolTitlePartClass(part, index)}>{part.text}</span>;
+		return <span class={toolTitlePartClass(part, nextPart)}>{part.text}</span>;
 	}
 	const rendered = renderInlineCode(
 		part.highlight === "javascript" ? part.text.trimEnd() : part.text,
@@ -291,7 +296,7 @@ function renderToolTitlePart(
 	);
 	return (
 		<span
-			class={toolTitlePartClass(part, index)}
+			class={toolTitlePartClass(part, nextPart)}
 			data-hl-palette={rendered.palette || undefined}
 		>
 			{raw(rendered.html)}
@@ -404,9 +409,23 @@ function AttachmentFileIcon(props: { kind: AttachmentFileKind }) {
 	);
 }
 
-function toolTitlePartClass(part: TranscriptMessageTitlePart, index: number): string {
+function needsTitlePartGap(
+	part: TranscriptMessageTitlePart,
+	nextPart: TranscriptMessageTitlePart | undefined,
+): boolean {
+	if (!nextPart) return false;
+	if (part.text.endsWith(" ")) return false;
+	if (nextPart.text.startsWith(":") || nextPart.text.startsWith(" ")) return false;
+	if (nextPart.highlight === "yaml") return false;
+	return !isBlockInputPart(nextPart);
+}
+
+function toolTitlePartClass(
+	part: TranscriptMessageTitlePart,
+	nextPart?: TranscriptMessageTitlePart,
+): string {
 	const classes = [];
-	if (index === 0 && !part.mono) classes.push("tool-title-gap");
+	if (needsTitlePartGap(part, nextPart)) classes.push("tool-title-gap");
 	if (part.mono) classes.push("tool-title-mono");
 	if (part.highlight) classes.push(`tool-title-${part.highlight}`);
 	if (part.inline) classes.push("tool-title-inline");
@@ -1402,8 +1421,8 @@ function renderToolMessage(
 					{hasBlockInput && (
 						<div class="tool-output-surface tool-input-surface">
 							<pre class="tool-input-code">
-								{blockInputParts.map((part, index) =>
-									renderToolTitlePart(part, index, "", snippets),
+								{blockInputParts.map((part) =>
+									renderToolTitlePart(part, "", snippets),
 								)}
 							</pre>
 						</div>

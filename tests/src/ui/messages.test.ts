@@ -805,3 +805,45 @@ test("user messages render inline video previews for existing files and fall bac
 		await rm(workspace, { recursive: true });
 	}
 });
+
+test("tool titles space adjacent inline parts while keeping attached line ranges tight", () => {
+	const store = new AppStore();
+	const renderer = new MessageRenderService(store, () => {});
+	store.transcript.replaceMessages([
+		{
+			role: "tool",
+			title: "fetch https://example.com",
+			titleParts: [
+				{ text: "fetch" },
+				{ text: "https://example.com", tone: "accent", mono: true },
+				{ text: "body", tone: "muted", mono: true },
+			],
+			text: "",
+			state: "success",
+			timestamp: new Date(0),
+		},
+		{
+			role: "tool",
+			title: "read src/app.ts:1-10",
+			titleParts: [
+				{ text: "read" },
+				{ text: "src/app.ts", tone: "accent", mono: true },
+				{ text: ":1-10", tone: "muted", mono: true },
+			],
+			text: "",
+			state: "success",
+			timestamp: new Date(0),
+		},
+	]);
+	const [fetchMsg, readMsg] = store.transcript.allMessages;
+	const fetchHtml = renderer.renderMessageElement(fetchMsg.id)!;
+	const readHtml = renderer.renderMessageElement(readMsg.id)!;
+	assertStringIncludes(
+		fetchHtml,
+		'<span class="tool-title-gap">fetch</span><span class="tool-title-gap tool-title-mono tool-title-accent">https://example.com</span><span class="tool-title-mono tool-title-muted">body</span>',
+	);
+	assertStringIncludes(
+		readHtml,
+		'<span class="tool-title-gap">read</span><span class="tool-title-mono tool-title-accent">src/app.ts</span><span class="tool-title-mono tool-title-muted">:1-10</span>',
+	);
+});
