@@ -28,7 +28,8 @@ test("quoted file completions keep cursor inside directory quotes and consume cl
 	const dirDone = completeFileValue("see @sp", firstMatch, '"space dir/"');
 	assertEquals(dirDone, { text: 'see "space dir/"', cursor: 15 });
 
-	const continuation = { start: firstMatch.start, isQuoted: true };
+	assertEquals(firstMatch.start, 4);
+	const continuation = { start: 4, isQuoted: true };
 	assertEquals(
 		extractFilePrefix(dirDone.text, dirDone.cursor, continuation)?.query,
 		'"space dir/',
