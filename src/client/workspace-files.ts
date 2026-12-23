@@ -110,6 +110,7 @@ export function createWorkspaceFiles(options: WorkspaceFilesOptions) {
 	let previewRevision: string | undefined;
 	let mode: "preview" | "source" = "source";
 	let selectedFilePath: string | undefined;
+	let loadingFilePath: string | undefined;
 	let draft = "";
 	let dirty = false;
 	let wrap = true;
@@ -326,6 +327,7 @@ export function createWorkspaceFiles(options: WorkspaceFilesOptions) {
 
 	function clearCurrentFile(): void {
 		fileGeneration += 1;
+		loadingFilePath = undefined;
 		stopEditing();
 		current = undefined;
 		preview = undefined;
@@ -385,12 +387,15 @@ export function createWorkspaceFiles(options: WorkspaceFilesOptions) {
 
 	async function openFile(path: string): Promise<void> {
 		visible = true;
+		loadingFilePath = path;
 		await loadFiles(false, false);
-		for (const selectedPath of tree.getSelectedPaths()) {
-			tree.getItem(selectedPath)?.deselect();
+		if (loadingFilePath !== path) return;
+		clearTreeSelection();
+		if (tree.getItem(path)) {
+			withoutSelectionCallback(() => revealWorkspaceTreePath(tree, path));
 		}
-		if (tree.getItem(path)) revealWorkspaceTreePath(tree, path);
-		else await selectFile(path);
+		loadingFilePath = undefined;
+		await selectFile(path);
 	}
 
 	function refresh(treeChanged = true): void {
@@ -499,8 +504,18 @@ export function createWorkspaceFiles(options: WorkspaceFilesOptions) {
 			loadedPaths = data.paths;
 			treeDirty = false;
 			// Linked files need not appear in the workspace tree. Keep the open
-			// file (including unavailable previews) selected when the tree refreshes.
-			if (selectedFilePath) {
+			// or pending file selected when the tree refreshes.
+			const activePath = loadingFilePath ?? selectedFilePath;
+			if (activePath) {
+				if (
+					tree.getItem(activePath) &&
+					!tree.getSelectedPaths().includes(activePath)
+				) {
+					clearTreeSelection();
+					withoutSelectionCallback(() =>
+						revealWorkspaceTreePath(tree, activePath),
+					);
+				}
 				if (current) setStatus(formatBytes(current.size));
 				return;
 			}
@@ -526,7 +541,7 @@ export function createWorkspaceFiles(options: WorkspaceFilesOptions) {
 	}
 
 	async function selectFile(path: string): Promise<void> {
-		if (selectedFilePath === path) return;
+		if (selectedFilePath === path || loadingFilePath === path) return;
 		if (
 			dirty &&
 			!(await requestConfirmation({
@@ -542,6 +557,7 @@ export function createWorkspaceFiles(options: WorkspaceFilesOptions) {
 			return;
 		}
 		const generation = ++fileGeneration;
+		loadingFilePath = path;
 		stopEditing();
 		current = undefined;
 		preview = undefined;
@@ -586,6 +602,8 @@ export function createWorkspaceFiles(options: WorkspaceFilesOptions) {
 			setStatus("");
 			showEmpty(errorMessage(error));
 			syncToolbar();
+		} finally {
+			if (generation === fileGeneration) loadingFilePath = undefined;
 		}
 	}
 

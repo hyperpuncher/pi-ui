@@ -950,7 +950,7 @@ export async function openLinkedWorkspaceFile(
 ): Promise<void> {
 	if (linkedWorkspacePath !== workspacePath)
 		throw new Error("The workspace changed. Open the file link again.");
-	visibility.open();
+	visibility.open("files");
 	setPanelMode("files");
 	showMobileDetail();
 	await workspaceFiles.openFile(path);
@@ -1290,9 +1290,11 @@ function createWorkspaceVisibility(
 ) {
 	let open = false;
 	const openWorkspaces = new Set<string>();
-	const requestOpen = (open: boolean) => {
+	const requestOpen = (open: boolean, tab?: "files" | "git") => {
 		app.dispatchEvent(
-			new CustomEvent("pi-ui-workspace-review-open", { detail: { open } }),
+			new CustomEvent("pi-ui-workspace-review-open", {
+				detail: { open, tab },
+			}),
 		);
 	};
 	const applyOpen = (next: boolean) => {
@@ -1306,7 +1308,7 @@ function createWorkspaceVisibility(
 		applyOpen,
 		close: () => requestOpen(false),
 		isOpen: () => open,
-		open: () => requestOpen(true),
+		open: (tab?: "files" | "git") => requestOpen(true, tab),
 		setWorkspace(next: string) {
 			if (workspacePath === next) return;
 			workspacePath = next;

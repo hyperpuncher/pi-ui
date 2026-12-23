@@ -239,9 +239,10 @@ export function renderPage(
 							payload: { slashSearch: $.slashSearch },
 						})
 					}
-					data-on:pi-ui-workspace-review-open={(evt) =>
-						($._workspaceReviewOpen = evt.detail.open)
-					}
+					data-on:pi-ui-workspace-review-open={(evt) => {
+						if (evt.detail.tab) $._workspaceReviewTab = evt.detail.tab;
+						$._workspaceReviewOpen = evt.detail.open;
+					}}
 					data-signals:_workspace-review-open__ifmissing={false}
 					data-init={() =>
 						ds.get(`${endpoints.stream}?${streamQuery}`, {

@@ -98,7 +98,10 @@ declare module "frag" {
 		"pi-ui-picker-close": Event;
 		"pi-ui-file-close": Event;
 
-		"pi-ui-workspace-review-open": CustomEvent<{ open: boolean }>;
+		"pi-ui-workspace-review-open": CustomEvent<{
+			open: boolean;
+			tab?: "files" | "git";
+		}>;
 		"pi-ui-workspace-review-detail": CustomEvent<boolean>;
 		"pi-ui-keybind": CustomEvent<KeybindId>;
 		"pi-ui-tree-open": Event;
