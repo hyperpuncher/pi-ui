@@ -318,6 +318,12 @@ export function createWorkspaceFiles(options: WorkspaceFilesOptions) {
 		}
 	}
 
+	function resetScroll(): void {
+		viewHost.scrollTo({ top: 0, left: 0, behavior: "instant" });
+		previewHost.scrollTo({ top: 0, left: 0, behavior: "instant" });
+		viewer.setCodeScrollLeft(0);
+	}
+
 	function clearCurrentFile(): void {
 		fileGeneration += 1;
 		stopEditing();
@@ -331,6 +337,7 @@ export function createWorkspaceFiles(options: WorkspaceFilesOptions) {
 		pathLabel.textContent = "Select a file";
 		setStatus("");
 		showEmpty("Open a file from the workspace");
+		resetScroll();
 		syncToolbar();
 	}
 
@@ -561,11 +568,13 @@ export function createWorkspaceFiles(options: WorkspaceFilesOptions) {
 			if ("contents" in file) {
 				current = file;
 				draft = file.contents;
-				if (mode === "source") await renderSource(generation);
-				else renderPreview();
 			} else {
 				draft = "";
+			}
+			if (mode === "source") await renderSource(generation, true);
+			else {
 				renderPreview();
+				resetScroll();
 			}
 			syncToolbar();
 		} catch (error) {
@@ -591,7 +600,10 @@ export function createWorkspaceFiles(options: WorkspaceFilesOptions) {
 		syncToolbar();
 	}
 
-	async function renderSource(generation: number): Promise<void> {
+	async function renderSource(
+		generation: number,
+		shouldResetScroll = false,
+	): Promise<void> {
 		if (!current) return;
 		clearFontPreview();
 		previewHost.replaceChildren();
@@ -608,6 +620,7 @@ export function createWorkspaceFiles(options: WorkspaceFilesOptions) {
 			name: current.path,
 		};
 		viewer.render({ file, containerWrapper: viewHost });
+		if (shouldResetScroll) resetScroll();
 		await startEditing(generation);
 	}
 

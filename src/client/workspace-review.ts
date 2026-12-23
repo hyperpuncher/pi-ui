@@ -160,6 +160,7 @@ let workingItems: ReviewItem[] = [];
 let workingRequest: AbortController | undefined;
 let workingKey: string | undefined;
 let workingError: string | undefined;
+let publishedViewKey: string | undefined;
 let items = workingItems;
 let itemsByPath = itemMap(items);
 let initializedSelection = snapshot.revision !== "git-unloaded";
@@ -677,11 +678,21 @@ function publish(): void {
 				? [itemsByPath.get(selection.path)!]
 				: [];
 	if (visible.length === 0) {
+		publishedViewKey = undefined;
 		viewer?.setItems([]);
 		showEmpty(emptyMessage());
 		return;
 	}
 	showEmpty();
+	const viewKey = JSON.stringify([
+		workspacePath,
+		selection.kind,
+		selection.kind === "commit" ? selection.hash : null,
+		mode,
+		mode === "selected" ? (selection.path ?? null) : null,
+	]);
+	const viewChanged = publishedViewKey !== undefined && viewKey !== publishedViewKey;
+	publishedViewKey = viewKey;
 	if (!viewer) {
 		observedDiffLayout = effectiveLayout();
 		const options = viewerOptions();
@@ -692,6 +703,17 @@ function publish(): void {
 		updateViewerOptions();
 	}
 	viewer.setItems(visible);
+	if (viewChanged) {
+		if (diffRoot.clientHeight > 0) {
+			viewer.scrollTo({
+				type: "position",
+				position: 0,
+				behavior: "instant",
+			});
+		} else {
+			diffRoot.scrollTop = 0;
+		}
+	}
 }
 
 function createItems(
