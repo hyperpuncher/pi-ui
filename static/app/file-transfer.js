@@ -482,7 +482,10 @@ function removeAttachment(path, targetKey) {
 	const [attachment] = attachments.splice(index, 1);
 	revokePreviewUrl(attachment.previewUrl);
 	if (attachments.length === 0) attachmentsBySession.delete(targetKey);
-	if (targetKey === activeSessionKey()) renderAttachments();
+	if (targetKey === activeSessionKey()) {
+		renderAttachments();
+		promptInput()?.focus({ preventScroll: true });
+	}
 }
 
 function renderAttachments() {
@@ -506,6 +509,7 @@ function renderAttachment(attachment, targetKey) {
 	const previewKind = attachment.previewUrl ? attachment.previewKind : undefined;
 	item.className = `prompt-attachment prompt-attachment-${previewKind ?? "file"}`;
 	item.setAttribute("aria-label", `Remove ${name}`);
+	item.addEventListener("mousedown", (event) => event.preventDefault());
 	item.addEventListener("click", () => removeAttachment(attachment.path, targetKey));
 	if (previewKind === "image") {
 		const preview = document.createElement("span");
