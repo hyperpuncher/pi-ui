@@ -1,4 +1,4 @@
-name: Verify
+name: ci
 
 on:
     push:
@@ -7,25 +7,25 @@ on:
     pull_request:
 
 jobs:
-    verify:
+    ci:
         runs-on: ubuntu-26.04
         timeout-minutes: 15
         steps:
             - uses: actions/checkout@v7
             - uses: oven-sh/setup-bun@v2
-            - name: Install dependencies
+            - name: install dependencies
               run: bun ci
-            - name: Build assets
+            - name: build assets
               run: bun run assets:build
-            - name: Check formatting
+            - name: check formatting
               run: bun run fmt:check
-            - name: Lint
+            - name: lint
               run: bun run lint
-            - name: Check
+            - name: check
               run: bun run check
-            - name: Test
+            - name: test
               run: bun run test
-            - name: Test (AOT)
+            - name: test (AOT)
               run: bun run test:aot
-            - name: Build executable
+            - name: build executable
               run: bun scripts/build.ts
