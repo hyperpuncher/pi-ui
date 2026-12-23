@@ -23,6 +23,7 @@ keyboard-first minimal gui for [`pi`](https://pi.dev)
 - markdown, syntax highlighting, and rich diffs
 - diagrams and charts
 - file attachments with image previews
+- built-in `fetch_url` web reader
 - tos-compliant antigravity provider via `agy acp`
 
 ## built with
@@ -32,6 +33,7 @@ keyboard-first minimal gui for [`pi`](https://pi.dev)
 - [`frag`](https://github.com/hyperpuncher/frag)
 - [`pierre-diffs`](https://diffs.com/)
 - [`pele`](https://github.com/obsidianmd/pele)
+- [`yoink`](https://github.com/hyperpuncher/yoink)
 
 ## try
 
@@ -222,6 +224,12 @@ all options with their defaults:
 	"theme": "system",
 	"toolOutputHidden": true,
 	"toolbarHidden": false,
+	"tools": {
+		"codemode": true,
+		"fetchUrl": true,
+		"mcp": true,
+		"renderHtml": true
+	},
 	"updates": "auto"
 }
 ```

@@ -7,13 +7,32 @@ import {
 	parseSessionSidebarConfig,
 	type SessionSidebarConfig,
 } from "#src/session-sidebar-types.ts";
-import { isBoolean, type JsonObject } from "#src/utils/type-guards.ts";
+import {
+	isBoolean,
+	isJsonObject,
+	type JsonObject,
+	type JsonValue,
+} from "#src/utils/type-guards.ts";
 import { defaultWorkspaceReviewPreferences } from "#src/workspace-review-types.ts";
 
 export const appConfigSchemaUrl = "https://pi-ui.app/config.schema.json";
 
 export type AppTheme = "system" | "light" | "dark";
 export type UpdateMode = "auto" | "check" | "off";
+
+export type ToolsConfig = Readonly<{
+	codemode: boolean;
+	fetchUrl: boolean;
+	mcp: boolean;
+	renderHtml: boolean;
+}>;
+
+export const defaultToolsConfig: ToolsConfig = {
+	codemode: true,
+	fetchUrl: true,
+	mcp: true,
+	renderHtml: true,
+};
 
 type AppPreferences = Readonly<{
 	keybindHints: boolean;
@@ -49,6 +68,16 @@ function parseUpdateMode(config: JsonObject): UpdateMode {
 	}
 	if (config.updateCheck === false) return "off";
 	return defaultAppPreferences.updates;
+}
+
+export function parseToolsConfig(value: JsonValue | undefined): ToolsConfig {
+	const record = isJsonObject(value) ? value : {};
+	return {
+		codemode: booleanOrDefault(record.codemode, defaultToolsConfig.codemode),
+		fetchUrl: booleanOrDefault(record.fetchUrl, defaultToolsConfig.fetchUrl),
+		mcp: booleanOrDefault(record.mcp, defaultToolsConfig.mcp),
+		renderHtml: booleanOrDefault(record.renderHtml, defaultToolsConfig.renderHtml),
+	};
 }
 
 export function parseAppPreferences(config: JsonObject): AppPreferences {
@@ -95,6 +124,7 @@ export function defaultAppConfig() {
 		theme: defaultAppPreferences.theme,
 		toolOutputHidden: defaultAppPreferences.toolOutputHidden,
 		toolbarHidden: defaultAppPreferences.toolbarHidden,
+		tools: { ...defaultToolsConfig },
 		updates: defaultAppPreferences.updates,
 	};
 }

@@ -8,12 +8,15 @@ const RENDER_HTML_MCP_TOOL = "mcp_pi-ui_render_html";
 export const RENDER_HTML_PI_TOOL = "render_html";
 const CODEMODE_MCP_TOOL = "mcp_pi-ui_codemode";
 export const CODEMODE_PI_TOOL = "codemode";
+const FETCH_URL_MCP_TOOL = "mcp_pi-ui_fetch_url";
+export const FETCH_URL_PI_TOOL = "fetch_url";
 const READ_FILE_PI_TOOL = "read";
 export const MCP_REPLAY_PI_TOOL = "mcp";
 export const AGY_REPLAY_PI_TOOL = "agy";
 
 type MappedPiToolName =
 	| typeof CODEMODE_PI_TOOL
+	| typeof FETCH_URL_PI_TOOL
 	| typeof RENDER_HTML_PI_TOOL
 	| typeof READ_FILE_PI_TOOL
 	| typeof MCP_REPLAY_PI_TOOL
@@ -21,6 +24,7 @@ type MappedPiToolName =
 
 export const AGY_REPLAY_TOOL_SET: ReadonlySet<string> = new Set([
 	CODEMODE_PI_TOOL,
+	FETCH_URL_PI_TOOL,
 	RENDER_HTML_PI_TOOL,
 	READ_FILE_PI_TOOL,
 	MCP_REPLAY_PI_TOOL,
@@ -70,6 +74,23 @@ export function normalizeAgyToolCall(
 	const code = typeof codemodePayload?.code === "string" ? codemodePayload.code : "";
 	if (code.trim()) {
 		return { id, name: CODEMODE_PI_TOOL, arguments: { code } };
+	}
+
+	const fetchUrlPayload = extractMcpPayload(
+		update,
+		FETCH_URL_MCP_TOOL,
+		FETCH_URL_PI_TOOL,
+	);
+	const fetchUrl = isString(fetchUrlPayload?.url) ? fetchUrlPayload.url.trim() : "";
+	if (fetchUrl) {
+		const selector = isString(fetchUrlPayload?.selector)
+			? fetchUrlPayload.selector.trim()
+			: "";
+		return {
+			id,
+			name: FETCH_URL_PI_TOOL,
+			arguments: { url: fetchUrl, ...(selector ? { selector } : {}) },
+		};
 	}
 
 	const raw = asRecord(update.rawInput ?? update.args);

@@ -34,6 +34,7 @@ import { getAgentDir } from "#pi/config.js";
 import { loadMcpConfig } from "#pi/extensions/mcp/config.js";
 import { htmlToolGuideline } from "#src/agent/html-extension.ts";
 import { piUiSection } from "#src/agent/prompt-extension.ts";
+import { defaultToolsConfig, type ToolsConfig } from "#src/config-schema.ts";
 import { errorMessage } from "#src/utils/errors.ts";
 
 import {
@@ -60,6 +61,7 @@ import {
 	AGY_REPLAY_TOOL_SET,
 	CODEMODE_PI_TOOL,
 	extractAgyToolResult,
+	FETCH_URL_PI_TOOL,
 	MCP_REPLAY_PI_TOOL,
 	normalizeAgyToolCall,
 	type NormalizedAgyToolCall,
@@ -178,8 +180,24 @@ export function loadConfiguredMcpServers(options?: {
 	return result;
 }
 
-const PI_UI_SYSTEM_PROMPT_APPEND = `${piUiSection}
-Prefer \`mcp_pi-ui_codemode\` for shell, file, and search work (batches with \`Promise.all\`). ${htmlToolGuideline("`mcp_pi-ui_render_html`")}. Use \`read_file\` only for viewing image files on disk.`;
+function buildPiUiSystemPromptAppend(toolsConfig: ToolsConfig): string {
+	const hints: string[] = [];
+	if (toolsConfig.codemode) {
+		hints.push(
+			"Prefer `mcp_pi-ui_codemode` for shell, file, and search work (batches with `Promise.all`).",
+		);
+	}
+	if (toolsConfig.renderHtml) {
+		hints.push(`${htmlToolGuideline("`mcp_pi-ui_render_html`")}.`);
+	}
+	if (toolsConfig.fetchUrl) {
+		hints.push("Use `mcp_pi-ui_fetch_url` to read web pages as clean Markdown.");
+	}
+	if (toolsConfig.codemode) {
+		hints.push("Use `read_file` only for viewing image files on disk.");
+	}
+	return hints.length > 0 ? `${piUiSection}\n${hints.join(" ")}` : piUiSection;
+}
 
 interface PersistedAcpSession {
 	sessionId: string;
@@ -406,20 +424,29 @@ export function createAntigravityReplayBridge(): AntigravityReplayBridge {
 
 export function createAntigravityExtension(
 	replay?: AntigravityReplayBridge,
+	toolsConfig: ToolsConfig = defaultToolsConfig,
 ): InlineExtension {
 	return {
 		name: ANTIGRAVITY_PROVIDER_ID,
 		builtin: true,
 		hidden: true,
-		factory: (pi: ExtensionAPI) => antigravityAcpExtension(pi, replay),
+		factory: (pi: ExtensionAPI) =>
+			antigravityAcpExtension(pi, replay, { toolsConfig }),
 	};
 }
 
 export function antigravityAcpExtension(
 	pi: ExtensionAPI,
 	replay?: AntigravityReplayBridge,
-	options?: { agyBin?: string; agyArgsPrefix?: readonly string[] },
+	options?: {
+		agyBin?: string;
+		agyArgsPrefix?: readonly string[];
+		toolsConfig?: ToolsConfig;
+	},
 ): void {
+	const toolsConfig = options?.toolsConfig ?? defaultToolsConfig;
+	const hasPiUiMcpTools =
+		toolsConfig.codemode || toolsConfig.renderHtml || toolsConfig.fetchUrl;
 	const agyBin = options?.agyBin || process.env.AGY_BIN || "agy";
 	const agyArgsPrefix = options?.agyArgsPrefix ?? [];
 	if (!options?.agyBin && !process.env.AGY_BIN && !Bun.which(agyBin)) return;
@@ -480,8 +507,9 @@ export function antigravityAcpExtension(
 			const current = pi.getActiveTools();
 			savedNonAgyTools = current;
 			const next = new Set(current);
-			next.add(CODEMODE_PI_TOOL);
-			next.add(RENDER_HTML_PI_TOOL);
+			if (toolsConfig.codemode) next.add(CODEMODE_PI_TOOL);
+			if (toolsConfig.renderHtml) next.add(RENDER_HTML_PI_TOOL);
+			if (toolsConfig.fetchUrl) next.add(FETCH_URL_PI_TOOL);
 			for (const toolName of [MCP_REPLAY_PI_TOOL, AGY_REPLAY_PI_TOOL]) {
 				next.add(toolName);
 			}
@@ -498,35 +526,43 @@ export function antigravityAcpExtension(
 	let mcpServer: PiUiMcpServer | undefined;
 	let client: AcpClient | undefined;
 
+	const configuredMcpServers = (): AcpMcpServer[] =>
+		toolsConfig.mcp
+			? loadConfiguredMcpServers({
+					cwd: currentCwd,
+					projectTrusted: currentCtx?.isProjectTrusted?.() ?? false,
+				})
+			: [];
+
 	const buildMcpServers = (): AcpMcpServer[] => [
-		{
-			type: "http",
-			name: RESERVED_MCP_SERVER_NAME,
-			url: (mcpServer ??= startPiUiMcpServer(
-				() => currentCwd,
-				() => currentCtx,
-				(customType, data) => pi.appendEntry(customType, data),
-			)).url,
-			headers: [],
-		},
-		...loadConfiguredMcpServers({
-			cwd: currentCwd,
-			projectTrusted: currentCtx?.isProjectTrusted?.() ?? false,
-		}),
+		...(hasPiUiMcpTools
+			? [
+					{
+						type: "http" as const,
+						name: RESERVED_MCP_SERVER_NAME,
+						url: (mcpServer ??= startPiUiMcpServer(
+							() => currentCwd,
+							() => currentCtx,
+							(customType, data) => pi.appendEntry(customType, data),
+							toolsConfig,
+						)).url,
+						headers: [],
+					},
+				]
+			: []),
+		...configuredMcpServers(),
 	];
 
 	async function ensureClient(): Promise<AcpClient> {
 		if (client) return client;
-		const configuredMcpNames = loadConfiguredMcpServers({
-			cwd: currentCwd,
-			projectTrusted: currentCtx?.isProjectTrusted?.() ?? false,
-		}).map((s) => s.name);
 		const agentName =
 			process.env.AGY_AGENT !== undefined
 				? process.env.AGY_AGENT || undefined
-				: options?.agyBin
+				: options?.agyBin || !toolsConfig.codemode
 					? undefined
-					: await ensureMinimalAgentConfig(configuredMcpNames);
+					: await ensureMinimalAgentConfig(
+							configuredMcpServers().map((s) => s.name),
+						);
 		client = new AcpClient({
 			command: agyBin,
 			args: [
@@ -953,9 +989,9 @@ export function antigravityAcpExtension(
 		}
 
 		const sessionOptions = {
-			systemPromptAppend: PI_UI_SYSTEM_PROMPT_APPEND,
+			systemPromptAppend: buildPiUiSystemPromptAppend(toolsConfig),
 			mcpServers: buildMcpServers(),
-			eagerMcpServers: [RESERVED_MCP_SERVER_NAME],
+			eagerMcpServers: hasPiUiMcpTools ? [RESERVED_MCP_SERVER_NAME] : [],
 		};
 
 		const state = currentCtx ? readPersistedSessionState(currentCtx) : undefined;

@@ -14,6 +14,15 @@ import { executeCodemode } from "#pi/extensions/codemode/execute.js";
 import { createCodemodeToolDefinition } from "#pi/extensions/codemode/tool.js";
 import { contentToText } from "#src/agent/content-text.ts";
 import {
+	createFetchUrlToolDefinition,
+	fetchUrl,
+	fetchUrlToolDescription,
+	fetchUrlToolName,
+	fetchUrlToolParameters,
+	formatFetchUrlText,
+	parseFetchUrlOptions,
+} from "#src/agent/fetch-url-extension.ts";
+import {
 	htmlToolDescription,
 	htmlToolName,
 	htmlToolParameters,
@@ -21,6 +30,7 @@ import {
 	loadValidatedHtmlPage,
 } from "#src/agent/html-extension.ts";
 import { createBunReadToolDefinition } from "#src/agent/read-tool.ts";
+import { defaultToolsConfig, type ToolsConfig } from "#src/config-schema.ts";
 import { errorMessage } from "#src/utils/errors.ts";
 import { asRecord, isRecord } from "#src/utils/type-guards.ts";
 
@@ -104,6 +114,7 @@ async function runPiCodemode(
 	appendEntry: ((customType: string, data?: unknown) => void) | undefined,
 	code: string,
 	signal: AbortSignal,
+	toolsConfig: ToolsConfig,
 	onTrace: (calls: RecordedNestedCall[]) => void,
 ): Promise<{ content: McpContentBlock[]; isError?: boolean }> {
 	const calls: RecordedNestedCall[] = [];
@@ -124,6 +135,7 @@ async function runPiCodemode(
 			createBashToolDefinition(cwd),
 			createWriteToolDefinition(cwd),
 			createEditToolDefinition(cwd),
+			...(toolsConfig.fetchUrl ? [createFetchUrlToolDefinition()] : []),
 		],
 		() => baseCtx as unknown as ExtensionToolContext,
 	);
@@ -231,13 +243,31 @@ const RENDER_HTML_TOOL = {
 	inputSchema: htmlToolParameters,
 };
 
-const PI_CODEMODE_DEF = createCodemodeToolDefinition({ models: true });
-const CODEMODE_TOOL = {
-	name: PI_CODEMODE_DEF.name,
+const FETCH_URL_TOOL = {
+	name: fetchUrlToolName,
 	_meta: { "antigravity/alwaysLoad": true },
-	description: `${PI_CODEMODE_DEF.description}\nAvailable tools: \`read({ path, offset?, limit? })\`, \`bash({ command, timeout? })\`, \`write({ path, content })\`, \`edit({ path, edits: [{ oldText, newText }] })\`. Keep output under ~9.5 KB (larger output is middle-truncated with full text saved to a temp file). Each call times out after 3m; detach longer commands and poll across calls.`,
-	inputSchema: PI_CODEMODE_DEF.parameters,
+	description: fetchUrlToolDescription,
+	inputSchema: fetchUrlToolParameters,
 };
+
+const PI_CODEMODE_DEF = createCodemodeToolDefinition({ models: true });
+function buildCodemodeTool(toolsConfig: ToolsConfig) {
+	const available = [
+		"`read({ path, offset?, limit? })`",
+		"`bash({ command, timeout? })`",
+		"`write({ path, content })`",
+		"`edit({ path, edits: [{ oldText, newText }] })`",
+		...(toolsConfig.fetchUrl
+			? ["`fetch_url({ url, selector?, full?, timeout? })`"]
+			: []),
+	].join(", ");
+	return {
+		name: PI_CODEMODE_DEF.name,
+		_meta: { "antigravity/alwaysLoad": true },
+		description: `${PI_CODEMODE_DEF.description}\nAvailable tools: ${available}. Keep output under ~9.5 KB (larger output is middle-truncated with full text saved to a temp file). Each call times out after 3m; detach longer commands and poll across calls.`,
+		inputSchema: PI_CODEMODE_DEF.parameters,
+	};
+}
 
 function toolError(id: number | string, text: string) {
 	return {
@@ -251,15 +281,35 @@ export function startPiUiMcpServer(
 	getCwd: () => string,
 	getCtx: () => ExtensionContext | undefined,
 	appendEntry?: (customType: string, data?: unknown) => void,
+	toolsConfig: ToolsConfig = defaultToolsConfig,
 ): PiUiMcpServer {
 	let lastCodemodeTrace: CodemodeTrace | undefined;
 	let lastRenderedHtmlPage: RenderedHtmlPage | undefined;
 	const activeAborts = new Set<AbortController>();
+	const codemodeTool = buildCodemodeTool(toolsConfig);
+	const advertisedTools = [
+		...(toolsConfig.renderHtml ? [RENDER_HTML_TOOL] : []),
+		...(toolsConfig.codemode ? [codemodeTool] : []),
+		...(toolsConfig.fetchUrl ? [FETCH_URL_TOOL] : []),
+	];
 
 	const abortActive = () => {
 		for (const controller of activeAborts) controller.abort();
 		activeAborts.clear();
 	};
+
+	async function withAbort<T>(
+		requestSignal: AbortSignal,
+		run: (signal: AbortSignal) => Promise<T>,
+	): Promise<T> {
+		const controller = new AbortController();
+		activeAborts.add(controller);
+		try {
+			return await run(AbortSignal.any([controller.signal, requestSignal]));
+		} finally {
+			activeAborts.delete(controller);
+		}
+	}
 
 	async function handleToolCall(
 		id: number | string,
@@ -268,20 +318,18 @@ export function startPiUiMcpServer(
 	): Promise<unknown> {
 		const name = params.name;
 		const args = isRecord(params.arguments) ? params.arguments : {};
-		if (name === CODEMODE_TOOL.name) {
+		if (name === codemodeTool.name && toolsConfig.codemode) {
 			const code = typeof args.code === "string" ? args.code : "";
 			if (!code.trim()) return toolError(id, "Code must not be empty.");
-			const controller = new AbortController();
-			activeAborts.add(controller);
-			const signal = AbortSignal.any([controller.signal, requestSignal]);
 			const startedAt = Date.now();
-			try {
-				const result = await runPiCodemode(
+			const result = await withAbort(requestSignal, (signal) =>
+				runPiCodemode(
 					getCwd(),
 					getCtx(),
 					appendEntry,
 					code,
 					signal,
+					toolsConfig,
 					(calls) => {
 						lastCodemodeTrace = {
 							durationMs: Math.max(0, Date.now() - startedAt),
@@ -290,13 +338,29 @@ export function startPiUiMcpServer(
 								: {}),
 						};
 					},
+				),
+			);
+			return { jsonrpc: "2.0", id, result };
+		}
+		if (name === fetchUrlToolName && toolsConfig.fetchUrl) {
+			try {
+				const text = await withAbort(requestSignal, async (signal) =>
+					truncateCodemodeOutput(
+						formatFetchUrlText(
+							await fetchUrl(parseFetchUrlOptions(args, signal)),
+						),
+					),
 				);
-				return { jsonrpc: "2.0", id, result };
-			} finally {
-				activeAborts.delete(controller);
+				return {
+					jsonrpc: "2.0",
+					id,
+					result: { content: [{ type: "text", text }] },
+				};
+			} catch (error) {
+				return toolError(id, errorMessage(error));
 			}
 		}
-		if (name !== htmlToolName) {
+		if (name !== htmlToolName || !toolsConfig.renderHtml) {
 			return toolError(id, `Unknown tool: ${String(name)}`);
 		}
 		try {
@@ -342,7 +406,7 @@ export function startPiUiMcpServer(
 				return {
 					jsonrpc: "2.0",
 					id: req.id,
-					result: { tools: [RENDER_HTML_TOOL, CODEMODE_TOOL] },
+					result: { tools: advertisedTools },
 				};
 			case "tools/call":
 				return await handleToolCall(req.id, req.params ?? {}, requestSignal);

@@ -401,6 +401,33 @@
 			"default": false,
 			"description": "Hide the toolbar"
 		},
+		"tools": {
+			"type": "object",
+			"properties": {
+				"codemode": {
+					"type": "boolean",
+					"default": true,
+					"description": "Enable the codemode JavaScript sandbox tool"
+				},
+				"fetchUrl": {
+					"type": "boolean",
+					"default": true,
+					"description": "Enable the built-in fetch_url web reader tool"
+				},
+				"mcp": {
+					"type": "boolean",
+					"default": true,
+					"description": "Enable configured MCP servers and tools"
+				},
+				"renderHtml": {
+					"type": "boolean",
+					"default": true,
+					"description": "Enable the inline render_html tool"
+				}
+			},
+			"additionalProperties": false,
+			"description": "Enable or disable built-in agent tools and extensions"
+		},
 		"updates": {
 			"enum": [
 				"auto",

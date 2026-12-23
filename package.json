@@ -66,6 +66,7 @@
 		"@earendil-works/pi-coding-agent": "^1.11.0",
 		"@earendil-works/pi-schema": "^1.11.0",
 		"@earendil-works/pi-tui": "^1.11.0",
+		"@hyperpuncher/yoink": "^0.4.4",
 		"@iconify-json/lucide": "^1.2.168",
 		"@pierre/diffs": "^1.7.3",
 		"@pierre/highlights": "^0.7.0",

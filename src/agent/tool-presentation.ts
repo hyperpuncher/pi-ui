@@ -1,4 +1,5 @@
 import { contentToText, summarizeValue } from "#src/agent/content-text.ts";
+import { fetchUrlToolName } from "#src/agent/fetch-url-extension.ts";
 import { htmlToolName, parseHtmlPageEntry } from "#src/agent/html-extension.ts";
 import type {
 	TranscriptMessage,
@@ -46,6 +47,15 @@ export function toolTitleParts(
 		return [
 			{ text: "html" },
 			...(title ? [{ text: title, tone: "accent" } as const] : []),
+		];
+	}
+	if (toolName === fetchUrlToolName) {
+		const url = stringValue(record?.url).trim();
+		const selector = stringValue(record?.selector).trim();
+		return [
+			{ text: "fetch" },
+			...(url ? [{ text: url, tone: "accent", mono: true } as const] : []),
+			...(selector ? [{ text: selector, tone: "muted", mono: true } as const] : []),
 		];
 	}
 	if (isCodeTool(toolName) && isString(record?.code)) {
@@ -96,6 +106,8 @@ export function toolTitle(
 	const mcpTool = mcpToolLabel(toolName);
 	if (mcpTool) return `mcp ${mcpTool}`;
 	if (toolName === htmlToolName) return `html ${stringValue(record?.title)}`.trimEnd();
+	if (toolName === fetchUrlToolName)
+		return `fetch ${stringValue(record?.url).trim()}`.trimEnd();
 	const verb = toolName;
 	const target = toolTarget(toolName, args);
 	return target ? `${verb} ${target}${toolRange(args)}` : verb;

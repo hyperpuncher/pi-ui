@@ -8,7 +8,11 @@ import {
 	type SessionDoneNotification,
 } from "#src/browser-notifications.ts";
 import { defaultCodeThemes, validCodeThemes } from "#src/code-themes.ts";
-import { parseAppPreferences } from "#src/config-schema.ts";
+import {
+	parseAppPreferences,
+	parseToolsConfig,
+	type ToolsConfig,
+} from "#src/config-schema.ts";
 import { defaultFonts, setActiveFonts, validFonts } from "#src/fonts.ts";
 import { parseKeybindOverrides, setActiveKeybinds } from "#src/keybinds.ts";
 import { setCodeThemes } from "#src/pierre-theme.ts";
@@ -60,6 +64,7 @@ export async function createApp(options: CreateAppOptions = {}) {
 	const codeTheme = validCodeThemes(appConfig.codeTheme) ?? defaultCodeThemes();
 	const fonts = validFonts(appConfig.fonts) ?? defaultFonts();
 	const autoTitle = parseAutoTitleConfig(appConfig.autoTitle);
+	const tools = parseToolsConfig(appConfig.tools);
 	const workspaceReviewPreferences = normalizeWorkspaceReviewPreferences(
 		appConfig.gitView,
 	);
@@ -102,6 +107,7 @@ export async function createApp(options: CreateAppOptions = {}) {
 	const host = await RuntimeController.create(store, undefined, {
 		autoTitle,
 		notifySessionDone: onSessionDone,
+		tools,
 		transitionController: transitions,
 	}).catch((error: ErrorOptions["cause"]) => {
 		console.error("Failed to start pi SDK runtime", error);
@@ -135,7 +141,15 @@ export async function createApp(options: CreateAppOptions = {}) {
 		appVersion: staticAssets.version,
 		serveStatic: (request) => staticAssets.serve(request),
 		openWorkspace: (path) =>
-			openWorkspace(path, store, resources, transitions, autoTitle, onSessionDone),
+			openWorkspace(
+				path,
+				store,
+				resources,
+				transitions,
+				autoTitle,
+				tools,
+				onSessionDone,
+			),
 		watchOpenFile: (path) => workspaceReview.watchOpenFile(path),
 	};
 	let disposal: Promise<void> | undefined;
@@ -162,6 +176,7 @@ async function openWorkspace(
 	resources: RouteResources,
 	transitions: SessionTransitionController,
 	autoTitle: AutoTitleConfig,
+	tools: ToolsConfig,
 	onSessionDone: (details: SessionDoneNotification) => void,
 ): Promise<boolean> {
 	const requestedPath = workspacePath.trim();
@@ -175,6 +190,7 @@ async function openWorkspace(
 				autoTitle,
 				notifySessionDone: onSessionDone,
 				refreshWorkspaces: false,
+				tools,
 				transitionController: transitions,
 			});
 			return true;

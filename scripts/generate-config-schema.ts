@@ -234,6 +234,39 @@ const schema = obj(
 				description: "Hide the toolbar",
 			}),
 		),
+		tools: opt(
+			obj(
+				{
+					codemode: opt(
+						bool({
+							default: defaults.tools.codemode,
+							description: "Enable the codemode JavaScript sandbox tool",
+						}),
+					),
+					fetchUrl: opt(
+						bool({
+							default: defaults.tools.fetchUrl,
+							description: "Enable the built-in fetch_url web reader tool",
+						}),
+					),
+					mcp: opt(
+						bool({
+							default: defaults.tools.mcp,
+							description: "Enable configured MCP servers and tools",
+						}),
+					),
+					renderHtml: opt(
+						bool({
+							default: defaults.tools.renderHtml,
+							description: "Enable the inline render_html tool",
+						}),
+					),
+				},
+				{
+					description: "Enable or disable built-in agent tools and extensions",
+				},
+			),
+		),
 		updates: opt(
 			oneOf(["auto", "check", "off"], {
 				default: defaults.updates,

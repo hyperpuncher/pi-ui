@@ -14,7 +14,9 @@ import {
 	createEventBus,
 	createMcpExtension,
 	createToolSearchExtension,
+	type ExtensionFactory,
 	getAgentDir,
+	type InlineExtension,
 	type ModelRuntime,
 	resolveModelScopeWithDiagnostics,
 	SessionManager,
@@ -38,6 +40,7 @@ import {
 	ExtensionUiController,
 	type ExtensionUiSnapshot,
 } from "#src/agent/extension-ui-controller.ts";
+import { fetchUrlExtension } from "#src/agent/fetch-url-extension.ts";
 import { htmlExtension } from "#src/agent/html-extension.ts";
 import { LlamaController } from "#src/agent/llama-controller.ts";
 import { llamaProviderExtension } from "#src/agent/llama-provider-extension.ts";
@@ -93,6 +96,7 @@ import { TranscriptProjector } from "#src/agent/transcript-projector.ts";
 import { type TreeNavigationResult, TreeProjector } from "#src/agent/tree-projector.ts";
 import { UsageController } from "#src/agent/usage-controller.ts";
 import type { SessionDoneNotification } from "#src/browser-notifications.ts";
+import { defaultToolsConfig, type ToolsConfig } from "#src/config-schema.ts";
 import {
 	type AppChatSnapshot,
 	type AppSlashCommand,
@@ -116,28 +120,61 @@ import {
 } from "#src/utils/workspace.ts";
 import type { WorkspaceReviewSnapshot } from "#src/workspace-review-types.ts";
 
-function createExtensionFactories(
+function withDefaultActive(factory: ExtensionFactory): ExtensionFactory {
+	return (pi) =>
+		factory({
+			...pi,
+			registerTool(tool) {
+				pi.registerTool({ ...tool, defaultActive: true });
+			},
+		});
+}
+
+export function createExtensionFactories(
 	antigravityReplay: ReturnType<typeof createAntigravityReplayBridge>,
-) {
-	return [
+	toolsConfig: ToolsConfig = defaultToolsConfig,
+): Array<ExtensionFactory | InlineExtension> {
+	const factories: Array<ExtensionFactory | InlineExtension> = [
 		llamaProviderExtension,
 		promptExtension,
-		antigravityReplay.wrapExtension(htmlExtension),
-		{
-			name: "codemode",
-			factory: antigravityReplay.wrapExtension(createCodemodeExtension()),
-			builtin: true,
-			replaceable: true,
-		},
-		{
-			name: "tool-search",
-			factory: createToolSearchExtension(),
-			builtin: true,
-			replaceable: true,
-		},
-		{ name: "mcp", factory: createMcpExtension(), builtin: true, replaceable: true },
-		createAntigravityExtension(antigravityReplay),
 	];
+	if (toolsConfig.renderHtml) {
+		factories.push(antigravityReplay.wrapExtension(htmlExtension));
+	}
+	if (toolsConfig.fetchUrl) {
+		factories.push({
+			name: "fetch-url",
+			factory: antigravityReplay.wrapExtension(fetchUrlExtension),
+			builtin: true,
+			replaceable: true,
+		});
+	}
+	if (toolsConfig.codemode) {
+		factories.push({
+			name: "codemode",
+			factory: withDefaultActive(
+				antigravityReplay.wrapExtension(createCodemodeExtension()),
+			),
+			builtin: true,
+			replaceable: true,
+		});
+	}
+	factories.push({
+		name: "tool-search",
+		factory: createToolSearchExtension(),
+		builtin: true,
+		replaceable: true,
+	});
+	if (toolsConfig.mcp) {
+		factories.push({
+			name: "mcp",
+			factory: createMcpExtension(),
+			builtin: true,
+			replaceable: true,
+		});
+	}
+	factories.push(createAntigravityExtension(antigravityReplay, toolsConfig));
+	return factories;
 }
 const systemSlashCommands = [
 	{
@@ -249,6 +286,7 @@ export type RuntimeControllerActivationOptions = {
 	dependencies?: RuntimeControllerDependencies;
 	notifySessionDone?: (details: SessionDoneNotification) => void;
 	autoTitle?: AutoTitleConfig;
+	tools?: ToolsConfig;
 };
 
 export class RuntimeController {
@@ -374,7 +412,10 @@ export class RuntimeController {
 			const services = await createAgentSessionServices({
 				cwd,
 				resourceLoaderOptions: {
-					extensionFactories: createExtensionFactories(antigravityReplay),
+					extensionFactories: createExtensionFactories(
+						antigravityReplay,
+						options.tools,
+					),
 					eventBus,
 				},
 			});

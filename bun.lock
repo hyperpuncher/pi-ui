@@ -9,6 +9,7 @@
         "@earendil-works/pi-coding-agent": "^1.11.0",
         "@earendil-works/pi-schema": "^1.11.0",
         "@earendil-works/pi-tui": "^1.11.0",
+        "@hyperpuncher/yoink": "^0.4.4",
         "@iconify-json/lucide": "^1.2.168",
         "@pierre/diffs": "^1.7.3",
         "@pierre/highlights": "^0.7.0",
@@ -100,6 +101,8 @@
     "@earendil-works/pi-tui": ["@earendil-works/pi-tui@1.11.0", "", { "dependencies": { "get-east-asian-width": "1.6.0", "marked": "18.0.11", "marked-cjk-friendly": "0.1.2" } }, "sha512-9o02tJbfWlCpbwZUo/6F/r51kTbqIeM5VirJo2qA7mwbJiM1E6rwsBh465t81JD8vCPdRMSQo98Y3N3Wj/rAfg=="],
 
     "@google/genai": ["@google/genai@3.6.1", "", { "dependencies": { "google-auth-library": "^10.3.0", "p-retry": "^4.6.2", "protobufjs": "^7.6.5", "ws": "^8.21.0" }, "peerDependencies": { "@modelcontextprotocol/sdk": "^1.25.2" }, "optionalPeers": ["@modelcontextprotocol/sdk"] }, "sha512-DQIkZkl+VoZc+RUSaJ41vRuywjQDpP0t/oUf5/ddQhNW6JsPjVULW2EgHmuJ1mrr6ACtrmUdPlqtNXF1yfKySg=="],
+
+    "@hyperpuncher/yoink": ["@hyperpuncher/yoink@0.4.4", "", {}, "sha512-/m1X02OCPnroaDjvHzUevxtu3eU05aQ1ifrlEp2prlPFEUXWm+T5xB7/DxDswaKODRVAbDOJSTfa2rFDzkc0Kw=="],
 
     "@iconify-json/lucide": ["@iconify-json/lucide@1.2.168", "", { "dependencies": { "@iconify/types": "*" } }, "sha512-wxyPaFU/mjTz+3AKZN+bgXshr1bV/t+sHOz4F84NeKDB8w6zkVQPTTefnHuT08DaJL/xWbZGbXPjZ6jc8etIfA=="],
 
