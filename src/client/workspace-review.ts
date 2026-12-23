@@ -96,7 +96,6 @@ const history = requiredElement("review-history");
 const detailHeader = requiredElement("review-detail-header");
 const diffRoot = requiredElement("review-diff-view");
 const fileTreeHost = requiredElement("workspace-file-tree");
-const fileViewRoot = requiredElement("workspace-file-view");
 const empty = requiredElement("review-empty");
 const allButton = requiredButton("review-mode-all");
 const selectedButton = requiredButton("review-mode-selected");
@@ -1096,20 +1095,7 @@ function bindWorkspaceKeyboardNavigation(): void {
 						key: arrow,
 					}),
 				);
-				return;
 			}
-
-			const scrollPane = path.includes(fileViewRoot)
-				? fileViewRoot
-				: path.includes(diffRoot)
-					? diffRoot
-					: undefined;
-			if (!scrollPane) return;
-			event.preventDefault();
-			scrollPane.scrollBy({
-				behavior: "smooth",
-				top: event.code === "KeyJ" ? 100 : -100,
-			});
 		},
 		{ capture: true },
 	);

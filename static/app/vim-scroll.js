@@ -9,7 +9,13 @@ const stepPx = 100;
 const stepDurationMs = 120;
 const firstFrameMs = 17;
 const maxFrameElapsedMs = 1000 / 30;
+const workspaceScrollIds = new Set([
+	"review-diff-view",
+	"workspace-file-view",
+	"workspace-file-preview",
+]);
 let animation;
+let activeTarget;
 let lastFrame = 0;
 let direction = 0;
 let keyHeld = false;
@@ -34,7 +40,7 @@ export function bindVimScroll() {
 			pendingG = false;
 			if (event.code === "KeyG" && !event.shiftKey) {
 				event.preventDefault();
-				scrollTo("top");
+				scrollTo(resolveScrollTarget(event), "top");
 				return;
 			}
 		}
@@ -43,24 +49,38 @@ export function bindVimScroll() {
 			pendingG = true;
 		} else if (event.code === "KeyG" && event.shiftKey) {
 			event.preventDefault();
-			scrollTo("bottom");
+			scrollTo(resolveScrollTarget(event), "bottom");
 		} else if (event.key === "[" || event.key === "]") {
 			event.preventDefault();
 			stopLineScroll();
 			if (event.key === "[") scrollPreviousUser();
 			else scrollNextUser();
-		} else if (event.code === "KeyJ" || event.code === "KeyK") {
+		} else if (!event.shiftKey && (event.code === "KeyJ" || event.code === "KeyK")) {
 			event.preventDefault();
-			scrollBy(event.code === "KeyJ" ? stepPx : -stepPx);
+			scrollBy(
+				resolveScrollTarget(event),
+				event.code === "KeyJ" ? stepPx : -stepPx,
+			);
 		}
 	});
 	document.addEventListener("keyup", (event) => {
 		if (event.code === "KeyJ" || event.code === "KeyK") keyHeld = false;
 	});
+	window.addEventListener("blur", stopLineScroll);
+}
+
+function resolveScrollTarget(event) {
+	for (const node of event.composedPath()) {
+		if (node instanceof HTMLElement && workspaceScrollIds.has(node.id)) {
+			return node;
+		}
+	}
+	const messages = document.getElementById("messages");
+	return messages instanceof HTMLElement ? messages : undefined;
 }
 
 function isTextInputEvent(event) {
-	return isTextInput(event.composedPath()[0]);
+	return event.composedPath().some(isTextInput);
 }
 
 function isTextInput(target) {
@@ -72,9 +92,11 @@ function isTextInput(target) {
 	);
 }
 
-function scrollBy(amount) {
+function scrollBy(target, amount) {
+	if (!target) return;
 	const nextDirection = Math.sign(amount);
-	if (!animation || direction !== nextDirection) {
+	if (!animation || direction !== nextDirection || activeTarget !== target) {
+		activeTarget = target;
 		direction = nextDirection;
 		delta = 0;
 		remainder = 0;
@@ -82,45 +104,46 @@ function scrollBy(amount) {
 	}
 	keyHeld = true;
 	startLineScroll();
-	markUnpinned();
+	if (target.id === "messages") markUnpinned();
 }
 
 function stopLineScroll() {
 	if (animation) cancelAnimationFrame(animation);
 	animation = undefined;
+	activeTarget = undefined;
 	direction = 0;
 	keyHeld = false;
 }
 
-function scrollTo(position) {
+function scrollTo(target, position) {
 	stopLineScroll();
-	if (position === "bottom") {
+	if (!target) return;
+	if (target.id === "messages" && position === "bottom") {
 		scrollBottom();
 		return;
 	}
-	const messages = document.getElementById("messages");
-	if (!(messages instanceof HTMLElement)) return;
-	markUnpinned();
-	messages.scrollTop = 0;
+	if (target.id === "messages") markUnpinned();
+	target.scrollTop =
+		position === "bottom" ? target.scrollHeight - target.clientHeight : 0;
 }
 
 function startLineScroll() {
 	if (animation) return;
 	const tick = (now) => {
-		const messages = document.getElementById("messages");
-		if (!(messages instanceof HTMLElement) || !direction) {
+		if (!activeTarget?.isConnected || !direction) {
 			animation = undefined;
+			activeTarget = undefined;
 			return;
 		}
 		const elapsed = lastFrame
 			? Math.min(Math.max(now - lastFrame, 0), maxFrameElapsedMs)
 			: firstFrameMs;
 		lastFrame = now;
-		const max = messages.scrollHeight - messages.clientHeight;
+		const max = activeTarget.scrollHeight - activeTarget.clientHeight;
 		const wanted = direction * ((stepPx * elapsed) / stepDurationMs) + remainder;
-		const before = messages.scrollTop;
+		const before = activeTarget.scrollTop;
 		const next = Math.max(0, Math.min(before + wanted, max));
-		messages.scrollTop = next;
+		activeTarget.scrollTop = next;
 		const actual = next - before;
 		remainder = wanted - actual;
 		delta += Math.abs(actual);
@@ -129,6 +152,7 @@ function startLineScroll() {
 			delta = 0;
 			remainder = 0;
 			animation = undefined;
+			activeTarget = undefined;
 			return;
 		}
 		animation = requestAnimationFrame(tick);
