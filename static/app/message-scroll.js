@@ -124,20 +124,7 @@ export function stepFollowSpring(position, velocity, target, elapsedMs) {
 function followBottom(messages) {
 	if (followFrame !== undefined || document.hidden) return;
 	reducedMotion ??= window.matchMedia("(prefers-reduced-motion: reduce)");
-	const target = bottomOffset(messages);
-	const distance = target - messages.scrollTop;
-	if (
-		reducedMotion.matches ||
-		distance <= followSnapDistancePx ||
-		distance > messages.clientHeight * 1.5
-	) {
-		messages.scrollTop = target;
-		state.scrollTop = target;
-		scheduleScrollSync();
-		trimOldMessages();
-		return;
-	}
-	let position = messages.scrollTop;
+	let position;
 	let velocity = 0;
 	let lastTime;
 	const step = (time) => {
@@ -146,6 +133,21 @@ function followBottom(messages) {
 		// Read latest target before writing scrollTop so mid-animation DOM growth
 		// starts smoothly on this frame instead of waiting a frame for ResizeObserver.
 		const currentTarget = bottomOffset(messages);
+		if (position === undefined) {
+			position = messages.scrollTop;
+			const distance = currentTarget - position;
+			if (
+				reducedMotion.matches ||
+				distance <= followSnapDistancePx ||
+				distance > messages.clientHeight * 1.5
+			) {
+				messages.scrollTo({ top: currentTarget, behavior: "instant" });
+				state.scrollTop = currentTarget;
+				scheduleScrollSync();
+				trimOldMessages();
+				return;
+			}
+		}
 		const elapsed = frameElapsedMs(time, lastTime);
 		lastTime = time;
 		const next = reducedMotion.matches

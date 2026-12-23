@@ -38,6 +38,8 @@
 	.status-icon[data-state="running"] {
 		--status-arc: 28 100;
 		--status-spin: status-spin;
+
+		will-change: transform;
 	}
 	.status-icon[data-state="success"] {
 		--status-tone: var(--status-success);

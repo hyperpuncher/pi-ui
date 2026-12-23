@@ -213,8 +213,13 @@ export function closePickers(suppressUntilInput = false) {
 
 function closeFilePicker(suppressUntilInput = false) {
 	if (suppressUntilInput) filePickerSuppressUntilInput = true;
+	const wasActive =
+		activeFilePrefix !== undefined ||
+		activeFileContinuation !== undefined ||
+		isFileOpen();
 	activeFilePrefix = undefined;
 	activeFileContinuation = undefined;
+	if (!wasActive) return;
 	const input = promptInput();
 	input?.dispatchEvent(new CustomEvent("pi-ui-file-query", { bubbles: true }));
 	input?.dispatchEvent(new CustomEvent("pi-ui-file-close", { bubbles: true }));
@@ -226,7 +231,11 @@ function isSlashOpen() {
 
 function isPopoverVisible(id) {
 	const popover = document.getElementById(id);
-	return popover instanceof HTMLElement && popover.checkVisibility();
+	return (
+		popover instanceof HTMLElement &&
+		!popover.hidden &&
+		popover.style.display !== "none"
+	);
 }
 
 function visibleRows(selector) {

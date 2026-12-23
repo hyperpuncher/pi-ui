@@ -143,8 +143,10 @@ export function syncPromptMentions(sessionKey) {
 
 	const mirrorKey = `${effectiveValue}\0${verifiedCount}`;
 	if (input === lastMirrorInput && mirrorKey === lastMirrorKey) {
-		mirror.scrollTop = input.scrollTop;
-		mirror.scrollLeft = input.scrollLeft;
+		if (verifiedCount > 0) {
+			mirror.scrollTop = input.scrollTop;
+			mirror.scrollLeft = input.scrollLeft;
+		}
 		return;
 	}
 	lastMirrorInput = input;
