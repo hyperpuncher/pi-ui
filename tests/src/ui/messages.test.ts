@@ -834,10 +834,22 @@ test("tool titles space adjacent inline parts while keeping attached line ranges
 			state: "success",
 			timestamp: new Date(0),
 		},
+		{
+			role: "tool",
+			title: "codemode",
+			titleParts: [
+				{ text: "codemode" },
+				{ text: "await tools.write({});", mono: true, highlight: "javascript" },
+			],
+			text: "",
+			state: "error",
+			timestamp: new Date(0),
+		},
 	]);
-	const [fetchMsg, readMsg] = store.transcript.allMessages;
+	const [fetchMsg, readMsg, codemodeMsg] = store.transcript.allMessages;
 	const fetchHtml = renderer.renderMessageElement(fetchMsg.id)!;
 	const readHtml = renderer.renderMessageElement(readMsg.id)!;
+	const codemodeHtml = renderer.renderMessageElement(codemodeMsg.id)!;
 	assertStringIncludes(
 		fetchHtml,
 		'<span class="tool-title-gap">fetch</span><span class="tool-title-gap tool-title-mono tool-title-accent">https://example.com</span><span class="tool-title-mono tool-title-muted">body</span>',
@@ -845,5 +857,9 @@ test("tool titles space adjacent inline parts while keeping attached line ranges
 	assertStringIncludes(
 		readHtml,
 		'<span class="tool-title-gap">read</span><span class="tool-title-mono tool-title-accent">src/app.ts</span><span class="tool-title-mono tool-title-muted">:1-10</span>',
+	);
+	assertStringIncludes(
+		codemodeHtml,
+		'<span class="tool-title-gap">codemode</span><span class="tool-title-mono tool-title-javascript"',
 	);
 });

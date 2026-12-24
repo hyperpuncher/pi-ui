@@ -416,8 +416,7 @@ function needsTitlePartGap(
 	if (!nextPart) return false;
 	if (part.text.endsWith(" ")) return false;
 	if (nextPart.text.startsWith(":") || nextPart.text.startsWith(" ")) return false;
-	if (nextPart.highlight === "yaml") return false;
-	return !isBlockInputPart(nextPart);
+	return nextPart.highlight !== "yaml";
 }
 
 function toolTitlePartClass(
