@@ -92,7 +92,7 @@ test("session sidebar puts all older dates in one disclosure while preserving sh
 	assertStringIncludes(archive, "Earlier session");
 	assertFalse(archive.includes("Today session"));
 	assertFalse(/<details[^>]*\bopen(?:\s|=|>)/.test(html));
-	assertStringIncludes(html, "evt.code === 'Digit3'");
+	assertStringIncludes(html, 'data-session-shortcut="3"');
 });
 
 test("session sidebar archive respects disabled and day threshold settings", () => {
@@ -164,16 +164,12 @@ test("session sidebar assigns shortcuts to only the first nine sessions", () => 
 		}),
 	);
 
-	assertStringIncludes(html, "evt.code === 'Digit1'");
-	assertStringIncludes(html, "evt.code === 'Digit9'");
-	// The sidebar only handles ctrl+number while no session picker is open.
-	assertStringIncludes(
-		html,
-		"!(document.getElementById('session-dialog')?.matches(':popover-open'))",
-	);
+	assertStringIncludes(html, 'data-session-shortcut="1"');
+	assertStringIncludes(html, 'data-session-shortcut="9"');
+	assertEquals(html.match(/data-on:keydown__window=/g)?.length, 1);
 	assertStringIncludes(html, ">1</kbd>");
 	assertStringIncludes(html, ">9</kbd>");
-	assertFalse(html.includes("Digit10"));
+	assertFalse(html.includes('data-session-shortcut="10"'));
 });
 
 test("session sidebar groups pinned sessions above recent and excludes them from archive", () => {

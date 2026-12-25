@@ -13,15 +13,6 @@ export function hasPrimaryModifier(
 		: event.ctrlKey && !event.metaKey;
 }
 
-export function primaryModifierExpression(
-	event = "evt",
-	os: OperatingSystem = operatingSystem,
-): string {
-	return os === "darwin"
-		? `${event}.metaKey && !${event}.ctrlKey`
-		: `${event}.ctrlKey && !${event}.metaKey`;
-}
-
 export function formatShortcut(shortcut: string): string {
 	return shortcut.replace(/^ctrl\b/i, primaryModifierKey);
 }

@@ -17,7 +17,7 @@ import {
 	renderWorkspacePicker,
 	renderWorktreePicker,
 } from "#src/ui/prompt-pickers.tsx";
-import { assertFalse, assertStringIncludes } from "#testing/assertions";
+import { assertEquals, assertFalse, assertStringIncludes } from "#testing/assertions";
 import { appRenderSnapshot } from "#tests/src/ui/test-fixtures.ts";
 
 test("slash picker anchors its selected result nearest the prompt", () => {
@@ -195,12 +195,9 @@ test("background sessions expose statuses and shortcuts", () => {
 	assertStringIncludes(html, 'aria-label="Background session completed"');
 	assertStringIncludes(html, '<kbd class="kbd">1</kbd>');
 	assertStringIncludes(html, '<kbd class="kbd">2</kbd>');
-	assertStringIncludes(html, "evt.code === 'Digit1'");
-	// The picker owns ctrl+number while its dialog is open, using the filtered order.
-	assertStringIncludes(
-		html,
-		"document.getElementById('session-dialog')?.matches(':popover-open') &&",
-	);
+	assertStringIncludes(html, 'data-session-shortcut="1"');
+	assertStringIncludes(html, 'data-session-shortcut="2"');
+	assertEquals(html.match(/data-on:keydown__window=/g)?.length, 1);
 });
 
 test("current idle session exposes deletion", () => {

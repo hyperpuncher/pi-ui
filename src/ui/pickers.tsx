@@ -29,8 +29,8 @@ import { renderSessionPageTrigger } from "#src/ui/session-sidebar.tsx";
 import { sessionStatusLabel } from "#src/ui/session-status.ts";
 import { SessionSubtitle } from "#src/ui/session-summary.tsx";
 import {
-	resumeSessionShortcutAction,
 	sessionListClickAction,
+	sessionListShortcutAction,
 } from "#src/ui/session-transition.tsx";
 import { StatusIcon } from "#src/ui/status-icon.tsx";
 import { uniqueStrings } from "#src/utils/format.ts";
@@ -979,6 +979,7 @@ export function renderSessionPickerContent(
 			id="session-menu-content"
 			class="session-menu-content"
 			data-on:click={sessionListClickAction({ closeDialog: true })}
+			data-on:keydown__window={sessionListShortcutAction({ inDialog: true })}
 			data-indicator:_session-switching
 			data-effect={(el) => {
 				Bun.hash(
@@ -1019,7 +1020,7 @@ function renderSessionRow(
 	current: boolean,
 	displayStatus: BackgroundSessionStatus | undefined,
 ) {
-	const shortcut = index < 9 ? `ctrl ${index + 1}` : undefined;
+	const shortcutDigit = index < 9 && String(index + 1);
 	const deletable = displayStatus !== "running";
 	return (
 		<div
@@ -1030,11 +1031,7 @@ function renderSessionRow(
 			data-preserve-attr="class"
 			data-keep-command-open
 			data-session-path={session.path}
-			data-on:keydown__window={
-				shortcut
-					? resumeSessionShortcutAction(session.path, index, { inDialog: true })
-					: undefined
-			}
+			data-session-shortcut={shortcutDigit}
 		>
 			<span class="session-row-heading">
 				<span
@@ -1098,7 +1095,7 @@ function renderSessionRow(
 				/>
 				<SessionRowAction
 					session={session}
-					shortcut={current ? undefined : shortcut}
+					shortcut={!current && shortcutDigit && `ctrl ${shortcutDigit}`}
 					deletable={deletable}
 				/>
 			</span>

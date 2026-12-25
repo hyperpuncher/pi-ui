@@ -7,7 +7,7 @@ import { renderMessages } from "#src/ui/messages.tsx";
 import { renderSessionPicker } from "#src/ui/pickers.tsx";
 import {
 	renderSessionTransition,
-	resumeSessionShortcutAction,
+	sessionListShortcutAction,
 } from "#src/ui/session-transition.tsx";
 import { UiRenderer } from "#src/ui/ui-renderer.ts";
 import {
@@ -46,15 +46,59 @@ test("session transition renderer hides loading and renders escaped errors", () 
 });
 
 test("a picker shortcut is not also handled by the sidebar after closing the dialog", () => {
-	const picker = resumeSessionShortcutAction("/sessions/one.jsonl", 0, {
-		inDialog: true,
+	const picker = sessionListShortcutAction({ inDialog: true });
+	const sidebar = sessionListShortcutAction();
+	const container = (shortcuts: Record<string, string>) => ({
+		querySelector(selector: string) {
+			const digit = selector.match(/^\[data-session-shortcut="(\d+)"\]$/)?.[1];
+			const sessionPath = digit ? shortcuts[digit] : undefined;
+			return sessionPath ? { dataset: { sessionPath } } : null;
+		},
 	});
-	const sidebar = resumeSessionShortcutAction("/sessions/one.jsonl", 0);
+	const runShortcut = (
+		action: string,
+		evt: {
+			ctrlKey: boolean;
+			metaKey: boolean;
+			altKey: boolean;
+			shiftKey: boolean;
+			code: string;
+			defaultPrevented: boolean;
+			preventDefault(): void;
+		},
+		el: ReturnType<typeof container>,
+		dialog: {
+			open: boolean;
+			matches(selector: string): boolean;
+			togglePopover(force?: boolean): void;
+		},
+		onPost: (url: string, options: { payload: { sessionPath: string } }) => void,
+	) => {
+		// eslint-disable-next-line @typescript-eslint/no-implied-eval -- executes compiled Datastar expression in test
+		const run = new Function(
+			"evt",
+			"el",
+			"document",
+			"window",
+			"$_sessionTransitionStatus",
+			"post",
+			action.replaceAll("@post(", "post("),
+		) as (
+			evtArg: typeof evt,
+			elArg: typeof el,
+			doc: { getElementById: () => typeof dialog },
+			win: Record<string, never>,
+			status: string,
+			post: typeof onPost,
+		) => void;
+		run(evt, el, { getElementById: () => dialog }, {}, "idle", onPost);
+	};
+
 	for (const actions of [
 		[picker, sidebar],
 		[sidebar, picker],
 	]) {
-		const requests: string[] = [];
+		const requests: Array<{ url: string; sessionPath: string }> = [];
 		const dialog = {
 			open: true,
 			matches(selector: string) {
@@ -67,6 +111,7 @@ test("a picker shortcut is not also handled by the sidebar after closing the dia
 		const event = {
 			ctrlKey: true,
 			metaKey: false,
+			altKey: false,
 			shiftKey: false,
 			code: "Digit1",
 			defaultPrevented: false,
@@ -74,29 +119,46 @@ test("a picker shortcut is not also handled by the sidebar after closing the dia
 				this.defaultPrevented = true;
 			},
 		};
+		const el = container({ "1": "/sessions/one.jsonl" });
 		for (const action of actions) {
-			// eslint-disable-next-line @typescript-eslint/no-implied-eval -- executes compiled Datastar expression in test
-			const run = new Function(
-				"evt",
-				"document",
-				"window",
-				"$_sessionTransitionStatus",
-				"post",
-				action.replaceAll("@post(", "post("),
-			) as (
-				evt: typeof event,
-				doc: { getElementById: () => typeof dialog },
-				win: Record<string, never>,
-				status: string,
-				post: (url: string) => number,
-			) => void;
-			run(event, { getElementById: () => dialog }, {}, "idle", (url: string) =>
-				requests.push(url),
-			);
+			runShortcut(action, event, el, dialog, (url, options) => {
+				requests.push({ url, sessionPath: options.payload.sessionPath });
+			});
 		}
-		assertEquals(requests, ["/sessions/resume"]);
+		assertEquals(requests, [
+			{ url: "/sessions/resume", sessionPath: "/sessions/one.jsonl" },
+		]);
 		assertEquals(dialog.open, false);
 	}
+
+	const unmatched = {
+		ctrlKey: true,
+		metaKey: false,
+		altKey: false,
+		shiftKey: false,
+		code: "Digit9",
+		defaultPrevented: false,
+		preventDefault() {
+			this.defaultPrevented = true;
+		},
+	};
+	const closedDialog = {
+		open: false,
+		matches: () => false,
+		togglePopover: () => {},
+	};
+	const unmatchedRequests: string[] = [];
+	runShortcut(
+		sidebar,
+		unmatched,
+		container({ "1": "/sessions/one.jsonl" }),
+		closedDialog,
+		(url) => {
+			unmatchedRequests.push(url);
+		},
+	);
+	assertEquals(unmatched.defaultPrevented, false);
+	assertEquals(unmatchedRequests, []);
 });
 
 test("empty chat shows login without auth", () => {

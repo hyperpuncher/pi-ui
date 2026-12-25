@@ -7,7 +7,7 @@ import { SessionDeleteButton } from "#src/ui/session-delete-button.tsx";
 
 export function SessionRowAction(props: {
 	session: AppSessionSummary;
-	shortcut?: string;
+	shortcut?: string | false;
 	deletable: boolean;
 	pinned?: boolean;
 }): Html {
@@ -16,7 +16,7 @@ export function SessionRowAction(props: {
 	return (
 		<span class="session-row-actions">
 			{props.shortcut && (
-				<span class={hasButtons ? "session-row-shortcut" : undefined}>
+				<span class={hasButtons && "session-row-shortcut"}>
 					<ShortcutKbd shortcut={props.shortcut} />
 				</span>
 			)}

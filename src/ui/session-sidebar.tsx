@@ -24,8 +24,8 @@ import { SessionRowAction } from "#src/ui/session-row-action.tsx";
 import { sessionStatusLabel } from "#src/ui/session-status.ts";
 import { SessionSubtitle } from "#src/ui/session-summary.tsx";
 import {
-	resumeSessionShortcutAction,
 	sessionListClickAction,
+	sessionListShortcutAction,
 } from "#src/ui/session-transition.tsx";
 import { loaderIcon, StatusIcon } from "#src/ui/status-icon.tsx";
 import { calendarDayDifference, formatCalendarDay } from "#src/utils/date-time-format.ts";
@@ -433,6 +433,7 @@ function renderSidebarShell(
 				_pinnedDropPosition: "",
 			}}
 			data-on:click={sessionListClickAction()}
+			data-on:keydown__window={sessionListShortcutAction()}
 			data-on:contextmenu={sessionContextMenuAction()}
 			data-indicator:_session-switching
 		>
@@ -845,15 +846,15 @@ function renderSessionSidebarRow(
 	} = options;
 	const current = session.path === state.currentSessionPath;
 	const status = sessionStatus(session, state);
-	const shortcut = index !== undefined && index < 9 ? `ctrl ${index + 1}` : undefined;
+	const shortcutDigit = index !== undefined && index < 9 && String(index + 1);
 	const deletable = status !== "running";
-	const faviconUrl = showWorkspaceIcon
-		? `${endpoints.sessionsFavicon}?cwd=${encodeURIComponent(session.cwd)}`
-		: undefined;
+	const faviconUrl =
+		showWorkspaceIcon &&
+		`${endpoints.sessionsFavicon}?cwd=${encodeURIComponent(session.cwd)}`;
 	const rowAction = (
 		<SessionRowAction
 			session={session}
-			shortcut={current ? undefined : shortcut}
+			shortcut={!current && shortcutDigit && `ctrl ${shortcutDigit}`}
 			deletable={deletable}
 			pinned={pinned}
 		/>
@@ -984,13 +985,9 @@ function renderSessionSidebarRow(
 				aria-current={current && "true"}
 				aria-label={session.title}
 				data-session-path={session.path}
+				data-session-shortcut={shortcutDigit}
 				data-session-pinned={pinned}
 				data-session-running={status === "running"}
-				data-on:keydown__window={
-					shortcut && index !== undefined
-						? resumeSessionShortcutAction(session.path, index)
-						: undefined
-				}
 			/>
 			<span class="session-sidebar-row-content">
 				<span class="session-row-heading">
