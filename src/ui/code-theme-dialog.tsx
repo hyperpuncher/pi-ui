@@ -11,7 +11,46 @@ import { endpoints } from "#src/server/routes/endpoints.ts";
 export function renderCodeThemeGallery(): string {
 	const active = activeCodeThemes;
 	return render(
-		<div id="code-theme-gallery" class="dialog-body preference-grid">
+		<div
+			id="code-theme-gallery"
+			class="dialog-body preference-grid"
+			data-indicator:_code-theme-saving
+			data-attr:inert={() => $._codeThemeSaving}
+			data-effect={(el) => {
+				const appearance = $._codeThemeAppearance;
+				const query = $._codeThemeSearch.trim().toLocaleLowerCase();
+				const activeName =
+					appearance === "dark" ? $._codeThemeDark : $._codeThemeLight;
+				for (const card of el.children) {
+					if (!(card instanceof HTMLElement)) continue;
+					const matchesAppearance = card.dataset.themeAppearance === appearance;
+					card.hidden =
+						!matchesAppearance ||
+						(query !== "" &&
+							!(card.dataset.themeLabel ?? "").includes(query));
+					if (matchesAppearance) {
+						card.ariaPressed =
+							card.dataset.themeName === activeName ? "true" : "false";
+					}
+				}
+			}}
+			data-on:click={(evt) => {
+				if (!(evt.target instanceof Element)) return;
+				const card = evt.target.closest<HTMLButtonElement>(".code-theme-card");
+				if (!card) return;
+				const label =
+					card.querySelector(".code-theme-name")?.textContent ??
+					card.dataset.themeName ??
+					"";
+				$._codeThemeStatus = `Applying ${label}…`;
+				ds.post(endpoints.codeTheme, {
+					payload: {
+						codeThemeAppearance: card.dataset.themeAppearance,
+						codeThemeName: card.dataset.themeName,
+					},
+				});
+			}}
+		>
 			{(["light", "dark"] as const).flatMap((appearance) =>
 				codeThemesFor(appearance).map((theme) =>
 					renderThemeCard(theme, active[appearance]),
@@ -67,7 +106,7 @@ export function renderCodeThemeDialog(): string {
 				if (
 					(evt.detail.type === "error" ||
 						evt.detail.type === "retries-failed") &&
-					evt.detail.el?.matches(".code-theme-card")
+					evt.detail.el?.id === "code-theme-gallery"
 				) {
 					$._codeThemeStatus = "Could not apply theme. Try again.";
 				}
@@ -171,29 +210,6 @@ function renderThemeCard(theme: CodeThemeOption, active: string) {
 			data-theme-name={theme.name}
 			data-theme-label={theme.label.toLowerCase()}
 			data-theme-appearance={theme.appearance}
-			data-show={() =>
-				$._codeThemeAppearance === theme.appearance &&
-				(!$._codeThemeSearch.trim() ||
-					theme.label
-						.toLowerCase()
-						.includes($._codeThemeSearch.trim().toLocaleLowerCase()))
-			}
-			data-indicator:_code-theme-saving
-			data-attr:disabled={() => $._codeThemeSaving}
-			data-on:click={() => {
-				$._codeThemeStatus = `Applying ${theme.label}…`;
-				ds.post(endpoints.codeTheme, {
-					payload: {
-						codeThemeAppearance: theme.appearance,
-						codeThemeName: theme.name,
-					},
-				});
-			}}
-			data-attr:aria-pressed={
-				theme.appearance === "light"
-					? () => ($._codeThemeLight === theme.name ? "true" : "false")
-					: () => ($._codeThemeDark === theme.name ? "true" : "false")
-			}
 			aria-pressed={theme.name === active ? "true" : "false"}
 		>
 			<pre class="code-theme-preview">

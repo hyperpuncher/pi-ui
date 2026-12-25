@@ -194,7 +194,7 @@
 		box-shadow: inset 0 0 0 2px var(--action-primary);
 	}
 
-	.code-theme-card:disabled {
+	#code-theme-gallery[inert] .code-theme-card {
 		cursor: wait;
 		opacity: 0.65;
 	}

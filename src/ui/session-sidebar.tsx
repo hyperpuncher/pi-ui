@@ -410,14 +410,6 @@ function workspaceLayout(
 	});
 }
 
-function pinnedReorder(paths: readonly string[], position: number) {
-	if (paths.length <= 1) return undefined;
-	return {
-		prevPath: paths[position - 1] ?? "",
-		nextPath: paths[position + 1] ?? "",
-	};
-}
-
 function renderSidebarShell(
 	state: SessionSidebarState,
 	body: Child,
@@ -427,14 +419,132 @@ function renderSidebarShell(
 	return render(
 		<div
 			id="session-sidebar-content"
-			data-signals__ifmissing={{
-				_pinnedDragPath: "",
-				_pinnedDropPath: "",
-				_pinnedDropPosition: "",
-			}}
 			data-on:click={sessionListClickAction()}
 			data-on:keydown__window={sessionListShortcutAction()}
-			data-on:contextmenu={sessionContextMenuAction()}
+			data-on:contextmenu={sessionContextMenuAction}
+			data-on:dragstart={(evt, el) => {
+				if (!(evt.target instanceof Element)) return;
+				const row = evt.target.closest<HTMLElement>("[data-pinned-reorder]");
+				if (!row) return;
+				if (evt.target.closest("input, textarea, .row-action")) {
+					evt.preventDefault();
+					return;
+				}
+				const path = row.dataset.pinnedReorder ?? "";
+				el.dataset.pinnedDragPath = path;
+				row.dataset.dragging = "";
+				if (evt.dataTransfer) {
+					evt.dataTransfer.effectAllowed = "move";
+					evt.dataTransfer.setData("text/plain", path);
+				}
+			}}
+			data-on:dragover={(evt, el) => {
+				const source = el.dataset.pinnedDragPath;
+				if (!source || !(evt.target instanceof Element)) return;
+				const row = evt.target.closest<HTMLElement>("[data-pinned-reorder]");
+				if (!row) return;
+				const path = row.dataset.pinnedReorder ?? "";
+				if (source === path) return;
+				const rect = row.getBoundingClientRect();
+				const placement =
+					evt.clientY < rect.top + rect.height / 2 ? "before" : "after";
+				const prevPath =
+					row.previousElementSibling instanceof HTMLElement
+						? row.previousElementSibling.dataset.pinnedReorder
+						: undefined;
+				const nextPath =
+					row.nextElementSibling instanceof HTMLElement
+						? row.nextElementSibling.dataset.pinnedReorder
+						: undefined;
+				if (
+					(placement === "before" && source === prevPath) ||
+					(placement === "after" && source === nextPath)
+				) {
+					delete row.dataset.dropPosition;
+					return;
+				}
+				evt.preventDefault();
+				if (evt.dataTransfer) evt.dataTransfer.dropEffect = "move";
+				const prevDrop = el.querySelector<HTMLElement>("[data-drop-position]");
+				if (prevDrop && prevDrop !== row) delete prevDrop.dataset.dropPosition;
+				row.dataset.dropPosition = placement;
+			}}
+			data-on:dragleave={(evt, el) => {
+				if (!el.dataset.pinnedDragPath || !(evt.target instanceof Element))
+					return;
+				const row = evt.target.closest<HTMLElement>("[data-drop-position]");
+				if (
+					row &&
+					!(
+						evt.relatedTarget instanceof Node &&
+						row.contains(evt.relatedTarget)
+					)
+				) {
+					delete row.dataset.dropPosition;
+				}
+			}}
+			data-on:drop={(evt, el) => {
+				const source = el.dataset.pinnedDragPath;
+				if (!source || !(evt.target instanceof Element)) return;
+				const row = evt.target.closest<HTMLElement>("[data-pinned-reorder]");
+				if (!row) return;
+				const targetPath = row.dataset.pinnedReorder ?? "";
+				if (source === targetPath) return;
+				evt.preventDefault();
+				const placement = row.dataset.dropPosition || "before";
+				delete el.dataset.pinnedDragPath;
+				const dragging = el.querySelector<HTMLElement>("[data-dragging]");
+				if (dragging) delete dragging.dataset.dragging;
+				const drop = el.querySelector<HTMLElement>("[data-drop-position]");
+				if (drop) delete drop.dataset.dropPosition;
+				ds.post(endpoints.sessionSidebarPinReorder, {
+					payload: {
+						sessionPath: source,
+						targetSessionPath: targetPath,
+						placement,
+					},
+					retry: "never",
+				});
+			}}
+			data-on:dragend={(_, el) => {
+				delete el.dataset.pinnedDragPath;
+				const dragging = el.querySelector<HTMLElement>("[data-dragging]");
+				if (dragging) delete dragging.dataset.dragging;
+				const drop = el.querySelector<HTMLElement>("[data-drop-position]");
+				if (drop) delete drop.dataset.dropPosition;
+			}}
+			data-on:keydown={(evt) => {
+				if (
+					!evt.altKey ||
+					evt.ctrlKey ||
+					evt.metaKey ||
+					evt.shiftKey ||
+					(evt.code !== "ArrowUp" && evt.code !== "ArrowDown") ||
+					!(evt.target instanceof Element)
+				) {
+					return;
+				}
+				const row = evt.target.closest<HTMLElement>("[data-pinned-reorder]");
+				if (!row) return;
+				const sibling =
+					evt.code === "ArrowUp"
+						? row.previousElementSibling
+						: row.nextElementSibling;
+				const target =
+					sibling instanceof HTMLElement
+						? sibling.dataset.pinnedReorder
+						: undefined;
+				if (!target) return;
+				evt.preventDefault();
+				ds.post(endpoints.sessionSidebarPinReorder, {
+					payload: {
+						sessionPath: row.dataset.pinnedReorder ?? "",
+						targetSessionPath: target,
+						placement: evt.code === "ArrowUp" ? "before" : "after",
+					},
+					retry: "never",
+				});
+			}}
 			data-indicator:_session-switching
 		>
 			{body}
@@ -468,7 +578,7 @@ function renderWorkspaceGroups(
 	},
 ): string {
 	const collapsed = new Set(state.collapsedSessionWorkspaces);
-	const pinnedPaths = grouped.pinned.map((session) => session.path);
+	const reorderPinned = grouped.pinned.length > 1;
 	let shortcutCursor = 0;
 	const nextIndex = () => shortcutCursor++;
 	const renderGroup = (group: SessionWorkspaceGroup, archived: boolean) => {
@@ -587,11 +697,11 @@ function renderWorkspaceGroups(
 							<span class="session-group-rule" aria-hidden="true" />
 						</h3>
 					</li>
-					{grouped.pinned.map((session, position) =>
+					{grouped.pinned.map((session) =>
 						renderSessionSidebarRow(session, nextIndex(), state, true, {
 							compact: true,
 							showWorkspaceIcon: true,
-							reorder: pinnedReorder(pinnedPaths, position),
+							reorder: reorderPinned,
 						}),
 					)}
 				</ul>
@@ -634,8 +744,7 @@ function renderDateGroups(
 }
 
 function renderSessionDateGroup(group: SessionDateGroup, state: SessionSidebarState) {
-	const pinnedPaths =
-		group.key === "pinned" ? group.sessions.map(({ session }) => session.path) : [];
+	const reorderPinned = group.key === "pinned" && group.sessions.length > 1;
 	return (
 		<>
 			{group.label && (
@@ -646,9 +755,9 @@ function renderSessionDateGroup(group: SessionDateGroup, state: SessionSidebarSt
 					</h3>
 				</li>
 			)}
-			{group.sessions.map(({ session, index }, position) =>
+			{group.sessions.map(({ session, index }) =>
 				renderSessionSidebarRow(session, index, state, group.key === "pinned", {
-					reorder: pinnedReorder(pinnedPaths, position),
+					reorder: reorderPinned,
 				}),
 			)}
 		</>
@@ -835,14 +944,14 @@ function renderSessionSidebarRow(
 		compact?: boolean;
 		showWorkspaceIcon?: boolean;
 		worktreeBranch?: string;
-		reorder?: { prevPath: string; nextPath: string };
+		reorder?: boolean;
 	} = {},
 ) {
 	const {
 		compact = false,
 		showWorkspaceIcon = false,
 		worktreeBranch,
-		reorder,
+		reorder = false,
 	} = options;
 	const current = session.path === state.currentSessionPath;
 	const status = sessionStatus(session, state);
@@ -864,118 +973,7 @@ function renderSessionSidebarRow(
 			id={sessionSidebarRowId(session.path)}
 			class={["session-sidebar-row", compact && "session-sidebar-row-compact"]}
 			draggable={reorder ? "true" : undefined}
-			data-attr={
-				reorder
-					? {
-							"data-dragging": () => $._pinnedDragPath === session.path,
-							"data-drop-position": () =>
-								$._pinnedDropPath === session.path &&
-								$._pinnedDropPosition,
-						}
-					: undefined
-			}
-			data-on:dragstart={
-				reorder &&
-				((evt) => {
-					if (
-						evt.target instanceof Element &&
-						evt.target.closest("input, textarea, .row-action")
-					) {
-						evt.preventDefault();
-						return;
-					}
-					$._pinnedDragPath = session.path;
-					if (evt.dataTransfer) {
-						evt.dataTransfer.effectAllowed = "move";
-						evt.dataTransfer.setData("text/plain", session.path);
-					}
-				})
-			}
-			data-on:dragover={
-				reorder &&
-				((evt, el) => {
-					if (!$._pinnedDragPath || $._pinnedDragPath === session.path) return;
-					const rect = el.getBoundingClientRect();
-					const placement =
-						evt.clientY < rect.top + rect.height / 2 ? "before" : "after";
-					const noop =
-						(placement === "before" &&
-							$._pinnedDragPath === reorder.prevPath) ||
-						(placement === "after" && $._pinnedDragPath === reorder.nextPath);
-					if (noop) {
-						if ($._pinnedDropPath === session.path) $._pinnedDropPath = "";
-						return;
-					}
-					evt.preventDefault();
-					if (evt.dataTransfer) evt.dataTransfer.dropEffect = "move";
-					$._pinnedDropPath = session.path;
-					$._pinnedDropPosition = placement;
-				})
-			}
-			data-on:dragleave={
-				reorder &&
-				((evt, el) => {
-					if (
-						$._pinnedDropPath === session.path &&
-						!(
-							evt.relatedTarget instanceof Node &&
-							el.contains(evt.relatedTarget)
-						)
-					) {
-						$._pinnedDropPath = "";
-					}
-				})
-			}
-			data-on:drop={
-				reorder &&
-				((evt) => {
-					if (!$._pinnedDragPath || $._pinnedDragPath === session.path) return;
-					evt.preventDefault();
-					const source = $._pinnedDragPath;
-					const placement = $._pinnedDropPosition || "before";
-					$._pinnedDragPath = $._pinnedDropPath = $._pinnedDropPosition = "";
-					ds.post(endpoints.sessionSidebarPinReorder, {
-						payload: {
-							sessionPath: source,
-							targetSessionPath: session.path,
-							placement,
-						},
-						retry: "never",
-					});
-				})
-			}
-			data-on:dragend={
-				reorder &&
-				(() =>
-					($._pinnedDragPath = $._pinnedDropPath = $._pinnedDropPosition = ""))
-			}
-			data-on:keydown={
-				reorder &&
-				((evt) => {
-					if (
-						evt.altKey &&
-						!evt.ctrlKey &&
-						!evt.metaKey &&
-						!evt.shiftKey &&
-						(evt.code === "ArrowUp" || evt.code === "ArrowDown")
-					) {
-						const target =
-							evt.code === "ArrowUp" ? reorder.prevPath : reorder.nextPath;
-						if (target) {
-							evt.preventDefault();
-							ds.post(endpoints.sessionSidebarPinReorder, {
-								payload: {
-									sessionPath: session.path,
-									targetSessionPath: target,
-									placement:
-										evt.code === "ArrowUp" ? "before" : "after",
-								},
-								retry: "never",
-							});
-						}
-					}
-				})
-			}
+			data-pinned-reorder={reorder && session.path}
 		>
 			<button
 				type="button"
@@ -1036,24 +1034,29 @@ function renderSessionSidebarRow(
 	);
 }
 
-function sessionContextMenuAction(): string {
-	return `const row = evt.target.closest('.session-sidebar-row');
-	const btn = row?.querySelector('[data-session-path]');
-	if (!btn || evt.target.closest('input, textarea')) return;
+const sessionContextMenuAction = ds<HTMLElement, MouseEvent>((evt, el) => {
+	if (!(evt.target instanceof Element)) return;
+	const row = evt.target.closest<HTMLElement>(".session-sidebar-row");
+	const btn = row?.querySelector<HTMLElement>("[data-session-path]");
+	if (!row || !btn || evt.target.closest("input, textarea")) return;
+	const menu = $._sessionContextMenu;
+	const anchor = $._sessionContextAnchor;
+	if (!menu || !anchor) return;
 	evt.preventDefault();
-	if ($_sessionContextMenu.matches(':popover-open')) $_sessionContextMenu.hidePopover();
-	el.querySelector('[data-context-open]')?.removeAttribute('data-context-open');
-	row.dataset.contextOpen = '';
-	$sessionContextPath = btn.dataset.sessionPath ?? '';
-	$_sessionContextTitle = btn.getAttribute('aria-label') ?? '';
-	$_sessionContextPinned = btn.hasAttribute('data-session-pinned');
-	$_sessionContextRunning = btn.hasAttribute('data-session-running');
-	$_sessionContextCurrent = btn.hasAttribute('aria-current');
+	menu.togglePopover(false);
+	const openRow = el.querySelector<HTMLElement>("[data-context-open]");
+	if (openRow) delete openRow.dataset.contextOpen;
+	row.dataset.contextOpen = "";
+	$.sessionContextPath = btn.dataset.sessionPath ?? "";
+	$._sessionContextTitle = btn.ariaLabel ?? "";
+	$._sessionContextPinned = btn.dataset.sessionPinned !== undefined;
+	$._sessionContextRunning = btn.dataset.sessionRunning !== undefined;
+	$._sessionContextCurrent = btn.ariaCurrent === "true";
 	const rect = evt.clientX || evt.clientY ? null : row.getBoundingClientRect();
-	$_sessionContextAnchor.style.left = (rect ? rect.left + 16 : evt.clientX) + 'px';
-	$_sessionContextAnchor.style.top = (rect ? rect.bottom : evt.clientY) + 'px';
-	$_sessionContextMenu.showPopover({ source: $_sessionContextAnchor });`;
-}
+	anchor.style.left = `${rect ? rect.left + 16 : evt.clientX}px`;
+	anchor.style.top = `${rect ? rect.bottom : evt.clientY}px`;
+	menu.showPopover({ source: anchor });
+});
 
 function renderSessionContextMenu() {
 	return (

@@ -21,6 +21,38 @@ export function renderTreePicker(entries: readonly AppTreeEntry[] = []): string 
 					role="group"
 					aria-labelledby="tree-menu-heading"
 					data-show={() => !$.treeSelectedId}
+					data-attr:inert={() => Boolean($.treeSelectedId)}
+					data-effect={(el) => {
+						const q = $._treeQuery.trim().toLowerCase();
+						for (const child of el.children) {
+							if (
+								child instanceof HTMLElement &&
+								child.dataset.treeSearch !== undefined
+							) {
+								child.hidden =
+									q !== "" && !child.dataset.treeSearch.includes(q);
+							}
+						}
+					}}
+					data-on:click={(evt) => {
+						if (!(evt.target instanceof Element)) return;
+						const row =
+							evt.target.closest<HTMLElement>("[data-tree-entry-id]");
+						if (!row) return;
+						$.treeSelectedId = row.dataset.treeEntryId ?? "";
+						$.treeCustomSummary = false;
+						$._treeQuery = "";
+						requestAnimationFrame(() => {
+							window.piUi.controls.refresh(
+								document.getElementById("tree-dialog") ?? undefined,
+							);
+							document
+								.getElementById("tree-summary-no")
+								?.dispatchEvent(
+									new MouseEvent("mousemove", { bubbles: true }),
+								);
+						});
+					}}
 				>
 					<span role="heading" id="tree-menu-heading" class="sr-only">
 						Session entries
@@ -171,11 +203,10 @@ function renderTreeRow(entry: AppTreeEntry) {
 				entry.active && "tree-row-active",
 			]}
 			aria-current={entry.active && "true"}
-			data-attr:hidden={() => !haystack.includes($._treeQuery.trim().toLowerCase())}
 			data-keep-command-open
 			data-active-tree-row={entry.active}
-			data-attr:aria-disabled={() => ($.treeSelectedId ? "true" : "false")}
-			data-on:click={selectTreeEntryAction(entry.id)}
+			data-tree-entry-id={entry.id}
+			data-tree-search={haystack}
 		>
 			<span class="tree-branch">
 				<span class="tree-prefix">{entry.prefix}</span>
@@ -199,20 +230,4 @@ function renderTreeRow(entry: AppTreeEntry) {
 			</span>
 		</div>
 	);
-}
-
-function selectTreeEntryAction(entryId: string): string {
-	return ds(() => {
-		$.treeSelectedId = entryId;
-		$.treeCustomSummary = false;
-		$._treeQuery = "";
-		requestAnimationFrame(() => {
-			window.piUi.controls.refresh(
-				document.getElementById("tree-dialog") ?? undefined,
-			);
-			document
-				.getElementById("tree-summary-no")
-				?.dispatchEvent(new MouseEvent("mousemove", { bubbles: true }));
-		});
-	});
 }

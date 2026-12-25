@@ -24,9 +24,6 @@ export type UiSignals = {
 	_isDraggingFile: boolean;
 	_llamaSearch: string;
 	modelSearch: string;
-	_pinnedDragPath: string;
-	_pinnedDropPath: string;
-	_pinnedDropPosition: string;
 	prompt: string;
 	_promptSubmitting: boolean;
 	_sessionContextAnchor: HTMLElement | null;

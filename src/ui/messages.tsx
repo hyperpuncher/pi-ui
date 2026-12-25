@@ -109,7 +109,20 @@ export function renderMessages(
 			}}
 		>
 			<div class="messages-stack">
-				<div id="message-list">
+				<div
+					id="message-list"
+					data-on:click={(evt) => {
+						if (!(evt.target instanceof Element)) return;
+						const btn = evt.target.closest<HTMLElement>(
+							"[data-toggle-message-id]",
+						);
+						if (!btn) return;
+						ds.post(endpoints.messagesToggleExpand, {
+							payload: { messageId: btn.dataset.toggleMessageId },
+							retry: "never",
+						});
+					}}
+				>
 					<div
 						class="older-messages-loading"
 						data-show={() => $._historyLoading}
@@ -616,15 +629,6 @@ function renderUserMessage(message: AppMessage, workspacePath?: string) {
 	);
 }
 
-function toggleMessageExpandAction(id: string): string {
-	return ds(() => {
-		ds.post(endpoints.messagesToggleExpand, {
-			payload: { messageId: id },
-			retry: "never",
-		});
-	});
-}
-
 const thoughtLeadingBlockPattern = /^(?:[#>]+\s*|[-*+]\s+|\d+\.\s+)+/;
 const thoughtMarkdownLinkPattern = /\[([^\]]+)\]\([^)]*\)/g;
 const thoughtInlineCodePattern = /`([^`]+)`/g;
@@ -852,7 +856,7 @@ function renderNarrativeMessage(
 					type="button"
 					class="activity-summary tool-timeline-item minimal-activity"
 					aria-expanded={message.activitySummary.expanded ? "true" : "false"}
-					data-on:click={toggleMessageExpandAction(message.id)}
+					data-toggle-message-id={message.id}
 				>
 					<StatusIcon
 						class="tool-state-dot"
@@ -1407,7 +1411,7 @@ function renderToolMessage(
 					type="button"
 					class="tool-row-header tool-row-toggle"
 					aria-expanded={expanded ? "true" : "false"}
-					data-on:click={toggleMessageExpandAction(message.id)}
+					data-toggle-message-id={message.id}
 				>
 					{rowContent}
 				</button>
