@@ -88,11 +88,20 @@ test("OAuth login preserves account metadata and supplies a stable device ID", a
 		type: "device_code",
 		userCode: "ABCD",
 		verificationUri: "https://example.com/device",
+		verificationUriComplete: "https://example.com/device?code=ABCD",
 		openBrowserOnConfirm: false,
 		copyCodeOnConfirm: false,
 	});
+	assertEquals(state.authDialog?.url, "https://example.com/device?code=ABCD");
 	assertEquals(state.authDialog?.openBrowserOnConfirm, false);
 	assertEquals(state.authDialog?.copyCodeOnConfirm, false);
+	interaction.notify({
+		type: "device_code",
+		userCode: "ABCD",
+		verificationUri: "https://example.com/device",
+		verificationUriComplete: "javascript:alert(1)",
+	});
+	assertEquals(state.authDialog?.url, "https://example.com/device");
 	for (const url of ["javascript:alert(1)", "file:///tmp/sign-in"]) {
 		interaction.notify({ type: "auth_url", url });
 		assertEquals(state.authDialog?.url, undefined);

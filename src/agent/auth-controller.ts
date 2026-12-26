@@ -338,7 +338,10 @@ export class AuthController {
 			return;
 		}
 		if (event.type === "device_code") {
-			const url = authWebUrl(event.verificationUri);
+			const url =
+				(event.verificationUriComplete
+					? authWebUrl(event.verificationUriComplete)
+					: undefined) ?? authWebUrl(event.verificationUri);
 			this.patchAuthenticationDialog({
 				url,
 				deviceCode: event.userCode,
