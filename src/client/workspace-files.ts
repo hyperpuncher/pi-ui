@@ -1,6 +1,7 @@
 import {
-	File,
-	type FileOptions,
+	CodeView,
+	type CodeViewItem,
+	type CodeViewOptions,
 	getFiletypeFromFileName,
 	type SupportedLanguages,
 } from "@pierre/diffs";
@@ -50,6 +51,22 @@ export function focusTreeHost(treeHost: HTMLElement): void {
 		(root ?? treeHost).focus({ preventScroll: true });
 	});
 }
+
+const viewerUnsafeCss = `
+	@media (prefers-reduced-motion: no-preference) {
+		[data-caret] {
+			animation-timing-function: step-end;
+		}
+	}
+
+	::selection {
+		color: currentColor;
+	}
+
+	[data-file] {
+		min-width: 100%;
+	}
+`;
 
 export function createWorkspaceFiles(options: WorkspaceFilesOptions) {
 	const api = createWorkspaceFilesApi(options.endpoint);
@@ -114,9 +131,10 @@ export function createWorkspaceFiles(options: WorkspaceFilesOptions) {
 	let draft = "";
 	let dirty = false;
 	let wrap = true;
-	let editor: PierreEditor<"file"> | undefined;
 	let previewFont: FontFace | undefined;
-	const viewer = new File(viewerOptions());
+	let EditorClass: typeof PierreEditor | undefined;
+	let viewer: CodeView<undefined, undefined> | undefined;
+	let itemVersion = 0;
 	let selectingProgrammatically = false;
 	const tree = new FileTree({
 		composition: {
@@ -179,13 +197,11 @@ export function createWorkspaceFiles(options: WorkspaceFilesOptions) {
 	});
 	wrapButton.addEventListener("click", () => {
 		wrap = !wrap;
-		wrapButton.setAttribute("aria-pressed", String(wrap));
-		viewer.setOptions(viewerOptions());
+		wrapButton.ariaPressed = String(wrap);
+		updateViewerOptions();
 	});
-	window.addEventListener("pi-ui-code-theme-changed", () => {
-		viewer.setOptions(viewerOptions());
-		viewer.rerender();
-	});
+	window.addEventListener("pi-ui-code-theme-changed", updateViewerOptions);
+	window.addEventListener("pi-ui-theme-mode-changed", updateViewerOptions);
 
 	function renderContextMenu(
 		item: ContextMenuItem,
@@ -320,15 +336,18 @@ export function createWorkspaceFiles(options: WorkspaceFilesOptions) {
 	}
 
 	function resetScroll(): void {
-		viewHost.scrollTo({ top: 0, left: 0, behavior: "instant" });
+		if (viewer && viewHost.clientHeight > 0) {
+			viewer.scrollTo({ type: "position", position: 0, behavior: "instant" });
+		} else {
+			viewHost.scrollTo({ top: 0, left: 0, behavior: "instant" });
+		}
 		previewHost.scrollTo({ top: 0, left: 0, behavior: "instant" });
-		viewer.setCodeScrollLeft(0);
 	}
 
 	function clearCurrentFile(): void {
 		fileGeneration += 1;
 		loadingFilePath = undefined;
-		stopEditing();
+		viewer?.setItems([]);
 		current = undefined;
 		preview = undefined;
 		previewRevision = undefined;
@@ -349,35 +368,53 @@ export function createWorkspaceFiles(options: WorkspaceFilesOptions) {
 		);
 	}
 
-	function viewerOptions(): FileOptions<undefined, undefined> {
+	function updateViewerOptions(): void {
+		if (viewer && EditorClass) viewer.setOptions(viewerOptions(EditorClass));
+	}
+
+	function viewerOptions(
+		EditorCtor: typeof PierreEditor,
+	): CodeViewOptions<undefined, undefined> {
 		return {
+			createEditor(editorType, editorOpts, editStateKey) {
+				return new EditorCtor(editorType, editorOpts, editStateKey);
+			},
 			disableFileHeader: true,
-			overflow: wrap ? "wrap" : "scroll",
-			preferredHighlighter: "highlights",
-			tokenizeMaxLineLength: 10_000,
-			theme: activeCodeThemes,
-			themeType: "system",
-			onEditChange({ file }) {
+			itemMetrics: {
+				diffHeaderHeight: 0,
+				lineHeight: 22,
+				paddingBottom: 0,
+				spacing: 0,
+			},
+			layout: { gap: 0, paddingBottom: 0, paddingTop: 0 },
+			onItemEditChange({ file }) {
 				draft = file.contents;
 				dirty = draft !== current?.contents;
 				syncToolbar();
 			},
-			unsafeCSS: `
-				@media (prefers-reduced-motion: no-preference) {
-					[data-caret] {
-						animation-timing-function: step-end;
-					}
-				}
-
-				::selection {
-					color: currentColor;
-				}
-
-				[data-file] {
-					min-width: 100%;
-				}
-			`,
+			onItemEditComplete() {
+				// Saving is handled by the API; do not overwrite the disk snapshot on teardown.
+				return "reject";
+			},
+			overflow: wrap ? "wrap" : "scroll",
+			pointerEventsOnScroll: true,
+			preferredHighlighter: "highlights",
+			theme: activeCodeThemes,
+			themeType: window.piUiTheme.currentMode(),
+			tokenizeMaxLineLength: 10_000,
+			useTokenTransformer: true,
+			unsafeCSS: viewerUnsafeCss,
 		};
+	}
+
+	async function ensureViewer(): Promise<CodeView<undefined, undefined>> {
+		if (viewer) return viewer;
+		EditorClass ??= (await import("@pierre/diffs/edit")).Editor;
+		if (!viewer) {
+			viewer = new CodeView(viewerOptions(EditorClass));
+			viewer.setup(viewHost);
+		}
+		return viewer;
 	}
 
 	function setVisible(next: boolean, force = false): void {
@@ -442,7 +479,6 @@ export function createWorkspaceFiles(options: WorkspaceFilesOptions) {
 				return;
 			}
 			const generation = ++fileGeneration;
-			stopEditing();
 			setStatus(formatBytes(file.size));
 			if ("contents" in file) {
 				current = file;
@@ -558,7 +594,7 @@ export function createWorkspaceFiles(options: WorkspaceFilesOptions) {
 		}
 		const generation = ++fileGeneration;
 		loadingFilePath = path;
-		stopEditing();
+		viewer?.setItems([]);
 		current = undefined;
 		preview = undefined;
 		previewRevision = undefined;
@@ -612,7 +648,6 @@ export function createWorkspaceFiles(options: WorkspaceFilesOptions) {
 		if (next === "source" && !current) return;
 		const generation = ++fileGeneration;
 		mode = next;
-		stopEditing();
 		if (mode === "preview") renderPreview();
 		else await renderSource(generation);
 		syncToolbar();
@@ -628,23 +663,30 @@ export function createWorkspaceFiles(options: WorkspaceFilesOptions) {
 		previewHost.hidden = true;
 		empty.hidden = true;
 		viewHost.hidden = false;
+		const activeViewer = await ensureViewer();
+		if (generation !== fileGeneration || !current) return;
 		const language: SupportedLanguages = current.path.toLowerCase().endsWith(".svg")
 			? "xml"
 			: getFiletypeFromFileName(current.path);
-		const file = {
-			cacheKey: `${workspacePath}:${current.path}:${current.revision}`,
-			contents: draft,
-			lang: language,
-			name: current.path,
+		const item: CodeViewItem<undefined> = {
+			id: `file:${workspacePath}:${current.path}`,
+			type: "file",
+			file: {
+				cacheKey: `${workspacePath}:${current.path}:${current.revision}`,
+				contents: draft,
+				lang: language,
+				name: current.path,
+			},
+			edit: true,
+			version: ++itemVersion,
 		};
-		viewer.render({ file, containerWrapper: viewHost });
+		activeViewer.setItems([item]);
 		if (shouldResetScroll) resetScroll();
-		await startEditing(generation);
 	}
 
 	function renderPreview(): void {
 		if (!preview) return;
-		stopEditing();
+		viewer?.setItems([]);
 		clearFontPreview();
 		const previewData = preview;
 		const label = selectedFilePath?.split("/").at(-1) ?? "file";
@@ -758,27 +800,8 @@ export function createWorkspaceFiles(options: WorkspaceFilesOptions) {
 		previewFont = undefined;
 	}
 
-	async function startEditing(generation: number): Promise<void> {
-		editButton.disabled = true;
-		try {
-			const { Editor } = await import("@pierre/diffs/edit");
-			if (generation !== fileGeneration || !current) return;
-			if (!viewer.isReadyToEdit()) {
-				await viewer.prepareForEditing();
-				if (generation !== fileGeneration || !current) return;
-			}
-			editor = new Editor("file");
-			editor.edit(viewer);
-		} catch (error) {
-			editor = undefined;
-			setStatus(errorMessage(error));
-		} finally {
-			syncToolbar();
-		}
-	}
-
 	async function save(): Promise<void> {
-		if (!current || !editor || !dirty) return;
+		if (!current || !dirty) return;
 		editButton.disabled = true;
 		setStatus("Saving…");
 		try {
@@ -795,14 +818,6 @@ export function createWorkspaceFiles(options: WorkspaceFilesOptions) {
 		}
 	}
 
-	function stopEditing(): void {
-		// Saving is handled by the API. Do not install an editor completion
-		// over the disk snapshot, even when its contents are unchanged.
-		editor?.cleanUp("discard");
-		editor = undefined;
-		syncToolbar();
-	}
-
 	function setSelectedFilePath(path?: string): void {
 		selectedFilePath = path;
 		downloadButton.hidden = !path;
@@ -811,12 +826,12 @@ export function createWorkspaceFiles(options: WorkspaceFilesOptions) {
 	function syncToolbar(): void {
 		const sourceVisible = Boolean(current) && mode === "source";
 		modeControl.hidden = !current?.preview;
-		previewModeButton.setAttribute("aria-pressed", String(mode === "preview"));
+		previewModeButton.ariaPressed = String(mode === "preview");
 		previewModeButton.disabled = dirty;
-		sourceModeButton.setAttribute("aria-pressed", String(mode === "source"));
+		sourceModeButton.ariaPressed = String(mode === "source");
 		wrapControl.hidden = !sourceVisible;
 		editButton.hidden = !sourceVisible;
-		editButton.disabled = !sourceVisible || !editor || !dirty;
+		editButton.disabled = !sourceVisible || !dirty;
 	}
 
 	function showEmpty(message: string): void {
@@ -926,11 +941,13 @@ export function createWorkspaceFiles(options: WorkspaceFilesOptions) {
 	}
 
 	function cleanUp(): void {
+		window.removeEventListener("pi-ui-code-theme-changed", updateViewerOptions);
+		window.removeEventListener("pi-ui-theme-mode-changed", updateViewerOptions);
 		treeExpansion.save();
-		stopEditing();
 		clearFontPreview();
 		previewHost.replaceChildren();
-		viewer.cleanUp();
+		viewer?.cleanUp();
+		viewer = undefined;
 		tree.cleanUp();
 	}
 

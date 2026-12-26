@@ -632,7 +632,7 @@
 		line-height: 1.35;
 	}
 
-	#workspace-file-view > diffs-container {
+	#workspace-file-view diffs-container {
 		display: block;
 		min-width: 100%;
 		background: var(--surface-code);
