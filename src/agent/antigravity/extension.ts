@@ -194,7 +194,9 @@ function buildPiUiSystemPromptAppend(toolsConfig: ToolsConfig): string {
 		hints.push("Use `mcp_pi-ui_fetch_url` to read web pages as clean Markdown.");
 	}
 	if (toolsConfig.codemode) {
-		hints.push("Use `read_file` only for viewing image files on disk.");
+		hints.push(
+			"Use `read_file` for viewing images, PDFs, documents, spreadsheets, audio, and video files on disk.",
+		);
 	}
 	return hints.length > 0 ? `${piUiSection}\n${hints.join(" ")}` : piUiSection;
 }
