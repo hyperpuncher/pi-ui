@@ -122,7 +122,9 @@
 	}
 
 	.command-dialog > .command {
-		box-shadow: 0 0 0 1px var(--border);
+		box-shadow:
+			0 0 0 1px var(--border),
+			var(--shadow-lg);
 	}
 
 	.command {

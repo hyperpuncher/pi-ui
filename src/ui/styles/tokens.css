@@ -94,34 +94,24 @@
 		--ease-out: cubic-bezier(0, 0, 0.3, 1);
 		--ease-out-back: cubic-bezier(0.34, 1.56, 0.64, 1);
 
-		/* Elevation source values */
-		--shadow-sm-light: 0 1px 2px -1px oklch(20% 0 none / 10%);
-		--shadow-sm-dark: 0 1px 2px -1px oklch(0% 0 none / 34%);
-		--shadow-md-light:
-			0 3px 5px -2px oklch(20% 0 none / 4%), 0 7px 14px -5px oklch(20% 0 none / 6%);
-		--shadow-md-dark:
-			0 3px 5px -2px oklch(0% 0 none / 28%), 0 7px 14px -5px oklch(0% 0 none / 30%);
-		--shadow-lg-light:
-			0 -1px 3px 0 oklch(20% 0 none / 3%), 0 1px 2px -5px oklch(20% 0 none / 3%),
-			0 2px 5px -5px oklch(20% 0 none / 5%), 0 4px 12px -5px oklch(20% 0 none / 6%),
-			0 12px 15px -5px oklch(20% 0 none / 8%);
-		--shadow-lg-dark:
-			0 -1px 3px 0 oklch(0% 0 none / 27%), 0 1px 2px -5px oklch(0% 0 none / 27%),
-			0 2px 5px -5px oklch(0% 0 none / 29%), 0 4px 12px -5px oklch(0% 0 none / 30%),
-			0 12px 15px -5px oklch(0% 0 none / 32%);
-		--shadow-xl-light:
-			0 -2px 5px 0 oklch(20% 0 none / 3%), 0 1px 1px -2px oklch(20% 0 none / 4%),
-			0 2px 2px -2px oklch(20% 0 none / 4%), 0 5px 5px -2px oklch(20% 0 none / 5%),
-			0 9px 9px -2px oklch(20% 0 none / 6%), 0 16px 16px -2px oklch(20% 0 none / 7%);
-		--shadow-xl-dark:
-			0 -2px 5px 0 oklch(0% 0 none / 27%), 0 1px 1px -2px oklch(0% 0 none / 28%),
-			0 2px 2px -2px oklch(0% 0 none / 28%), 0 5px 5px -2px oklch(0% 0 none / 29%),
-			0 9px 9px -2px oklch(0% 0 none / 30%), 0 16px 16px -2px oklch(0% 0 none / 31%);
-
 		/* Elevation */
-		--shadow-sm: light-dark(var(--shadow-sm-light), var(--shadow-sm-dark));
-		--shadow-md: light-dark(var(--shadow-md-light), var(--shadow-md-dark));
-		--shadow-lg: light-dark(var(--shadow-lg-light), var(--shadow-lg-dark));
-		--shadow-xl: light-dark(var(--shadow-xl-light), var(--shadow-xl-dark));
+		--shadow-sm: 0 1px 2px -1px
+			light-dark(oklch(20% 0 none / 10%), oklch(0% 0 none / 34%));
+		--shadow-md:
+			0 3px 5px -2px light-dark(oklch(20% 0 none / 4%), oklch(0% 0 none / 28%)),
+			0 7px 14px -5px light-dark(oklch(20% 0 none / 6%), oklch(0% 0 none / 30%));
+		--shadow-lg:
+			0 -1px 3px 0 light-dark(oklch(20% 0 none / 3%), oklch(0% 0 none / 27%)),
+			0 1px 2px -5px light-dark(oklch(20% 0 none / 3%), oklch(0% 0 none / 27%)),
+			0 2px 5px -5px light-dark(oklch(20% 0 none / 5%), oklch(0% 0 none / 29%)),
+			0 4px 12px -5px light-dark(oklch(20% 0 none / 6%), oklch(0% 0 none / 30%)),
+			0 12px 15px -5px light-dark(oklch(20% 0 none / 8%), oklch(0% 0 none / 32%));
+		--shadow-xl:
+			0 -2px 5px 0 light-dark(oklch(20% 0 none / 3%), oklch(0% 0 none / 27%)),
+			0 1px 1px -2px light-dark(oklch(20% 0 none / 4%), oklch(0% 0 none / 28%)),
+			0 2px 2px -2px light-dark(oklch(20% 0 none / 4%), oklch(0% 0 none / 28%)),
+			0 5px 5px -2px light-dark(oklch(20% 0 none / 5%), oklch(0% 0 none / 29%)),
+			0 9px 9px -2px light-dark(oklch(20% 0 none / 6%), oklch(0% 0 none / 30%)),
+			0 16px 16px -2px light-dark(oklch(20% 0 none / 7%), oklch(0% 0 none / 31%));
 	}
 }
