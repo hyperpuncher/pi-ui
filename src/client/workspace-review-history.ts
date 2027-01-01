@@ -195,7 +195,8 @@ function renderCommitFiles(
 		button.addEventListener("click", () => onSelect(hash, change.path));
 		const status = document.createElement("span");
 		status.className = "review-commit-file-status";
-		status.textContent = statusLetter(change.status);
+		status.dataset.status = change.status;
+		status.textContent = statusSymbol(change.status);
 		const path = document.createElement("span");
 		path.className = "review-commit-file-path";
 		path.textContent = change.path;
@@ -217,10 +218,10 @@ function renderCommitFiles(
 	return files;
 }
 
-function statusLetter(status: WorkspaceFileChange["status"]): string {
-	if (status === "added") return "A";
-	if (status === "deleted") return "D";
-	if (status === "renamed") return "R";
-	if (status === "untracked") return "U";
-	return "M";
+function statusSymbol(status: WorkspaceFileChange["status"]): string {
+	if (status === "added") return "+";
+	if (status === "deleted") return "−";
+	if (status === "renamed") return "→";
+	if (status === "untracked") return "?";
+	return "~";
 }

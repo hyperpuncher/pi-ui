@@ -460,6 +460,18 @@
 		width: 0.75rem;
 		flex-shrink: 0;
 		font-family: var(--font-mono);
+		text-align: center;
+	}
+	.review-commit-file-status[data-status="added"],
+	.review-commit-file-status[data-status="untracked"] {
+		color: var(--status-success);
+	}
+	.review-commit-file-status[data-status="deleted"] {
+		color: var(--git-deleted, var(--status-error));
+	}
+	.review-commit-file-status[data-status="modified"],
+	.review-commit-file-status[data-status="renamed"] {
+		color: var(--git-modified, var(--chart-1));
 	}
 
 	.review-comment-wrapper {
