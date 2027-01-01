@@ -32,6 +32,24 @@ export const workspaceTreeStyle = [
 // or for disabling sticky-row layer promotion, which blurs text in this panel.
 export const workspaceTreeUnsafeCss = `
 	[data-item-git-status] > [data-item-section='content'] { color: var(--trees-fg); }
+	[data-item-git-status]:not([data-item-git-status='ignored']) > [data-item-section='git'] > span {
+		font-size: 0;
+	}
+	[data-item-git-status]:not([data-item-git-status='ignored']) > [data-item-section='git'] > span::after {
+		font-family: var(--font-mono);
+		font-size: 0.8125rem;
+		line-height: 1;
+	}
+	[data-item-git-status='modified'] > [data-item-section='git'] > span::after { content: "~"; }
+	[data-item-git-status='added'] > [data-item-section='git'] > span::after { content: "+"; }
+	[data-item-git-status='deleted'] > [data-item-section='git'] > span::after { content: "−"; }
+	[data-item-git-status='renamed'] > [data-item-section='git'] > span::after { content: "→"; }
+	[data-item-git-status='untracked'] > [data-item-section='git'] > span::after { content: "?"; }
+	[data-item-section='git'] [data-icon-name='file-tree-icon-dot'] {
+		width: 4px;
+		height: 4px;
+		transform: none;
+	}
 	[data-file-tree-virtualized-sticky='true'] { will-change: auto; }
 	[data-file-tree-search-input] {
 		border-radius: var(--radius-md);
